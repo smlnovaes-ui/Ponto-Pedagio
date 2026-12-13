@@ -23,7 +23,7 @@ public final class RouteDiscovery {
  }
  public record Providers(URI geocoder,URI router,boolean authorized){}
  public static RouteWorkflow.RoundTrip search(Intake intake,Intake.RouteRequest request,Providers providers,RoutingClient.Transport transport){
-  return searchLocations(request.revision(),intake.value(Nexus.Field.ORIGIN),intake.value(Nexus.Field.DESTINATION),providers,transport,intake.value(Nexus.Field.RETURN).equals("Dirigindo"));
+  return searchLocations(request.revision(),request.origin(),request.destination(),providers,transport,request.returnsDriving());
  }
  public static RouteWorkflow.RoundTrip searchLocations(long revision,String origin,String destination,Providers providers,RoutingClient.Transport transport,boolean returnsDriving){
   if(!providers.authorized()||providers.router()==null){var p=new RouteWorkflow.Outcome(revision,RouteWorkflow.Status.ROUTE_PENDING,List.of(),"Roteador autorizado necessário");return new RouteWorkflow.RoundTrip(p,p);}

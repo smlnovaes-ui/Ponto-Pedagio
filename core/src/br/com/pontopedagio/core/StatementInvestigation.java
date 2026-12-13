@@ -32,9 +32,13 @@ public final class StatementInvestigation {
   Objects.requireNonNull(provider);if(selected.isEmpty())return new Result(List.of(),List.of());
   var catalog=provider.catalog();if(automatic!=null)try{automatic.revalidateAutomatic(catalog);}catch(IOException|RuntimeException ignored){}var matches=new ArrayList<StatementGeography.Result>();var names=new LinkedHashMap<String,String>();
   for(var t:selected){var r=StatementGeography.match(t,catalog);if(automatic!=null)try{automatic.observe(t,catalog);}catch(IOException|RuntimeException ignored){}if(learning!=null&&(r.status()==StatementGeography.Status.GENERIC||r.status()==StatementGeography.Status.NOT_FOUND))try{var hints=learning.suggest(t,catalog);if(!hints.isEmpty())r=new StatementGeography.Result(t.id(),StatementGeography.Status.AMBIGUOUS,hints,"Alias revisado anteriormente; confirmar identidade e vigência.");}catch(IOException|RuntimeException ignored){}if(automatic!=null&&(r.status()==StatementGeography.Status.GENERIC||r.status()==StatementGeography.Status.NOT_FOUND))try{var hints=automatic.suggestAutomatic(t,catalog);if(!hints.isEmpty())r=new StatementGeography.Result(t.id(),StatementGeography.Status.AMBIGUOUS,hints,"Sugestão aprendida automaticamente; confirmar identidade e vigência.");}catch(IOException|RuntimeException ignored){}matches.add(r);if(memory!=null)memory.geography(r);for(var p:r.candidates())names.putIfAbsent(NationalPlazaCatalog.norm(p.concession()),p.concession());}
-  if(names.isEmpty())return new Result(matches,List.of());
+  return new Result(matches,discoverConcessions(names.values(),provider,memory));
+ }
+ public static List<Discovery> discoverConcessions(Collection<String> concessions,Provider provider,AdaptiveMemory memory){
+  var names=new LinkedHashMap<String,String>();for(String name:concessions)names.putIfAbsent(NationalPlazaCatalog.norm(name),name);
+  if(names.isEmpty())return List.of();
   var out=new ArrayList<Discovery>();SourceDiscovery.Page directory;
-  try{directory=provider.directory();}catch(IOException|RuntimeException e){for(String name:names.values())out.add(new Discovery(name,Status.UNAVAILABLE,List.of(),"Diretório indisponível; tentar novamente"));return new Result(matches,out);}
+  try{directory=provider.directory();}catch(IOException|RuntimeException e){for(String name:names.values())out.add(new Discovery(name,Status.UNAVAILABLE,List.of(),"Diretório indisponível; tentar novamente"));return List.copyOf(out);}
   var cache=new HashMap<URI,Discovery>();int requests=0;
   var ordered=new ArrayList<>(names.values());
   if(memory!=null)ordered.sort(Comparator.comparingInt((String name)->{try{var l=SourceDiscovery.concessions(directory,name);return l.size()==1?memory.sourceRank(l.get(0).url()):0;}catch(RuntimeException ex){return 0;}}).reversed());
@@ -52,6 +56,6 @@ public final class StatementInvestigation {
    catch(IOException|RuntimeException e){found=new Discovery(name,Status.UNAVAILABLE,List.of(),"Página indisponível ou formato não reconhecido");}
    if(memory!=null)memory.sourceOutcome(link.url(),found.status()==Status.DISCOVERED);cache.put(link.url(),found);out.add(found);
   }
-  return new Result(matches,out);
+  return List.copyOf(out);
  }
 }

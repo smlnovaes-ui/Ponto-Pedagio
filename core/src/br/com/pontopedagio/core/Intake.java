@@ -45,27 +45,37 @@ public final class Intake {
  private boolean recoveryAnswered;
  /** Request is bound to this intake, not just a revision number shared by different drafts. */
  public static final class RouteRequest {
-  private final Intake owner;private final long revision;private final long generation;
-  private RouteRequest(Intake owner,long revision,long generation){this.owner=owner;this.revision=revision;this.generation=generation;}
+  private final Intake owner;private final long revision;private final long generation;private final String origin,destination;private final boolean driving;
+  private RouteRequest(Intake owner,long revision,long generation){this.owner=owner;this.revision=revision;this.generation=generation;origin=owner.value(Field.ORIGIN);destination=owner.value(Field.DESTINATION);driving=owner.value(Field.RETURN).equals("Dirigindo");}
+  public String origin(){return origin;} public String destination(){return destination;} public boolean returnsDriving(){return driving;}
   public long revision(){return revision;}
  }
  private long routeGeneration;
- private RouteWorkflow.Outcome routeOutcome;
+ private RouteWorkflow.Outcome routeOutcome,returnOutcome; private Integer returnChoice;
  private long routeOutcomeGeneration=-1;
  private Integer routeChoice;
  public RouteRequest beginRouteResearch(){
   if(value(Field.ORIGIN).isBlank()||value(Field.DESTINATION).isBlank())throw new IllegalStateException("Endereços pendentes");
-  routeGeneration++;routeOutcome=null;routeChoice=null;
+  routeGeneration++;routeOutcome=null;returnOutcome=null;routeChoice=null;returnChoice=null;
   return new RouteRequest(this,session.revision(),routeGeneration);
  }
  public boolean acceptRouteResearch(RouteRequest request,RouteWorkflow.Outcome outcome){
   if(request==null||outcome==null||request.owner!=this||request.revision!=session.revision()||request.generation!=routeGeneration||outcome.revision()!=request.revision||outcome.status()==RouteWorkflow.Status.OBSOLETE)return false;
   if((outcome.status()==RouteWorkflow.Status.ROUTE_CANDIDATES)!=!outcome.alternatives().isEmpty()||outcome.alternatives().size()>10)return false;
-  routeOutcome=outcome;routeOutcomeGeneration=routeGeneration;routeChoice=null;return true;
+  routeOutcome=outcome;returnOutcome=null;routeOutcomeGeneration=routeGeneration;routeChoice=null;returnChoice=null;return true;
  }
  public Optional<RouteWorkflow.Outcome> routeResearch(){
   return routeOutcome!=null&&routeOutcome.revision()==session.revision()&&routeOutcomeGeneration==routeGeneration?Optional.of(routeOutcome):Optional.empty();
  }
+ public boolean acceptRoundTrip(RouteRequest request,RouteWorkflow.RoundTrip result){
+  if(request==null||result==null||result.inbound()==null)return false;
+  var back=result.inbound();if(back.revision()!=request.revision||back.status()==RouteWorkflow.Status.OBSOLETE||back.alternatives().size()>10||(back.status()==RouteWorkflow.Status.ROUTE_CANDIDATES)!=!back.alternatives().isEmpty()||!request.driving&&!back.alternatives().isEmpty())return false;
+  if(!acceptRouteResearch(request,result.outbound()))return false;
+  returnOutcome=back;return true;
+ }
+ public Optional<RouteWorkflow.Outcome> returnResearch(){return routeResearch().isPresent()?Optional.ofNullable(returnOutcome):Optional.empty();}
+ public void chooseReturnHypothesis(int index){var result=returnResearch().orElseThrow(()->new IllegalStateException("Pesquisa de retorno ausente"));if(result.status()!=RouteWorkflow.Status.ROUTE_CANDIDATES||index<0||index>=result.alternatives().size())throw new IllegalArgumentException("Hipótese inválida");returnChoice=index;}
+ public Optional<OpenRouting.Geometry> chosenReturnHypothesis(){return returnChoice==null?Optional.empty():returnResearch().map(r->r.alternatives().get(returnChoice));}
  /** Driver selection means a hypothesis to investigate, not confirmation of geography or tariffs. */
  public void chooseRouteHypothesis(int index){
   var result=routeResearch().orElseThrow(()->new IllegalStateException("Pesquisa ausente ou obsoleta"));

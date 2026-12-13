@@ -428,17 +428,33 @@ public final class MainActivity extends Activity {
    try{result=br.com.pontopedagio.core.RouteDiscovery.search(owner,request,providers,br.com.pontopedagio.core.RoutingClient::https);}
    catch(RuntimeException ex){var p=new br.com.pontopedagio.core.RouteWorkflow.Outcome(request.revision(),br.com.pontopedagio.core.RouteWorkflow.Status.ROUTE_PENDING,List.of(),"Pesquisa indisponível");result=new br.com.pontopedagio.core.RouteWorkflow.RoundTrip(p,p);}
    final var found=result;
-   runOnUiThread(()->{if(isDestroyed()||isFinishing())return;progress.dismiss();if(owner!=intake||!owner.acceptRouteResearch(request,found.outbound()))return;show();
-    if(found.inbound().status()==br.com.pontopedagio.core.RouteWorkflow.Status.ROUTE_CANDIDATES)Toast.makeText(this,"Alternativas de retorno encontradas; ainda precisam de auditoria.",Toast.LENGTH_LONG).show();
+   runOnUiThread(()->{if(isDestroyed()||isFinishing())return;progress.dismiss();if(owner!=intake||!owner.acceptRoundTrip(request,found))return;show();
+
    });
   }).start();
  }
  private void routePanel(){
   button("Pesquisar alternativas de percurso",this::discoverRoutes);
   button("Configurar serviços de mapas",this::routeSettings);
-  intake.routeResearch().ifPresent(result->{label(result.message(),15,navy);int n=0;
-   for(var geometry:result.alternatives()){final int index=n++;button(String.format(new Locale("pt","BR"),"Hipótese %d — %.1f km · %.0f min",index+1,geometry.distanceMeters()/1000,geometry.durationSeconds()/60),()->{intake.chooseRouteHypothesis(index);Toast.makeText(this,"Hipótese selecionada para auditoria; não comprova passagem.",Toast.LENGTH_LONG).show();});}
+  intake.routeResearch().ifPresent(result->{label("Ida: "+result.message(),15,navy);int n=0;
+   for(var geometry:result.alternatives()){final int index=n++;button(String.format(new Locale("pt","BR"),"Ida %d — %.1f km · %.0f min",index+1,geometry.distanceMeters()/1000,geometry.durationSeconds()/60),()->{intake.chooseRouteHypothesis(index);show();});}
   });
+  if(intake.value(Nexus.Field.RETURN).equals("Dirigindo"))intake.returnResearch().ifPresent(result->{label("Retorno: "+result.message(),15,navy);int n=0;for(var g:result.alternatives()){final int index=n++;button(String.format(new Locale("pt","BR"),"Retorno %d — %.1f km · %.0f min",index+1,g.distanceMeters()/1000,g.durationSeconds()/60),()->{intake.chooseReturnHypothesis(index);show();});}});
+  if(intake.chosenRouteHypothesis().isPresent()){label("Ida selecionada para investigação.",14,navy);if(intake.chosenReturnHypothesis().isPresent())label("Retorno selecionado para investigação.",14,navy);button("Investigar pedágios das rotas selecionadas",this::investigateRouteCandidates);}
+ }
+ private void investigateRouteCandidates(){
+  final Intake owner=intake;final long revision=owner.revision();final var ida=owner.chosenRouteHypothesis();final var volta=owner.chosenReturnHypothesis();final java.time.LocalDate day;try{day=java.time.LocalDate.parse(owner.value(Nexus.Field.DATE));}catch(RuntimeException e){Toast.makeText(this,"Confirme a data da viagem.",Toast.LENGTH_LONG).show();return;}
+  if(ida.isEmpty())return;
+  var progress=new android.app.ProgressDialog(this);progress.setMessage("Investigando praças e fontes oficiais…");progress.setCancelable(false);progress.show();
+  new Thread(()->{String message;try{
+   var snapshot=br.com.pontopedagio.core.PlazaCache.load(getFilesDir().toPath().resolve("antt-plazas.csv"),java.time.Instant.now(),br.com.pontopedagio.core.NationalPlazaCatalog::fetchText);
+   var result=br.com.pontopedagio.core.RouteInvestigation.investigate(ida.get(),volta.orElse(null),day,snapshot.catalog(),br.com.pontopedagio.core.StatementInvestigation.PUBLIC,br.com.pontopedagio.core.SourceDiscovery::fetchTariff);
+   StringBuilder out=new StringBuilder("Candidatos geográficos, não passagens confirmadas.\\n");
+   for(var leg:result.legs()){out.append("\\n").append(leg.label()).append(": ").append(leg.plazas().size()).append(" candidatas\\n");for(var p:leg.plazas()){if(out.length()>12000)break;out.append(p.plaza().name()).append(" — ").append(p.plaza().road()).append("/").append(p.plaza().uf()).append(" km ").append(p.plaza().kmMeters()/1000.0).append("\\n");}}
+   out.append("\\nFontes descobertas: ").append(result.sources().size()).append("; tabelas consultadas: ").append(result.tariffs().size()).append(". Tarifas, sentidos e vigência ainda precisam de auditoria.");message=out.toString();
+  }catch(Exception e){message="Pesquisa indisponível; nenhuma despesa presumida.";}
+  final String result=message;runOnUiThread(()->{if(isDestroyed()||isFinishing())return;progress.dismiss();if(owner!=intake||revision!=owner.revision()||!ida.equals(owner.chosenRouteHypothesis())||!volta.equals(owner.chosenReturnHypothesis()))return;new AlertDialog.Builder(this).setTitle("Pesquisa de pedágios").setMessage(result).setPositiveButton("Fechar",null).show();});}).start();
+
  }
  private void show(){
   persist();
@@ -480,7 +496,7 @@ public final class MainActivity extends Activity {
    case STAY -> {for(int min:new int[]{15,30,45,60})button(min+" minutos",()->answer(f,Integer.toString(min)));input(f,"Outro período em minutos","",InputType.TYPE_CLASS_NUMBER);button("Não lembro",()->unknown(f));}
    case DEPARTURE,RETURN_TIME -> {label("Se aproximado, escreva ~ antes da hora. Ex.: ~01:45.",14,Color.DKGRAY);input(f,"HH:mm","",InputType.TYPE_CLASS_TEXT);button("Não lembro",()->unknown(f));}
    case VEHICLE -> {if(!statementText.isEmpty()){var vehicles=new java.util.LinkedHashSet<String>();for(var t:imported().transactions())if(!t.plate().isBlank()&&!t.vehicle().isBlank())vehicles.add(t.vehicle()+" — "+t.plate());for(String v:vehicles)button("Confirmar "+v,()->answer(f,v));}input(f,"Modelo e placa","",InputType.TYPE_CLASS_TEXT);button("Não sei",()->unknown(f));}
-   case ROUTE,RETURN_ROUTE -> {if(f==Nexus.Field.RETURN_ROUTE)button("Mesmo percurso",()->answer(f,intake.value(Nexus.Field.ROUTE)));input(f,"Rodovias ou caminho lembrado","",InputType.TYPE_CLASS_TEXT);button("Não lembro / pesquisar alternativas",()->unknown(f));}
+   case ROUTE,RETURN_ROUTE -> {routePanel();if(f==Nexus.Field.RETURN_ROUTE)button("Mesmo percurso",()->answer(f,intake.value(Nexus.Field.ROUTE)));input(f,"Rodovias ou caminho lembrado","",InputType.TYPE_CLASS_TEXT);button("Não lembro / pesquisar alternativas",()->unknown(f));}
    default -> label("Aguardando dados verificados.",16,Color.DKGRAY);
   }
   if(!fields.isEmpty())button("Voltar / corrigir última resposta",this::back);
