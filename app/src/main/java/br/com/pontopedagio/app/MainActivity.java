@@ -41,7 +41,7 @@ public final class MainActivity extends Activity {
  private final ArrayList<String> documents=new ArrayList<>();
  private Extractor.Statement imported(){return br.com.pontopedagio.core.StatementCoverage.merge(documents.isEmpty()?List.of(statementText):documents);}
  private void addDocument(String text){if(!documents.contains(text))documents.add(text);statementText=text;selected.clear();confirmedKinds.clear();reviewed=false;}
- private void acceptDocument(String text,String kind){boolean supplement=fields.contains("DOCUMENT");if(supplement&&documents.contains(text)){Toast.makeText(this,"Extrato já importado.",Toast.LENGTH_LONG).show();return;}var parsed=ImportReview.parse(text);adaptive().statement(parsed);observeQuality(br.com.pontopedagio.core.SpecialistKnowledge.Capability.EXTRACT_TRACE,br.com.pontopedagio.core.QualityEvaluator.statement(parsed));addDocument(text);if(supplement){intake.supplementDocument(kind);show();}else answer(Nexus.Field.DOCUMENT,kind);}
+ private void acceptDocument(String text,String kind){boolean supplement=fields.contains("DOCUMENT");if(supplement&&documents.contains(text)){if(kind.equals("Completo")&&intake.value(Nexus.Field.DOCUMENT).equals("Parcial")){intake.supplementDocument(kind);selected.clear();confirmedKinds.clear();reviewed=false;show();}else Toast.makeText(this,"Extrato já importado.",Toast.LENGTH_LONG).show();return;}var parsed=ImportReview.parse(text);adaptive().statement(parsed);observeQuality(br.com.pontopedagio.core.SpecialistKnowledge.Capability.EXTRACT_TRACE,br.com.pontopedagio.core.QualityEvaluator.statement(parsed));addDocument(text);if(supplement){intake.supplementDocument(kind);show();}else answer(Nexus.Field.DOCUMENT,kind);}
  private AssociationLedger ledger(){return new AssociationLedger(new java.io.File(getFilesDir(),"association-v1.txt").toPath());}
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
@@ -51,15 +51,16 @@ public final class MainActivity extends Activity {
    else if(incoming){String share=getIntent().getStringExtra(Intent.EXTRA_TEXT);if(share!=null)pendingShare=share;}
   }catch(Exception e){storageBlocked=true;Toast.makeText(this,"Rascunho não pôde ser lido. Dados anteriores preservados.",Toast.LENGTH_LONG).show();}
   show();
-  if(incoming&&Intent.ACTION_SEND_MULTIPLE.equals(getIntent().getAction()))readSharedBatch();
+  if(incoming)readSharedBatch();
  }
  private void readSharedBatch(){
   var uris=getIntent().<android.net.Uri>getParcelableArrayListExtra(Intent.EXTRA_STREAM);
-  if(uris==null||uris.isEmpty())return;
+  if(uris==null&&Intent.ACTION_SEND.equals(getIntent().getAction())){android.net.Uri single=getIntent().getParcelableExtra(Intent.EXTRA_STREAM);if(single!=null){uris=new ArrayList<>();uris.add(single);}}
+  if(uris==null||uris.isEmpty())return; final var sharedUris=uris;
   if(uris.size()>10){Toast.makeText(this,"Envie até dez anexos por vez.",Toast.LENGTH_LONG).show();return;}
   final Intake owner=intake;var progress=new android.app.ProgressDialog(this);progress.setMessage("Lendo documentos recebidos…");progress.setCancelable(false);progress.show();
   new Thread(()->{var statements=new ArrayList<String>();var other=new ArrayList<String>();int failures=0;
-   for(var uri:uris)try{String t=LocalDocumentReader.read(this,uri);if(t.isBlank())throw new IllegalArgumentException();if(!ImportReview.parse(t).transactions().isEmpty())statements.add(t);else other.add(t);}catch(Exception ex){failures++;}
+   for(var uri:sharedUris)try{String t=LocalDocumentReader.read(this,uri);if(t.isBlank())throw new IllegalArgumentException();if(!ImportReview.parse(t).transactions().isEmpty())statements.add(t);else other.add(t);}catch(Exception ex){failures++;}
    final int errors=failures;runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();if(intake!=owner)return;
     for(String t:statements)addDocument(t);
     for(String t:other){var parsed=Extractor.appointment(t);if(pendingShare.isBlank()&&parsed.field(Extractor.Field.ASSISTANCE).value().isPresent())pendingShare=t;else if(!ImportReview.plate(t).isBlank())batchPlateHints.add(ImportReview.plate(t));}
@@ -80,7 +81,7 @@ public final class MainActivity extends Activity {
    if(f!=null&&a!=null){for(int i=0;i<f.size();i++){Nexus.Field field=Nexus.Field.valueOf(f.get(i));if(a.get(i).equals("~unknown"))intake.unknown(field);else intake.answer(field,a.get(i));fields.add(f.get(i));answers.add(a.get(i));}}
    pendingField=state.getString("pendingField","");pendingValue=state.getString("pendingValue","");pendingShare=state.getString("share","");documentKind=state.getString("kind","");documentUri=state.getString("uri","");statementText=state.getString("statement","");
    var plateHints=state.getStringArrayList("batchPlateHints");if(plateHints!=null)batchPlateHints.addAll(plateHints);var docs=state.getStringArrayList("documents");if(docs!=null)documents.addAll(docs);else if(!statementText.isEmpty())documents.add(statementText);
-   String replacement=state.getString("replacementDocument","");if(!replacement.isEmpty()&&intake.value(Nexus.Field.DOCUMENT).equals("Não tenho"))intake.supplementDocument(replacement);
+   String replacement=state.getString("replacementDocument","");if(!replacement.isEmpty()&&!replacement.equals(intake.value(Nexus.Field.DOCUMENT))&&!replacement.equals("Não tenho"))intake.supplementDocument(replacement);
    String end=state.getString("tripEnd","");if(!end.isEmpty())intake.tripEnd(LocalDate.parse(end));
    var saved=state.getStringArrayList("selected");if(saved!=null)selected.addAll(saved);reviewed=state.getBoolean("reviewed");var kinds=state.getStringArrayList("kinds");if(kinds!=null)confirmedKinds.addAll(kinds);if(reviewed)try{intake.confirmImport(imported(),selected,confirmedKinds,ledger());}catch(Exception ex){reviewed=false;}
      String recovery=state.getString("recoveryCause","");if(!recovery.isEmpty())intake.restoreRecovery(ResearchRecovery.Cause.valueOf(recovery),state.getString("recoveryHint",""),state.getBoolean("recoveryAnswered"));
@@ -114,12 +115,12 @@ public final class MainActivity extends Activity {
   }).show();
  }
  private void importFile(android.net.Uri uri,String kind){
-  var progress=new android.app.ProgressDialog(this);progress.setMessage("Lendo documento neste aparelho…");progress.setCancelable(false);progress.show();
+  final Intake importOwner=intake;var progress=new android.app.ProgressDialog(this);progress.setMessage("Lendo documento neste aparelho…");progress.setCancelable(false);progress.show();
   new Thread(()->{
    try{
     String text=LocalDocumentReader.read(this,uri);
     if(text.isBlank()||text.length()>100000||ImportReview.parse(text).transactions().isEmpty())throw new IllegalArgumentException("Nenhum lançamento reconhecido. Tente outro documento ou cole o texto.");
-    runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();documentUri=uri.toString();acceptDocument(text,kind);});
+    runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();if(importOwner!=intake)return;documentUri=uri.toString();acceptDocument(text,kind);});
    }catch(Exception ex){runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();new AlertDialog.Builder(this).setMessage("Não foi possível ler o documento. Tente outro arquivo ou cole o texto do extrato.").setPositiveButton("OK",null).show();});}
   }).start();
  }
@@ -486,5 +487,5 @@ public final class MainActivity extends Activity {
   label("Não utilize enquanto estiver dirigindo.",12,Color.GRAY);
  }
  private void date(LocalDate d){answer(Nexus.Field.DATE,d.format(DateTimeFormatter.ofPattern("dd/MM/uuuu")));}
- private void back(){pendingField="";pendingValue="";selected.clear();confirmedKinds.clear();reviewed=false;if(fields.isEmpty())return;int end=fields.size()-1;fields.remove(end);answers.remove(end);intake=new Intake();for(int j=0;j<fields.size();j++){Nexus.Field f=Nexus.Field.valueOf(fields.get(j));if(answers.get(j).equals("~unknown"))intake.unknown(f);else intake.answer(f,answers.get(j));}if(!fields.contains("DOCUMENT")){documentUri="";}show();}
+ private void back(){String replacement=intake.value(Nexus.Field.DOCUMENT);pendingField="";pendingValue="";selected.clear();confirmedKinds.clear();reviewed=false;if(fields.isEmpty())return;int end=fields.size()-1;fields.remove(end);answers.remove(end);intake=new Intake();for(int j=0;j<fields.size();j++){Nexus.Field f=Nexus.Field.valueOf(fields.get(j));if(answers.get(j).equals("~unknown"))intake.unknown(f);else intake.answer(f,answers.get(j));}if(!fields.contains("DOCUMENT")){documentUri="";}else if(!replacement.isBlank()&&!replacement.equals("Não tenho")&&!replacement.equals(intake.value(Nexus.Field.DOCUMENT))){intake.supplementDocument(replacement);}show();}
 }

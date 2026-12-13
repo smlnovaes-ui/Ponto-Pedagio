@@ -1,11 +1,6 @@
 name: QA motorista Android
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/driver-qa.yml'
-      - 'app/**'
-      - 'core/**'
 permissions:
   contents: read
   actions: read

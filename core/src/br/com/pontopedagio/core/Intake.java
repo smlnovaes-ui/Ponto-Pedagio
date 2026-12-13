@@ -86,7 +86,8 @@ public final class Intake {
  /** A newly received document replaces the no-document mode; association must be repeated. */
  public void supplementDocument(String kind){
   Document d=switch(kind){case "Completo"->Document.COMPLETE;case "Parcial"->Document.PARTIAL;default->throw new IllegalArgumentException("Documento inválido");};
-  if(value(Field.DOCUMENT).equals("Não tenho")){values.put(Field.DOCUMENT,kind);session.document(d);session.needsReconstruction(false,false,false);}
+  String previous=value(Field.DOCUMENT);
+  if(previous.equals("Não tenho")||previous.equals("Parcial")&&d==Document.COMPLETE){values.put(Field.DOCUMENT,kind);session.document(d);session.needsReconstruction(false,false,false);}
   clearRecovery();reopenImport();
  }
  private StatementAudit.Result acceptedAudit;
@@ -177,7 +178,7 @@ public final class Intake {
    case COMPANY,ASSISTANCE,ORIGIN,DESTINATION -> put(f,v,Fact.CONFIRMED);
    case CATEGORY -> {if(!List.of("Passeio (2 eixos)","Moto","Utilitário","Caminhão / ônibus").contains(v))throw new IllegalArgumentException("Categoria inválida");put(f,v,Fact.CONFIRMED);}
 
-   case DATE -> {LocalDate d=LocalDate.parse(v,DateTimeFormatter.ofPattern("dd/MM/uuuu").withResolverStyle(ResolverStyle.STRICT));put(f,d.toString(),Fact.CONFIRMED);}
+   case DATE -> {LocalDate d=v.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")?LocalDate.parse(v):LocalDate.parse(v,DateTimeFormatter.ofPattern("dd/MM/uuuu").withResolverStyle(ResolverStyle.STRICT));put(f,d.toString(),Fact.CONFIRMED);}
    case DOCUMENT -> {
     Document d=switch(v){case "Completo"->Document.COMPLETE;case "Parcial"->Document.PARTIAL;case "Não tenho"->Document.NONE;default->throw new IllegalArgumentException("Selecione uma opção");};
     values.put(f,v);session.document(d);session.needsReconstruction(d==Document.NONE,d==Document.NONE,d==Document.NONE);
