@@ -1,0 +1,102 @@
+name: QA motorista Android
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/driver-qa.yml'
+      - 'app/**'
+      - 'core/**'
+permissions:
+  contents: read
+jobs:
+  driver:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - run: gradle :app:assembleDebug --console=plain
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Driver journey on Android
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim
+          script: |
+            mkdir -p qa
+            adb install app/build/outputs/apk/debug/app-debug.apk
+            python3 - <<'PY'
+            import subprocess, time, xml.etree.ElementTree as ET, re, shlex, pathlib
+            pkg='br.com.pontopedagio.app'
+            def adb(*args): return subprocess.check_output(['adb',*args])
+            def shell(*args): return adb('shell',' '.join(shlex.quote(a) for a in args))
+            def capture(name):
+                time.sleep(2)
+                shell('uiautomator','dump','/sdcard/qa.xml')
+                xml=adb('exec-out','cat','/sdcard/qa.xml')
+                pathlib.Path('qa/'+name+'.xml').write_bytes(xml)
+                pathlib.Path('qa/'+name+'.png').write_bytes(adb('exec-out','screencap','-p'))
+                nodes=list(ET.fromstring(xml).iter('node'))
+                print(name, [n.get('text') for n in nodes if n.get('text')],flush=True)
+                return nodes
+            def tap(nodes,text):
+                candidates=[n for n in nodes if n.get('text')==text or n.get('content-desc')==text]
+                assert candidates, 'Botão ausente: '+text
+                x,y,X,Y=map(int,re.findall(r'\d+',candidates[0].get('bounds')))
+                shell('input','tap',str((x+X)//2),str((y+Y)//2))
+            try:
+                shell('am','start','-n',pkg+'/.MainActivity')
+                n=capture('01_initial')
+                tap(n,'Menu de atendimentos e configurações')
+                n=capture('02_menu')
+                assert any(x.get('text')=='Atendimentos salvos' for x in n)
+                shell('input','keyevent','4')
+                shell('am','force-stop',pkg)
+                msg='Empresa: Teste QA\nCIA: 2\nAss: QA-001\nData: 13/12/2026\nAceite: 07:30\nVeículo: Fit\nPlaca: ABC\nOrigem: Lorena SP\nDestino: Belo Horizonte MG'
+                shell('am','start','-a','android.intent.action.SEND','-t','text/plain','--es','android.intent.extra.TEXT',msg,'-n',pkg+'/.MainActivity')
+                n=capture('03_chamado')
+                tap(n,'Continuar')
+                n=capture('04_revisao')
+                assert any('QA-001' in x.get('text','') for x in n)
+                tap(n,'Confirmar dados')
+                for step in range(5,18):
+                    n=capture(f'{step:02d}_fluxo')
+                    texts={x.get('text','') for x in n}
+                    if 'Não possuo extrato' in texts: tap(n,'Não possuo extrato')
+                    elif 'Hoje' in texts: tap(n,'Hoje')
+                    elif 'Passeio (2 eixos)' in texts: tap(n,'Passeio (2 eixos)')
+                    elif 'Dirigindo' in texts: tap(n,'Dirigindo')
+                    elif any('Qual veículo' in t for t in texts):
+                        field=next(x for x in n if x.get('class')=='android.widget.EditText')
+                        x,y,X,Y=map(int,re.findall(r'\d+',field.get('bounds')))
+                        shell('input','tap',str((x+X)//2),str((y+Y)//2));shell('input','text','Dolphin%sABC1D23')
+                        shell('input','keyevent','4'); tap(capture(f'{step:02d}_veiculo'),'Continuar')
+                    elif 'Não lembro / pesquisar alternativas' in texts: tap(n,'Não lembro / pesquisar alternativas')
+                    elif 'Não lembro' in texts: tap(n,'Não lembro')
+                    else:
+                        print('Fluxo chegou a etapa sem resposta automatizada; revisar evidência',flush=True)
+                        break
+                else: raise AssertionError('Fluxo excedeu número de etapas')
+            finally:
+                pathlib.Path('qa/logcat.txt').write_bytes(adb('logcat','-d','-t','3000'))
+            PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa-motorista-android
+          path: qa/
