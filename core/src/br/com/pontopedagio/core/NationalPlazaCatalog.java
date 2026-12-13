@@ -1,0 +1,76 @@
+package br.com.pontopedagio.core;
+import java.time.*;
+import java.time.format.*;
+import java.util.*;
+import java.math.BigDecimal;
+import java.text.Normalizer;
+
+/** ANTT open-data discovery. Status is a snapshot, not proof of charging on a historical date. */
+public final class NationalPlazaCatalog {
+ private NationalPlazaCatalog(){}
+ public static final String URL="https://dados.antt.gov.br/dataset/a7e1e12d-f8e8-40cd-bc1f-57973a4a4a6d/resource/9aa29243-c54c-4084-bc3d-c44a75c9bd7e/download/dados-dos-praas-de-pedgio.csv";
+ public enum Status { ACTIVE, INACTIVE, UNKNOWN }
+ public record Plaza(String concession,String name,String road,String uf,int kmMeters,String municipality,String lane,String direction,Status status,LocalDate deactivation,Integer referenceYear,String latitude,String longitude,Instant retrievedAt){
+  public String source(){return URL;}
+ }
+ public record Catalog(List<Plaza> plazas,int rejected,Instant retrievedAt){public Catalog{plazas=List.copyOf(plazas);}}
+ public record Query(String road,String uf,Integer fromMeters,Integer toMeters){
+  public Query{road=normalizeRoad(road);uf=uf==null?"":uf.strip().toUpperCase(Locale.ROOT);if(!uf.isEmpty()&&!Set.of("AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO").contains(uf))throw new IllegalArgumentException("UF inválida");if(fromMeters!=null&&fromMeters<0||toMeters!=null&&toMeters<0||fromMeters!=null&&toMeters!=null&&fromMeters>toMeters)throw new IllegalArgumentException("Trecho inválido");}
+ }
+ public static String normalizeRoad(String s){
+  String v=s.strip().toUpperCase(Locale.ROOT).replaceAll("\\s+","").replace("-","");
+  if(!v.matches("[A-Z]{2}[0-9]{1,3}"))throw new IllegalArgumentException("Informe o código da rodovia (ex.: BR-116, SP-070)");
+  return v.substring(0,2)+"-"+String.format(Locale.ROOT,"%03d",Integer.parseInt(v.substring(2)));
+ }
+ static String norm(String s){return Normalizer.normalize(s,Normalizer.Form.NFD).replaceAll("\\p{M}","").strip().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+","_").replaceAll("^_|_$","");}
+ static List<List<String>> csv(String text,char delimiter){
+  var rows=new ArrayList<List<String>>();var row=new ArrayList<String>();var cell=new StringBuilder();boolean quote=false,closed=false;
+  for(int i=0;i<text.length();i++){
+   char ch=text.charAt(i);
+   if(quote){if(ch=='"'){if(i+1<text.length()&&text.charAt(i+1)=='"'){cell.append('"');i++;}else{quote=false;closed=true;}}else cell.append(ch);continue;}
+   if(ch=='"'&&cell.length()==0&&!closed){quote=true;continue;}
+   if(ch==delimiter||ch=='\n'||ch=='\r'){row.add(cell.toString());cell.setLength(0);closed=false;if(ch!=delimiter){if(ch=='\r'&&i+1<text.length()&&text.charAt(i+1)=='\n')i++;rows.add(List.copyOf(row));row.clear();}continue;}
+   if(closed||ch=='"')throw new IllegalArgumentException("CSV malformado");cell.append(ch);
+  }
+  if(quote)throw new IllegalArgumentException("CSV incompleto");if(cell.length()>0||!row.isEmpty()||closed){row.add(cell.toString());rows.add(List.copyOf(row));}return rows;
+ }
+ static final List<String> REQUIRED=List.of("concessionaria","praca_de_pedagio","ano_do_pnv_snv","rodovia","uf","km_m","municipio","tipo_de_pista","sentido","situacao","data_da_inativacao","latitude","longitude");
+ public static Catalog parse(String text,Instant retrievedAt){
+  Objects.requireNonNull(retrievedAt);if(text.length()>8_000_000)throw new IllegalArgumentException("Base extensa");
+  text=text.replaceFirst("^\\uFEFF","");List<List<String>> rows=null;Map<String,Integer> columns=null;
+  for(char delim:new char[]{';',','})try{
+   var candidate=csv(text,delim);if(candidate.isEmpty())continue;var h=new HashMap<String,Integer>();boolean duplicate=false;
+   for(int i=0;i<candidate.get(0).size();i++)if(h.put(norm(candidate.get(0).get(i)),i)!=null)duplicate=true;
+   if(h.containsKey("municipal")&&!h.containsKey("municipio"))h.put("municipio",h.get("municipal"));
+   if(!duplicate&&h.keySet().containsAll(REQUIRED)){rows=candidate;columns=h;break;}
+  }catch(IllegalArgumentException ignored){}
+  if(rows==null)throw new IllegalArgumentException("Estrutura ANTT desconhecida");
+  var result=new ArrayList<Plaza>();int rejected=0;final var h=columns;
+  for(int i=1;i<rows.size();i++){
+   var r=rows.get(i);if(r.stream().allMatch(String::isBlank))continue;
+   try{
+    if(r.size()!=rows.get(0).size())throw new IllegalArgumentException("Colunas");
+    java.util.function.Function<String,String> v=k->r.get(h.get(k)).strip();
+    String concession=v.apply("concessionaria"),name=v.apply("praca_de_pedagio"),road=normalizeRoad(v.apply("rodovia")),uf=v.apply("uf").toUpperCase(Locale.ROOT),city=v.apply("municipio");
+    new Query(road,uf,null,null);if(uf.isBlank()||concession.isBlank()||name.isBlank()||city.isBlank())throw new IllegalArgumentException("Identidade");
+    int km=new BigDecimal(v.apply("km_m").replace(',','.')).movePointRight(3).intValueExact();if(km<0)throw new IllegalArgumentException("KM");
+    Status status=switch(norm(v.apply("situacao"))){case "ativo","ativa"->Status.ACTIVE;case "inativo","inativa","desativado","desativada"->Status.INACTIVE;default->Status.UNKNOWN;};
+    LocalDate end=v.apply("data_da_inativacao").isEmpty()?null:LocalDate.parse(v.apply("data_da_inativacao"),DateTimeFormatter.ofPattern("dd/MM/uuuu").withResolverStyle(ResolverStyle.STRICT));
+    if(status==Status.ACTIVE&&end!=null)status=Status.UNKNOWN;
+    String year=v.apply("ano_do_pnv_snv");Integer ref=year.isEmpty()?null:Integer.valueOf(year);
+    result.add(new Plaza(concession,name,road,uf,km,city,v.apply("tipo_de_pista"),v.apply("sentido"),status,end,ref,v.apply("latitude"),v.apply("longitude"),retrievedAt));
+   }catch(RuntimeException ex){rejected++;}
+  }
+  return new Catalog(result,rejected,retrievedAt);
+ }
+ public static List<Plaza> find(Catalog catalog,Query q){
+  return catalog.plazas().stream().filter(p->p.road().equals(q.road())&&(q.uf().isEmpty()||p.uf().equals(q.uf()))&&(q.fromMeters()==null||p.kmMeters()>=q.fromMeters())&&(q.toMeters()==null||p.kmMeters()<=q.toMeters())).sorted(Comparator.comparing(Plaza::uf).thenComparingInt(Plaza::kmMeters).thenComparing(Plaza::concession)).collect(java.util.stream.Collectors.toUnmodifiableList());
+ }
+ public static Catalog fetch()throws java.io.IOException{return parse(fetchText(),Instant.now());}
+ public static String fetchText()throws java.io.IOException{
+  var c=(javax.net.ssl.HttpsURLConnection)new java.net.URL(URL).openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(15000);c.setRequestProperty("Accept","text/csv, application/octet-stream");c.setRequestProperty("User-Agent","PontoPedagio/0.0.21");
+  try{if(c.getResponseCode()!=200)throw new java.io.IOException("Base ANTT indisponível: HTTP "+c.getResponseCode());
+   try(var in=c.getInputStream();var out=new java.io.ByteArrayOutputStream()){byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(out.size()+n>8_000_000)throw new java.io.IOException("Base extensa");out.write(b,0,n);}return new String(out.toByteArray(),java.nio.charset.StandardCharsets.UTF_8);}
+  }finally{c.disconnect();}
+ }
+}

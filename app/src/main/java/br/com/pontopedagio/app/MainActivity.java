@@ -1,0 +1,483 @@
+package br.com.pontopedagio.app;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.graphics.Color;
+import android.os.Bundle;
+import android.view.View;
+import android.widget.*;
+import android.text.InputType;
+import br.com.pontopedagio.core.Intake;
+import br.com.pontopedagio.core.AppointmentHints;
+import br.com.pontopedagio.core.Extractor;
+import br.com.pontopedagio.core.Nexus;
+import br.com.pontopedagio.core.ResearchRecovery;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+import br.com.pontopedagio.core.ImportReview;
+import br.com.pontopedagio.core.Association;
+import br.com.pontopedagio.core.AssociationLedger;
+
+public final class MainActivity extends Activity {
+ private final int navy=Color.rgb(23,54,93);
+ private LinearLayout root; private Intake intake=new Intake();
+ private final ArrayList<String> fields=new ArrayList<>(),answers=new ArrayList<>();
+ private String pendingShare="",documentKind="",documentUri="",statementText="";
+ private static final int PICK=10, SAVE_PDF=11, SAVE_HISTORICAL=12;
+ private java.nio.file.Path historicalExport;
+ private String pendingField="",pendingValue="";
+ private br.com.pontopedagio.core.ReportDocument.Approved pdfApproval;
+ private String pdfName="";
+ private String draftId=java.util.UUID.randomUUID().toString();
+ private boolean storageBlocked;
+ private br.com.pontopedagio.core.SupervisedLearning learning(){return new br.com.pontopedagio.core.SupervisedLearning(new java.io.File(getFilesDir(),"public-learning-v1").toPath(),java.time.Clock.systemUTC());}
+ private br.com.pontopedagio.core.AdaptiveMemory adaptive(){return new br.com.pontopedagio.core.AdaptiveMemory(new java.io.File(getFilesDir(),"adaptive-memory-v1").toPath());}
+ private br.com.pontopedagio.core.SharedResearchMemory researchMemory(){return new br.com.pontopedagio.core.SharedResearchMemory(new java.io.File(getFilesDir(),"public-research-v1").toPath(),java.time.Clock.systemUTC());}
+ private br.com.pontopedagio.core.DraftStore store(){return new br.com.pontopedagio.core.DraftStore(new java.io.File(getFilesDir(),"drafts-v1").toPath());}
+ private final Set<String> selected=new HashSet<>(), confirmedKinds=new HashSet<>();
+ private boolean reviewed=false;
+ private final ArrayList<String> documents=new ArrayList<>();
+ private Extractor.Statement imported(){return br.com.pontopedagio.core.StatementCoverage.merge(documents.isEmpty()?List.of(statementText):documents);}
+ private void addDocument(String text){if(!documents.contains(text))documents.add(text);statementText=text;selected.clear();confirmedKinds.clear();reviewed=false;}
+ private void acceptDocument(String text,String kind){boolean supplement=fields.contains("DOCUMENT");if(supplement&&documents.contains(text)){Toast.makeText(this,"Extrato já importado.",Toast.LENGTH_LONG).show();return;}var parsed=ImportReview.parse(text);adaptive().statement(parsed);observeQuality(br.com.pontopedagio.core.SpecialistKnowledge.Capability.EXTRACT_TRACE,br.com.pontopedagio.core.QualityEvaluator.statement(parsed));addDocument(text);if(supplement){intake.supplementDocument(kind);show();}else answer(Nexus.Field.DOCUMENT,kind);}
+ private AssociationLedger ledger(){return new AssociationLedger(new java.io.File(getFilesDir(),"association-v1.txt").toPath());}
+ @Override public void onCreate(Bundle state){
+  super.onCreate(state);
+  boolean incoming=(Intent.ACTION_SEND.equals(getIntent().getAction())||Intent.ACTION_SEND_MULTIPLE.equals(getIntent().getAction()))&&state==null;
+  try{String requested=state==null?null:state.getString("draftId");if(requested==null&&!incoming)requested=store().active().orElse(null);
+   if(requested!=null){draftId=requested;restoreDraft(store().load(draftId));}
+   else if(incoming){String share=getIntent().getStringExtra(Intent.EXTRA_TEXT);if(share!=null)pendingShare=share;}
+  }catch(Exception e){storageBlocked=true;Toast.makeText(this,"Rascunho não pôde ser lido. Dados anteriores preservados.",Toast.LENGTH_LONG).show();}
+  show();
+  if(incoming&&Intent.ACTION_SEND_MULTIPLE.equals(getIntent().getAction()))readSharedBatch();
+ }
+ private void readSharedBatch(){
+  var uris=getIntent().<android.net.Uri>getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+  if(uris==null||uris.isEmpty())return;
+  if(uris.size()>10){Toast.makeText(this,"Envie até dez anexos por vez.",Toast.LENGTH_LONG).show();return;}
+  final Intake owner=intake;var progress=new android.app.ProgressDialog(this);progress.setMessage("Lendo documentos recebidos…");progress.setCancelable(false);progress.show();
+  new Thread(()->{var statements=new ArrayList<String>();var other=new ArrayList<String>();int failures=0;
+   for(var uri:uris)try{String t=LocalDocumentReader.read(this,uri);if(t.isBlank())throw new IllegalArgumentException();if(!ImportReview.parse(t).transactions().isEmpty())statements.add(t);else other.add(t);}catch(Exception ex){failures++;}
+   final int errors=failures;runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();if(intake!=owner)return;
+    for(String t:statements)addDocument(t);
+    for(String t:other){var parsed=Extractor.appointment(t);if(pendingShare.isBlank()&&parsed.field(Extractor.Field.ASSISTANCE).value().isPresent())pendingShare=t;else if(!ImportReview.plate(t).isBlank())batchPlateHints.add(ImportReview.plate(t));}
+    show();if(errors>0)Toast.makeText(this,errors+" anexo(s) não lido(s); confira os originais.",Toast.LENGTH_LONG).show();
+   });
+  }).start();
+ }
+ private final ArrayList<String> batchPlateHints=new ArrayList<>();
+ private Bundle snapshot(){Bundle b=new Bundle();b.putStringArrayList("fields",fields);b.putStringArrayList("answers",answers);b.putString("share",pendingShare);b.putString("pendingField",pendingField);b.putString("pendingValue",pendingValue);b.putString("kind",documentKind);b.putString("uri",documentUri);b.putString("statement",statementText);b.putString("replacementDocument",intake.value(Nexus.Field.DOCUMENT));intake.recovery().ifPresent(r->b.putString("recoveryCause",r.cause().name()));b.putString("recoveryHint",intake.recoveryHint());b.putBoolean("recoveryAnswered",intake.recoveryAnswered());b.putStringArrayList("documents",documents);b.putStringArrayList("batchPlateHints",batchPlateHints);if(intake.tripEnd()!=null)b.putString("tripEnd",intake.tripEnd().toString());b.putStringArrayList("selected",new ArrayList<>(selected));b.putBoolean("reviewed",reviewed);b.putStringArrayList("kinds",new ArrayList<>(confirmedKinds));return b;}
+ private void persist(){
+  if(storageBlocked)return;
+  try{var b=snapshot();var values=new HashMap<String,String>();var lists=new HashMap<String,List<String>>();for(String key:b.keySet()){Object x=b.get(key);if(x instanceof ArrayList)lists.put(key,b.getStringArrayList(key));else if(x!=null)values.put(key,x.toString());}store().save(draftId,new br.com.pontopedagio.core.DraftStore.Snapshot(values,lists));}
+  catch(Exception e){Toast.makeText(this,"Não foi possível salvar o rascunho.",Toast.LENGTH_LONG).show();}
+ }
+ private void restoreDraft(br.com.pontopedagio.core.DraftStore.Snapshot draft){
+  Bundle state=new Bundle();draft.values().forEach((k,v)->{if(k.equals("reviewed")||k.equals("recoveryAnswered"))state.putBoolean(k,Boolean.parseBoolean(v));else state.putString(k,v);});draft.lists().forEach((k,v)->state.putStringArrayList(k,new ArrayList<>(v)));
+   ArrayList<String> f=state.getStringArrayList("fields"),a=state.getStringArrayList("answers");
+   if(f!=null&&a!=null){for(int i=0;i<f.size();i++){Nexus.Field field=Nexus.Field.valueOf(f.get(i));if(a.get(i).equals("~unknown"))intake.unknown(field);else intake.answer(field,a.get(i));fields.add(f.get(i));answers.add(a.get(i));}}
+   pendingField=state.getString("pendingField","");pendingValue=state.getString("pendingValue","");pendingShare=state.getString("share","");documentKind=state.getString("kind","");documentUri=state.getString("uri","");statementText=state.getString("statement","");
+   var plateHints=state.getStringArrayList("batchPlateHints");if(plateHints!=null)batchPlateHints.addAll(plateHints);var docs=state.getStringArrayList("documents");if(docs!=null)documents.addAll(docs);else if(!statementText.isEmpty())documents.add(statementText);
+   String replacement=state.getString("replacementDocument","");if(!replacement.isEmpty()&&intake.value(Nexus.Field.DOCUMENT).equals("Não tenho"))intake.supplementDocument(replacement);
+   String end=state.getString("tripEnd","");if(!end.isEmpty())intake.tripEnd(LocalDate.parse(end));
+   var saved=state.getStringArrayList("selected");if(saved!=null)selected.addAll(saved);reviewed=state.getBoolean("reviewed");var kinds=state.getStringArrayList("kinds");if(kinds!=null)confirmedKinds.addAll(kinds);if(reviewed)try{intake.confirmImport(imported(),selected,confirmedKinds,ledger());}catch(Exception ex){reviewed=false;}
+     String recovery=state.getString("recoveryCause","");if(!recovery.isEmpty())intake.restoreRecovery(ResearchRecovery.Cause.valueOf(recovery),state.getString("recoveryHint",""),state.getBoolean("recoveryAnswered"));
+ }
+ private void resetDraft(){intake=new Intake();fields.clear();answers.clear();documents.clear();batchPlateHints.clear();selected.clear();confirmedKinds.clear();reviewed=false;pendingField="";pendingValue="";historicalExport=null;pendingShare="";documentKind="";documentUri="";statementText="";pdfApproval=null;pdfName="";storageBlocked=false;}
+ private void draftMenu(){
+  try{var ids=store().list();var names=new ArrayList<String>();for(String id:ids){try{var d=store().load(id);var f=d.lists().getOrDefault("fields",List.of());var a=d.lists().getOrDefault("answers",List.of());int ix=f.indexOf("APPOINTMENT");String text=ix>=0&&ix<a.size()?a.get(ix).replaceAll("\\s+"," ").strip():"Rascunho sem chamado";names.add(text.substring(0,Math.min(80,text.length()))+(id.equals(draftId)?" (atual)":""));}catch(Exception e){names.add("Rascunho indisponível");}}
+   new AlertDialog.Builder(this).setTitle("Atendimentos salvos").setItems(names.toArray(new String[0]),(d,w)->{try{var snapshot=store().load(ids.get(w));persist();resetDraft();draftId=ids.get(w);restoreDraft(snapshot);show();}catch(Exception e){storageBlocked=true;show();Toast.makeText(this,"Não foi possível abrir; dados preservados.",Toast.LENGTH_LONG).show();}}).setNegativeButton("Fechar",null).show();
+  }catch(Exception e){Toast.makeText(this,"Histórico indisponível.",Toast.LENGTH_LONG).show();}
+ }
+ @Override public void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);persist();b.putString("draftId",draftId);}
+ @Override protected void onPause(){persist();super.onPause();}
+ private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
+ private void label(String s,int size,int color){TextView v=new TextView(this);v.setText(s);v.setTextSize(size);v.setTextColor(color);v.setPadding(0,dp(6),0,dp(6));root.addView(v);}
+ private void button(String s,Runnable action){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setMinHeight(dp(52));b.setOnClickListener(v->action.run());root.addView(b,new LinearLayout.LayoutParams(-1,-2));}
+ private void answer(Nexus.Field f,String v){try{intake.answer(f,v);if(f==Nexus.Field.APPOINTMENT){var parsed=Extractor.appointment(v);adaptive().appointment(parsed);observeQuality(br.com.pontopedagio.core.SpecialistKnowledge.Capability.EXTRACT_TRACE,br.com.pontopedagio.core.QualityEvaluator.appointment(parsed));}fields.add(f.name());answers.add(v);pendingField="";pendingValue="";show();}catch(RuntimeException ex){Toast.makeText(this,"Resposta inválida. Confira o formato.",Toast.LENGTH_LONG).show();}}
+ private void unknown(Nexus.Field f){intake.unknown(f);fields.add(f.name());answers.add("~unknown");pendingField="";pendingValue="";show();}
+ private void input(Nexus.Field f,String hint,String initial,int type){EditText e=new EditText(this);e.setHint(hint);e.setInputType(type);e.setText(pendingField.equals(f.name())?pendingValue:initial);e.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){} public void onTextChanged(CharSequence s,int st,int before,int count){pendingField=f.name();pendingValue=s.toString();}public void afterTextChanged(android.text.Editable e){}});e.setMinHeight(dp(56));root.addView(e);button("Continuar",()->answer(f,e.getText().toString()));}
+ private void pick(String kind){documentKind=kind;Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/pdf","image/*","text/plain"});startActivityForResult(i,PICK);}
+ @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==SAVE_HISTORICAL){if(result==RESULT_OK&&data!=null&&data.getData()!=null&&historicalExport!=null)try{byte[] bytes=java.nio.file.Files.readAllBytes(historicalExport);try(var stream=getContentResolver().openOutputStream(data.getData(),"wt")){if(stream==null)throw new java.io.IOException();stream.write(bytes);}Toast.makeText(this,"Versão histórica exportada.",Toast.LENGTH_LONG).show();}catch(Exception e){Toast.makeText(this,"Exportação indisponível.",Toast.LENGTH_LONG).show();}historicalExport=null;return;}if(request==SAVE_PDF&&result==RESULT_OK&&data!=null&&data.getData()!=null){try{byte[] bytes=onlinePdf();try(var stream=getContentResolver().openOutputStream(data.getData(),"wt")){if(stream==null)throw new java.io.IOException("Arquivo indisponível");stream.write(bytes);}Toast.makeText(this,"PDF salvo.",Toast.LENGTH_LONG).show();}catch(Exception e){Toast.makeText(this,"Não foi possível salvar o PDF; confira a aprovação.",Toast.LENGTH_LONG).show();}return;}if(request==PICK&&result==RESULT_OK&&data!=null&&data.getData()!=null){importFile(data.getData(),documentKind);}}
+ private void pasteStatement(String kind){
+  EditText e=new EditText(this);e.setHint("Cole o texto do extrato original");e.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+  new AlertDialog.Builder(this).setTitle("Importar texto do extrato").setView(e).setNegativeButton("Cancelar",null).setPositiveButton("Importar",(d,w)->{
+   String text=e.getText().toString();if(text.isBlank()||text.length()>100000){Toast.makeText(this,"Texto vazio ou muito extenso nesta versão.",Toast.LENGTH_LONG).show();return;}
+   var parsed=ImportReview.parse(text);
+   if(parsed.transactions().isEmpty()){Toast.makeText(this,"Nenhum lançamento reconhecido; preserve o documento original.",Toast.LENGTH_LONG).show();return;}
+   documentUri="";acceptDocument(text,kind);
+  }).show();
+ }
+ private void importFile(android.net.Uri uri,String kind){
+  var progress=new android.app.ProgressDialog(this);progress.setMessage("Lendo documento neste aparelho…");progress.setCancelable(false);progress.show();
+  new Thread(()->{
+   try{
+    String text=LocalDocumentReader.read(this,uri);
+    if(text.isBlank()||text.length()>100000||ImportReview.parse(text).transactions().isEmpty())throw new IllegalArgumentException("Nenhum lançamento reconhecido. Tente outro documento ou cole o texto.");
+    runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();documentUri=uri.toString();acceptDocument(text,kind);});
+   }catch(Exception ex){runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();new AlertDialog.Builder(this).setMessage("Não foi possível ler o documento. Tente outro arquivo ou cole o texto do extrato.").setPositiveButton("OK",null).show();});}
+  }).start();
+ }
+ private void setTripEnd(LocalDate end){try{intake.tripEnd(end);selected.clear();confirmedKinds.clear();reviewed=false;show();}catch(RuntimeException e){Toast.makeText(this,"Data de retorno inválida.",Toast.LENGTH_LONG).show();}}
+ private void showDutraPilot(){
+  String origin=intake.value(Nexus.Field.ORIGIN).toLowerCase(Locale.ROOT),destination=intake.value(Nexus.Field.DESTINATION).toLowerCase(Locale.ROOT);
+  if(!origin.contains("lavrinhas")||!destination.contains("rio de janeiro")||intake.selectedPassages().isEmpty())return;
+  button("Investigar hipótese pela Dutra (ida e retorno)",()->{
+   var result=br.com.pontopedagio.core.SequentialAssociation.correlate(intake.selectedPassages(),br.com.pontopedagio.core.DutraPilot.routeHypotheses(),java.util.Collections.emptyMap());
+   StringBuilder report=new StringBuilder("Hipóteses de corredor, não rotas validadas.\n");
+   if(result.alternatives().isEmpty())report.append("Sequência insuficiente ou ambígua.\n");
+   int index=0;
+   for(var alternative:result.alternatives()){
+    report.append("\nHipótese ").append(++index).append(":\n");
+    for(var pair:alternative.pairs()){
+     for(var c:intake.selectedPassages())if(c.transaction().id().equals(pair.transactionId())){
+      var p=pair.point().plaza();
+      var cross=new br.com.pontopedagio.core.Cartografo.Crossing(p,pair.point().direction(),0,java.time.Duration.ZERO);
+      var tariff=br.com.pontopedagio.core.Pesquisador.validate(cross,intake.value(Nexus.Field.CATEGORY),c.transaction().time().toLocalDate(),br.com.pontopedagio.core.DutraPilot.reviewedSnapshot());
+      report.append(c.transaction().time()).append(" — ").append(p.name()).append(" (km ").append(p.kmMeters()/1000.0).append("): ").append(tariff.status()==br.com.pontopedagio.core.Pesquisador.Status.VALIDATED?String.format(new Locale("pt","BR"),"R$ %.2f",tariff.cents()/100.0):"tarifa pendente").append('\n');
+     }
+    }
+    report.append("Registros não associados: ").append(alternative.extraIds().size()).append("; pontos sem registro: ").append(alternative.missingPoints().size()).append('\n');
+   }
+   report.append("\nConfirmação geográfica e pesquisa atualizada ainda são necessárias. Nenhum PDF autorizado.");
+   new AlertDialog.Builder(this).setTitle("CARTÓGRAFO / PESQUISADOR").setMessage(report.toString()).setPositiveButton("OK",null).show();
+  });
+ }
+ private void investigateSelectedStatement(){investigateSelectedStatement(false);investigateSelectedStatement(true);}
+ private void investigateSelectedStatement(boolean refresh){
+  var selected=intake.selectedPassages();
+  if(selected.isEmpty())return;
+  button(refresh?"Atualizar fontes sem memória temporária":"Identificar praças pelo extrato",()->{
+   var progress=new android.app.ProgressDialog(this);progress.setMessage("Cruzando extrato com catálogo federal…");progress.setCancelable(false);progress.show();
+   final Intake requestIntake=intake;final long revision=intake.revision();final String routeHint=intake.recoveryHint();
+   new Thread(()->{
+    String message;ResearchRecovery.Cause cause;
+    final var plan=br.com.pontopedagio.core.NexusStrategy.research(specialistKnowledge(),refresh);
+    br.com.pontopedagio.core.SpecialistKnowledge.Verdict sourceVerdict=br.com.pontopedagio.core.SpecialistKnowledge.Verdict.PENDING,totalVerdict=br.com.pontopedagio.core.SpecialistKnowledge.Verdict.PENDING,geoVerdict=br.com.pontopedagio.core.SpecialistKnowledge.Verdict.PENDING;
+    var usedStrategy=plan.strategy();
+    try{var transactions=new ArrayList<Extractor.Transaction>();for(var c:selected)transactions.add(c.transaction());var autoLearning=new br.com.pontopedagio.core.SupervisedLearning(new java.io.File(getFilesDir(),"public-auto-learning-v1").toPath(),java.time.Clock.systemUTC());
+     var journal=new br.com.pontopedagio.core.LoopJournal(new java.io.File(getFilesDir(),"loop-journal-v1").toPath());var runId=java.util.UUID.randomUUID();
+     var loop=br.com.pontopedagio.core.SpecialistLoops.nexus(transactions,
+      ()->br.com.pontopedagio.core.StatementInvestigation.investigate(transactions,researchMemory().provider(br.com.pontopedagio.core.StatementInvestigation.PUBLIC,plan.refresh()),learning(),autoLearning,adaptive()),
+      plan.refresh()?null:()->br.com.pontopedagio.core.StatementInvestigation.investigate(transactions,br.com.pontopedagio.core.StatementInvestigation.PUBLIC,learning(),null,null),
+      ()->true,(stage,attempts)->{try{journal.save(runId,br.com.pontopedagio.core.LoopJournal.Owner.NEXUS,stage,attempts);}catch(java.io.IOException|RuntimeException e){android.util.Log.w("PontoPedagio","Trilha local indisponível");}});
+     if(loop.attempts().size()>1){usedStrategy=br.com.pontopedagio.core.SpecialistKnowledge.Strategy.FALLBACK;}
+     var investigation=loop.value();if(investigation==null||loop.state()==br.com.pontopedagio.core.PontoLoop.State.REJECTED)throw new java.io.IOException("Investigação não validada");sourceVerdict=br.com.pontopedagio.core.OperationalEvaluator.discovery(transactions,investigation);geoVerdict=br.com.pontopedagio.core.QualityEvaluator.geography(transactions,investigation);StringBuilder out=new StringBuilder();
+     for(int i=0;i<investigation.matches().size();i++){var c=selected.get(i);var r=investigation.matches().get(i);
+      out.append(c.transaction().time()).append(" — ").append(c.transaction().description()).append("\n").append(r.reason()).append("\n");
+      for(var p:ResearchRecovery.narrow(r,routeHint)){out.append("• ").append(p.name()).append(" | ").append(p.road()).append("/").append(p.uf()).append(" km ").append(p.kmMeters()/1000.0).append(" | ").append(p.concession()).append("\n");if(out.length()>18000)break;}
+      if(out.length()>18000){out.append("Lista truncada.\n");break;}
+     }
+     var journey=br.com.pontopedagio.core.StatementJourney.analyze(transactions,investigation.matches());
+     out.append("\nSequência observada (não é rota comprovada): ").append(journey.passages().size()).append(" passagens.\n");
+     for(var leg:journey.legs()){if(out.length()>18000)break;out.append(leg.elapsedSeconds()/60).append(" min entre registros. ").append(leg.reason()).append("\n");}
+     for(var warning:journey.warnings())if(out.length()<18000)out.append(warning).append("\n");
+     for(var discovery:investigation.discoveries()){if(out.length()>18000)break;out.append("\n").append(discovery.concession()).append(": ").append(discovery.reason()).append("\n");for(var link:discovery.sources()){if(out.length()>18000)break;out.append(link.label()).append(": ").append(link.url()).append("\n");}}
+     var findings=br.com.pontopedagio.core.TariffInvestigation.investigate(investigation,br.com.pontopedagio.core.SourceDiscovery::fetchTariff);
+     for(var finding:findings){if(out.length()>18000)break;out.append("\nFonte tarifária: ").append(finding.link().url()).append("\n").append(finding.reason()).append("\n");for(var tariff:finding.candidates()){if(out.length()>18000)break;out.append("Praça ").append(tariff.plazaNumber()).append(": ").append(String.format(new Locale("pt","BR"),"R$ %.2f",tariff.cents()/100.0)).append(" (candidato)\n");}}
+     var historical=br.com.pontopedagio.core.TariffHistory.discover(investigation,transactions,new br.com.pontopedagio.core.TariffHistory.Provider(){
+      public br.com.pontopedagio.core.SourceDiscovery.Page revisions(br.com.pontopedagio.core.SourceDiscovery.Link link)throws java.io.IOException{return br.com.pontopedagio.core.SourceDiscovery.fetchRevisions(link);}
+      public br.com.pontopedagio.core.SourceDiscovery.Page year(br.com.pontopedagio.core.SourceDiscovery.HistoryLink link)throws java.io.IOException{return br.com.pontopedagio.core.SourceDiscovery.fetchHistoryYear(link);}
+     });
+     for(var history:historical){if(out.length()>18000)break;out.append("\nPesquisa histórica: ").append(history.reason()).append("\n");for(var doc:history.documents()){if(out.length()>18000)break;out.append(doc.label()).append(": ").append(doc.url()).append("\n");}}
+     int actBudget=4;
+     var seenActs=new java.util.HashSet<java.net.URI>();
+     for(var history:historical)for(var doc:history.documents()){
+      if(actBudget<=0||out.length()>18000)break;
+      if(!seenActs.add(doc.url()))continue;actBudget--;
+      try{
+       byte[] bytes=br.com.pontopedagio.core.SourceDiscovery.fetchHistoryDocument(doc);
+       com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(getApplicationContext());
+       try(var pdf=com.tom_roush.pdfbox.pdmodel.PDDocument.load(bytes)){
+        if(pdf.getNumberOfPages()>30)throw new java.io.IOException("Limite de páginas");
+        var stripper=new com.tom_roush.pdfbox.text.PDFTextStripper();stripper.setSortByPosition(true);
+        var act=br.com.pontopedagio.core.RegulatoryActReader.parse(doc,java.time.Instant.now(),bytes,stripper.getText(pdf));
+        out.append("\nAto: ").append(doc.label()).append("\n").append(act.reason()).append("\n");
+        if(act.effective()!=null)out.append("Início candidato: ").append(act.effective()).append("\n");
+        for(var row:act.rows())out.append("P").append(row.plazaNumber()).append(": ").append(String.format(new Locale("pt","BR"),"R$ %.2f",row.cents()/100.0)).append(" (candidato do ato)\n");
+       }
+      }catch(Exception e){out.append("\nAto não interpretado: ").append(doc.label()).append("\n");}
+     }
+     if(actBudget==0)out.append("\nLimite da rodada de atos atingido; pesquisa pode estar incompleta.\n");
+     var leads=new java.util.LinkedHashSet<br.com.pontopedagio.core.ResearchSources.Lead>();
+     for(var match:investigation.matches())for(var plaza:match.candidates())leads.addAll(br.com.pontopedagio.core.ResearchSources.leads(plaza.uf()));
+     if(leads.isEmpty())leads.addAll(br.com.pontopedagio.core.ResearchSources.leads(""));
+     out.append("\nFontes complementares para investigação (não validadas para a passagem):\n");
+     for(var lead:leads)out.append(lead.label()).append(": ").append(lead.url()).append("\n");
+     out.append("\nNenhuma associação geográfica ou tarifa foi aprovada automaticamente.");
+     var audit=br.com.pontopedagio.core.StatementAudit.evaluate(selected,Map.of(),List.of(),requestIntake.value(Nexus.Field.CATEGORY),false);adaptive().audit(audit);totalVerdict=br.com.pontopedagio.core.OperationalEvaluator.total(audit);
+     out.append("\nPASCAL / ARGOS: ").append(audit.lines().size()).append(" registros selecionados; débito R$ ").append(String.format(new Locale("pt","BR"),"%.2f",audit.debitCents()/100.0)).append(". Total de reembolso bloqueado até validação.\n");
+     for(var issue:audit.issues())if(out.length()<18000)out.append(issue).append("\n");
+     for(var task:br.com.pontopedagio.core.CorrectiveResearch.tasks(selected,new br.com.pontopedagio.core.CorrectiveResearch.Inputs(Map.of(),List.of(),false),requestIntake.value(Nexus.Field.CATEGORY)))if(out.length()<18000)out.append("Pendência para ").append(task.owner()).append(": ").append(task.kind()).append("\n");
+     if(investigation.matches().stream().anyMatch(m->m.candidates().isEmpty())){
+      appendStateResearch(requestIntake,out);
+     }
+     message=out.toString();cause=br.com.pontopedagio.core.NexusStrategy.recovery(investigation,journey,geoVerdict);
+    }catch(Exception ex){cause=ResearchRecovery.Cause.UNAVAILABLE;var fallback=new StringBuilder("Catálogo federal indisponível. Extrato preservado.\n");appendStateResearch(requestIntake,fallback);message=fallback.toString();}
+    final String result=message;final var failure=cause;final var checkedSource=sourceVerdict;final var checkedStrategy=usedStrategy;final var checkedTotal=totalVerdict;final var checkedGeo=geoVerdict;runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();if(intake!=requestIntake||!intake.researchFailed(revision,failure))return;
+     try{
+      observeQuality(br.com.pontopedagio.core.SpecialistKnowledge.Capability.GEO_CONSISTENCY,checkedGeo);
+      br.com.pontopedagio.core.NexusStrategy.record(specialistKnowledge(),java.util.UUID.randomUUID(),br.com.pontopedagio.core.SpecialistKnowledge.Capability.SOURCE_DISCOVERY,checkedStrategy,checkedSource);
+      br.com.pontopedagio.core.NexusStrategy.record(specialistKnowledge(),java.util.UUID.randomUUID(),br.com.pontopedagio.core.SpecialistKnowledge.Capability.TOTAL,br.com.pontopedagio.core.SpecialistKnowledge.Strategy.PRIMARY,checkedTotal);
+     }catch(Exception ignored){}
+     show();new AlertDialog.Builder(this).setTitle("Investigação pelo extrato").setMessage(result).setPositiveButton("OK",null).show();});
+   }).start();
+  });
+ }
+ private void appendStateResearch(Intake requestIntake,StringBuilder out){
+      var ufMatcher=java.util.regex.Pattern.compile("(?i)(?:/|\\s)(SP|RJ|MG|RS)\\b").matcher(requestIntake.value(Nexus.Field.ORIGIN)+" "+requestIntake.value(Nexus.Field.DESTINATION));var ufs=new java.util.LinkedHashSet<String>();while(ufMatcher.find())ufs.add(ufMatcher.group(1).toUpperCase(java.util.Locale.ROOT));
+      for(String uf:ufs)for(var finding:br.com.pontopedagio.core.StateResearch.crawl(uf,br.com.pontopedagio.core.StateResearch::https,6)){if(out.length()>18000)break;out.append("\nFonte pública: ").append(finding.source()).append(" — ").append(finding.status()).append("\n");for(var candidate:finding.candidates()){if(out.length()>18000)break;out.append(candidate).append("\n");}}
+ }
+ private void discoverConcessionSources(){
+  label("Descoberta de fontes oficiais pela ANTT, sem cadastro individual de endereços.",14,Color.DKGRAY);
+  EditText name=new EditText(this);name.setHint("Nome da concessionária");root.addView(name);
+  button("Localizar fontes oficiais",()->{
+   String query=name.getText().toString();if(query.trim().length()<3){Toast.makeText(this,"Informe a concessionária.",Toast.LENGTH_LONG).show();return;}
+   var progress=new android.app.ProgressDialog(this);progress.setMessage("Pesquisando diretório ANTT…");progress.setCancelable(false);progress.show();
+   new Thread(()->{String message;
+    try{var directory=br.com.pontopedagio.core.SourceDiscovery.fetchDirectory();var concessions=br.com.pontopedagio.core.SourceDiscovery.concessions(directory,query);StringBuilder out=new StringBuilder();
+     if(concessions.isEmpty())out.append("Nenhuma correspondência no diretório. Investigue fontes estaduais, aliases ou histórico.\n");
+     for(var c:concessions.subList(0,Math.min(5,concessions.size()))){out.append(c.label()).append(" — ").append(c.status()).append("\n").append(c.url()).append("\n");
+      try{var p=br.com.pontopedagio.core.SourceDiscovery.fetchConcession(c);for(var link:br.com.pontopedagio.core.SourceDiscovery.sources(p,c))out.append(link.label()).append(": ").append(link.url()).append("\n");}catch(Exception ex){out.append("Página indisponível.\n");}
+     }
+     out.append("\nLinks descobertos, não tarifas validadas. Nenhuma informação do atendimento foi transmitida.");message=out.toString();
+    }catch(Exception ex){message="Diretório oficial indisponível. Nenhum endereço será presumido.";}
+    final String result=message;runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();new AlertDialog.Builder(this).setTitle("Fontes oficiais descobertas").setMessage(result).setPositiveButton("OK",null).show();});
+   }).start();
+  });
+ }
+ private void consultNationalCatalog(){
+  label("Descobrir praças e concessionárias na base federal da ANTT. Resultado vazio não comprova ausência de pedágio.",14,Color.DKGRAY);
+  EditText road=new EditText(this);road.setHint("Rodovia (ex.: BR-116)");root.addView(road);
+  EditText uf=new EditText(this);uf.setHint("UF (opcional)");root.addView(uf);
+  button("Pesquisar rodovia na ANTT",()->{
+   final br.com.pontopedagio.core.NationalPlazaCatalog.Query q;
+   try{q=new br.com.pontopedagio.core.NationalPlazaCatalog.Query(road.getText().toString(),uf.getText().toString(),null,null);}catch(RuntimeException ex){Toast.makeText(this,ex.getMessage(),Toast.LENGTH_LONG).show();return;}
+   var progress=new android.app.ProgressDialog(this);progress.setMessage("Consultando base pública de praças…");progress.setCancelable(false);progress.show();
+   new Thread(()->{
+    String message;
+    try{var snapshot=br.com.pontopedagio.core.PlazaCache.load(getFilesDir().toPath().resolve("antt-plazas.csv"),java.time.Instant.now(),br.com.pontopedagio.core.NationalPlazaCatalog::fetchText);var catalog=snapshot.catalog();var plazas=br.com.pontopedagio.core.NationalPlazaCatalog.find(catalog,q);StringBuilder out=new StringBuilder();
+     out.append(snapshot.note()).append(" | ").append(catalog.retrievedAt()).append("\n");
+     out.append("Registros encontrados: ").append(plazas.size()).append(". Linhas rejeitadas: ").append(catalog.rejected()).append(".\n");
+     for(var p:plazas){if(out.length()>18000){out.append("Lista truncada; filtre por UF.\n");break;}out.append(p.name()).append(" — ").append(p.concession()).append(" | ").append(p.road()).append("/").append(p.uf()).append(" km ").append(p.kmMeters()/1000.0).append(" | ").append(p.municipality()).append(" | ").append(p.status()==br.com.pontopedagio.core.NationalPlazaCatalog.Status.ACTIVE?"Ativa na base":p.status()==br.com.pontopedagio.core.NationalPlazaCatalog.Status.INACTIVE?"Inativa na base":"Situação não informada").append(p.deactivation()==null?"":" desde "+p.deactivation()).append(" | ").append(p.direction()).append("\n");}
+     out.append("\nSituação da base atual, não comprovação histórica. Tarifas e cobertura estadual ainda exigem pesquisa.");
+     message=out.toString();
+    }catch(Exception ex){message="Base indisponível ou formato não reconhecido. Nenhum dado será presumido.";}
+    final String result=message;runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();new AlertDialog.Builder(this).setTitle("Descoberta de praças — ANTT").setMessage(result).setPositiveButton("OK",null).show();});
+   }).start();
+  });
+ }
+ private void consultPublicSources(){
+  label("Consulta de fontes públicas da Dutra: acesso à página não valida uma tarifa.",14,Color.DKGRAY);
+  button("Consultar ANTT e concessionárias da Dutra",()->{
+   var progress=new android.app.ProgressDialog(this);progress.setMessage("Consultando fontes públicas…");progress.setCancelable(false);progress.show();
+   new Thread(()->{StringBuilder result=new StringBuilder();for(var source:br.com.pontopedagio.core.OfficialSources.Source.values()){try{var data=br.com.pontopedagio.core.OfficialSources.fetch(source);var parsed=br.com.pontopedagio.core.AnttTableReader.parse(data);result.append(source.name()).append(": ").append(parsed.candidates().size()).append(" tarifas candidatas; validação pendente.\n");}catch(Exception e){result.append(source.name()).append(": indisponível; tente novamente.\n");}}
+    runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();new AlertDialog.Builder(this).setTitle("Fontes consultadas").setMessage(result.toString()).setPositiveButton("OK",null).show();});}).start();
+  });
+ }
+ private void showReview(){
+  var x=imported();
+  String date=intake.value(Nexus.Field.DATE);
+  LocalDate day=null;try{day=LocalDate.parse(date);}catch(RuntimeException ignored){}
+  br.com.pontopedagio.core.StatementReview.Review review;
+  try{review=ImportReview.review(x,intake.appointmentKey(),intake.value(Nexus.Field.VEHICLE),day,intake.tripEnd(),ledger().assignments(x));}catch(Exception e){label("Não foi possível consultar o histórico local. Nenhuma associação será confirmada.",16,navy);return;}
+  if(day!=null){var coverage=br.com.pontopedagio.core.StatementCoverage.inspect(x,day,intake.tripEnd());if(coverage.onDate()==0)label("Nenhuma passagem na data do atendimento. Isso não comprova ausência de pedágios; confira o período ou complemente o extrato.",16,navy);}
+  if(!reviewed&&day!=null){final LocalDate start=day;label("Fim da viagem: "+(intake.tripEnd()==null?"não confirmado":intake.tripEnd()),14,Color.DKGRAY);button("Retorno no mesmo dia",()->setTripEnd(start));button("Retorno no dia seguinte",()->setTripEnd(start.plusDays(1)));button("Outra data de retorno",()->{var picker=new android.app.DatePickerDialog(this,(v,y,m,d)->setTripEnd(LocalDate.of(y,m+1,d)),start.getYear(),start.getMonthValue()-1,start.getDayOfMonth());picker.show();});button("Não lembro a data de retorno",()->setTripEnd(null));}
+  if(!reviewed){button("Adicionar extrato complementar",()->pick("Parcial"));button("Colar extrato complementar",()->pasteStatement("Parcial"));}
+  if(!reviewed&&day!=null){
+   var appointment=intake.appointment();var clock=appointment.field(Extractor.Field.SCHEDULED).value().or(()->appointment.field(Extractor.Field.ACCEPTED).value());
+   if(clock.isPresent())try{var hint=br.com.pontopedagio.core.TripWindow.suggest(x,intake.value(Nexus.Field.VEHICLE),day,java.time.LocalTime.parse(clock.get()));
+    if(!hint.ids().isEmpty())button("Sugerir sequência pelo horário ("+hint.ids().size()+" registros)",()->{selected.clear();for(var id:hint.ids())if(review.candidates().stream().anyMatch(c->c.transaction().id().equals(id)&&c.decision().status()!=Association.Status.INCOMPATIVEL))selected.add(id);show();});
+   }catch(RuntimeException ignored){}
+  }
+  label(x.transactions().size()+" lançamentos • "+x.unresolvedLines().size()+" linhas não reconhecidas",16,navy);
+  label("Marque somente as passagens deste atendimento. A data e a placa ajudam, mas não comprovam o percurso. Outros dias podem fazer parte de viagens prolongadas.",14,Color.DKGRAY);
+  for(var c:review.candidates()){
+   var t=c.transaction();boolean eligible=c.decision().status()!=Association.Status.INCOMPATIVEL&&t.kind()!=Extractor.Kind.NON_TOLL;
+   CheckBox box=new CheckBox(this);box.setText(t.time().format(DateTimeFormatter.ofPattern("dd/MM HH:mm"))+" • "+t.plate()+" • "+t.description()+" • R$ "+String.format(new Locale("pt","BR"),"%.2f",t.debitCents()/100.0)+"\n"+c.decision().reason());
+   box.setChecked(selected.contains(t.id()));box.setEnabled(eligible&&!reviewed);box.setOnCheckedChangeListener((v,on)->{if(!on){selected.remove(t.id());confirmedKinds.remove(t.id());persist();return;}if(t.kind()==Extractor.Kind.UNKNOWN&&!confirmedKinds.contains(t.id())){new AlertDialog.Builder(this).setMessage("O extrato identifica este lançamento como pedágio? "+t.description()).setNegativeButton("Não / não sei",(d,w)->box.setChecked(false)).setPositiveButton("Sim, consta como pedágio",(d,w)->{confirmedKinds.add(t.id());selected.add(t.id());persist();}).setOnCancelListener(d->box.setChecked(false)).show();}else {selected.add(t.id());persist();}});root.addView(box);
+  }
+  if(reviewed){label(selected.size()+" passagens associadas pelo motorista. Geografia e tarifas ainda precisam de validação.",16,navy);button("Rever seleção",()->{reviewed=false;intake.reopenImport();show();});}
+  else button("Confirmar passagens selecionadas",()->{try{ImportReview.confirm(review,selected,confirmedKinds);new AlertDialog.Builder(this).setMessage("Confirmar "+selected.size()+" passagens deste atendimento? As demais serão preservadas.").setNegativeButton("Rever",null).setPositiveButton("Confirmar",(d,w)->{try{intake.confirmImport(x,selected,confirmedKinds,ledger());reviewed=true;show();}catch(Exception ex){Toast.makeText(this,"Associação indisponível ou passagem já reservada.",Toast.LENGTH_LONG).show();}}).show();}catch(RuntimeException e){new AlertDialog.Builder(this).setMessage(e.getMessage()).setPositiveButton("Rever",null).show();}});
+  button("Consultar texto original importado",()->{TextView v=new TextView(this);v.setText(x.original());ScrollView scroll=new ScrollView(this);scroll.addView(v);new AlertDialog.Builder(this).setTitle("Extrato importado").setView(scroll).setPositiveButton("Fechar",null).show();});
+ }
+ private void extractedSummary(){
+  if(intake.value(Nexus.Field.APPOINTMENT).isBlank())return;
+  var a=Extractor.appointment(intake.value(Nexus.Field.APPOINTMENT));
+  label("Dados identificados no acionamento (revisar)",15,navy);
+  String[] labels={"Empresa","CIA","Assistência","Data","Aceite","Agendamento","Prévia","Veículo atendido","Placa atendida","Origem","Destino","Tipo de destino"};
+  for(var f:Extractor.Field.values()){
+   var c=a.field(f);if(c.status()==Extractor.Status.EXTRACTED||c.status()==Extractor.Status.INFERRED)label(labels[f.ordinal()]+(c.status()==Extractor.Status.INFERRED?" (sugestão)":"")+": "+c.value().orElse(""),14,Color.DKGRAY);
+   else if(c.status()==Extractor.Status.CONFLICT||c.status()==Extractor.Status.INVALID)label(labels[f.ordinal()]+": informação pendente de revisão",14,navy);
+  }
+ }
+ private void showRecovery(){
+  intake.recovery().ifPresent(advice->{
+   label(advice.message(),16,navy);
+   if(advice.actions().contains(ResearchRecovery.Action.ROUTE_HINT)){
+    EditText hint=new EditText(this);hint.setHint("Rodovias, cidades ou acessos lembrados");root.addView(hint);
+    button("Informar percurso",()->{if(hint.getText().toString().isBlank())return;intake.recoveryRoute(hint.getText().toString());show();});
+    button("Não me recordo",()->{intake.recoveryRoute("");show();});
+   }
+   if(!intake.recoveryHint().isBlank())label("Percurso informado para investigação: "+intake.recoveryHint()+". Ainda não validado.",14,Color.DKGRAY);
+   if((advice.actions().contains(ResearchRecovery.Action.RETRY)||!intake.recoveryHint().isBlank())&&!intake.next().message().startsWith("Pesquisar"))investigateSelectedStatement();
+  });
+  if(fields.contains("DOCUMENT")){
+   button("Anexar extrato ou comprovante completo",()->pick("Completo"));
+   button("Anexar documentação parcial",()->pick("Parcial"));
+  }
+ }
+ private boolean internetAvailable(){
+  var manager=(android.net.ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
+  if(manager==null)return false;var network=manager.getActiveNetwork();if(network==null)return false;
+  var caps=manager.getNetworkCapabilities(network);return caps!=null&&caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)&&caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+ }
+ private byte[] onlinePdf(){
+  br.com.pontopedagio.core.EmissionPolicy.requireOnline(internetAvailable());
+  return intake.reportPdf(pdfApproval);
+ }
+ private void showReport(){
+  if(!internetAvailable()){label("Sem conexão. Conecte-se ao Wi-Fi ou dados móveis para emitir o PDF.",16,navy);button("Tentar novamente",this::show);return;}
+  try{
+   var preview=intake.reportPreview();
+   var web=new android.webkit.WebView(this);web.getSettings().setJavaScriptEnabled(false);web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(false);web.getSettings().setBlockNetworkLoads(true);web.loadDataWithBaseURL(null,br.com.pontopedagio.core.ReportDocument.render(preview),"text/html","UTF-8",null);root.addView(web,new LinearLayout.LayoutParams(-1,dp(600)));
+   button("Aprovar relatório",()->{try{if(!internetAvailable()){Toast.makeText(this,"Sem conexão. Tente novamente.",Toast.LENGTH_LONG).show();return;}pdfApproval=intake.approveReport(preview);observeQuality(br.com.pontopedagio.core.SpecialistKnowledge.Capability.DOCUMENT_FIDELITY,br.com.pontopedagio.core.QualityEvaluator.editor(intake,intake.acceptedAudit().orElseThrow(),preview.data()));pdfName=br.com.pontopedagio.core.Editor.filename(preview.data().header());store().archive(draftId,pdfName,onlinePdf());show();}catch(Exception e){Toast.makeText(this,"Não foi possível aprovar; confira os dados.",Toast.LENGTH_LONG).show();}});
+  }catch(Exception e){label("Prévia indisponível: auditoria ou identificação pendente.",16,navy);}
+ }
+ private void saveApprovedPdf(){
+  try{onlinePdf();var intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);intent.setType("application/pdf");intent.addCategory(Intent.CATEGORY_OPENABLE);intent.putExtra(Intent.EXTRA_TITLE,pdfName);startActivityForResult(intent,SAVE_PDF);}catch(Exception e){Toast.makeText(this,"Relatório indisponível; confira a aprovação.",Toast.LENGTH_LONG).show();}
+ }
+ private void shareApprovedPdf(String target){
+  try{byte[] pdf=onlinePdf();ReportShare.open(this,pdfName,pdf,target);}
+  catch(android.content.ActivityNotFoundException e){if(target.isEmpty()){Toast.makeText(this,"Nenhum aplicativo disponível.",Toast.LENGTH_LONG).show();return;}new AlertDialog.Builder(this).setMessage("Aplicativo não disponível. Deseja escolher outro aplicativo?").setNegativeButton("Cancelar",null).setPositiveButton("Escolher aplicativo",(d,w)->shareApprovedPdf("")).show();}
+  catch(Exception e){Toast.makeText(this,"Não foi possível compartilhar; confira a aprovação.",Toast.LENGTH_LONG).show();}
+ }
+ private void showApprovedReport(){
+  try{store().archive(draftId,pdfName,onlinePdf());label("Relatório aprovado. Escolha como utilizar o PDF.",18,navy);
+   button("Compartilhar pelo WhatsApp",()->shareApprovedPdf(br.com.pontopedagio.core.ShareDocument.WHATSAPP));
+   button("Compartilhar pelo WhatsApp Business",()->shareApprovedPdf(br.com.pontopedagio.core.ShareDocument.BUSINESS));
+   button("Compartilhar com outro aplicativo",()->shareApprovedPdf(""));
+   button("Salvar PDF",this::saveApprovedPdf);
+   label("Escolha o destinatário e confirme o envio no aplicativo de destino.",14,Color.DKGRAY);
+  }catch(Exception e){label("Aprovação indisponível. Revise novamente o atendimento.",16,navy);}
+ }
+ private void historyMenu(){
+  try{var versions=store().reports(draftId);if(versions.isEmpty()){Toast.makeText(this,"Nenhum PDF arquivado.",Toast.LENGTH_SHORT).show();return;}
+   String[] names=versions.stream().map(p->p.getFileName().toString()).toArray(String[]::new);
+   new AlertDialog.Builder(this).setTitle("Versões anteriores — não representam nova validação").setItems(names,(d,w)->{new AlertDialog.Builder(this).setMessage("Exportar esta versão histórica? Confira a vigência antes de reutilizá-la.").setNegativeButton("Cancelar",null).setPositiveButton("Salvar cópia",(a,b)->{historicalExport=versions.get(w);var intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);intent.setType("application/pdf");intent.addCategory(Intent.CATEGORY_OPENABLE);intent.putExtra(Intent.EXTRA_TITLE,names[w]);startActivityForResult(intent,SAVE_HISTORICAL);}).show();}).setNegativeButton("Fechar",null).show();
+  }catch(Exception e){Toast.makeText(this,"Histórico indisponível.",Toast.LENGTH_LONG).show();}
+ }
+ private br.com.pontopedagio.core.SpecialistKnowledge specialistKnowledge(){
+  return new br.com.pontopedagio.core.SpecialistKnowledge(new java.io.File(getFilesDir(),"specialist-knowledge-v1").toPath());
+ }
+ private void observeQuality(br.com.pontopedagio.core.SpecialistKnowledge.Capability c,br.com.pontopedagio.core.SpecialistKnowledge.Verdict v){try{br.com.pontopedagio.core.NexusStrategy.record(specialistKnowledge(),java.util.UUID.randomUUID(),c,br.com.pontopedagio.core.SpecialistKnowledge.Strategy.PRIMARY,v);}catch(Exception ignored){}}
+ private void specialistDiagnostic(){
+  try{var metrics=intake.metrics();StringBuilder report=new StringBuilder("Sessão atual (respostas aceitas, não telas): "+metrics.responses()+"; campos distintos: "+metrics.distinctFields()+"; respostas repetidas ou retomadas: "+metrics.repeatedResponses()+"; não lembro: "+metrics.unknownResponses()+"; auditoria pronta: "+metrics.auditReady()+"; PDF gerado: "+metrics.pdfGenerated()+"\n\n");
+   for(var agent:br.com.pontopedagio.core.Collaboration.Specialist.values()){
+    var profile=specialistKnowledge().profile(agent);report.append(agent.name()).append('\n');
+    for(var capability:profile.capabilities()){report.append("  ").append(capability.name()).append(": ");
+     for(var entry:profile.scores().get(capability).entrySet()){var score=entry.getValue();report.append(entry.getKey()).append(" ").append(score.verified()).append(" validados / ").append(score.rejected()).append(" rejeitados / ").append(score.pending()).append(" pendentes");if(score.suspended())report.append(" (suspenso)");report.append("; ");}
+     report.append('\n');
+    }
+   }
+   new AlertDialog.Builder(this).setTitle("Diagnóstico dos especialistas").setMessage(report.toString()).setPositiveButton("Fechar",null).show();
+  }catch(Exception ex){Toast.makeText(this,"Diagnóstico indisponível.",Toast.LENGTH_LONG).show();}
+ }
+ private void learningMenu(){
+  try{var rules=learning().rules();String[] labels=rules.stream().map(r->r.alias()+" → "+r.name()+" | "+r.road()+"/"+r.uf()).toArray(String[]::new);
+   new AlertDialog.Builder(this).setTitle("Aliases públicos revisados").setItems(labels,(d,w)->new AlertDialog.Builder(this).setMessage("Remover esta sugestão aprendida?").setNegativeButton("Cancelar",null).setPositiveButton("Remover",(a,b)->{try{learning().revoke(rules.get(w));}catch(Exception e){Toast.makeText(this,"Não foi possível remover.",Toast.LENGTH_LONG).show();}}).show()).setNeutralButton("Revisar novo alias",(d,w)->reviewAlias()).setNegativeButton("Fechar",null).show();
+  }catch(Exception e){Toast.makeText(this,"Memória de aprendizado indisponível.",Toast.LENGTH_LONG).show();}
+ }
+ private void reviewAlias(){
+  EditText alias=new EditText(this);alias.setHint("Nome público abreviado da praça");
+  new AlertDialog.Builder(this).setTitle("Aprendizado supervisionado").setMessage("Somente nome público, sem placa, cliente ou outros dados pessoais. A sugestão não valida passagens.").setView(alias).setNegativeButton("Cancelar",null).setPositiveButton("Pesquisar",(d,w)->{
+   String value=alias.getText().toString().strip();if(value.isBlank())return;
+   new Thread(()->{try{var catalog=br.com.pontopedagio.core.NationalPlazaCatalog.fetch();var matches=catalog.plazas().stream().filter(p->p.status()==br.com.pontopedagio.core.NationalPlazaCatalog.Status.ACTIVE&&p.name().toLowerCase(Locale.ROOT).contains(value.toLowerCase(Locale.ROOT))).limit(20).collect(java.util.stream.Collectors.toList());
+    runOnUiThread(()->{if(isFinishing()||isDestroyed())return;if(matches.isEmpty()){Toast.makeText(this,"Nenhuma praça de nome compatível encontrada.",Toast.LENGTH_LONG).show();return;}
+     String[] names=matches.stream().map(p->p.name()+" | "+p.road()+"/"+p.uf()+" km "+p.kmMeters()/1000.0+" | "+p.concession()).toArray(String[]::new);
+     new AlertDialog.Builder(this).setTitle("Selecione a identidade pública correta").setItems(names,(a,b)->new AlertDialog.Builder(this).setMessage("Salvar "+value+" como sugestão para "+names[b]+"? A identificação continuará exigindo validação.").setNegativeButton("Cancelar",null).setPositiveButton("Aprovar alias",(x,y)->{try{learning().approve(value,matches.get(b),catalog,true);Toast.makeText(this,"Sugestão registrada.",Toast.LENGTH_LONG).show();}catch(Exception e){Toast.makeText(this,"Sugestão não registrada: verifique conflito, catálogo e formato.",Toast.LENGTH_LONG).show();}}).show()).setNegativeButton("Cancelar",null).show();});
+   }catch(Exception e){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())Toast.makeText(this,"Catálogo indisponível.",Toast.LENGTH_LONG).show();});}}).start();
+  }).show();
+ }
+ private void routeSettings(){
+  var prefs=getSharedPreferences("routing",MODE_PRIVATE);
+  LinearLayout inputs=new LinearLayout(this);inputs.setOrientation(LinearLayout.VERTICAL);
+  EditText geo=new EditText(this),router=new EditText(this);geo.setHint("Geocodificador HTTPS autorizado");router.setHint("Roteador OSRM HTTPS autorizado");geo.setText(prefs.getString("geo",""));router.setText(prefs.getString("router",""));inputs.addView(geo);inputs.addView(router);
+  new AlertDialog.Builder(this).setTitle("Serviços de mapas").setMessage("Configure somente servidores autorizados. Serão enviados endereços e coordenadas, nunca o extrato ou placa.").setView(inputs).setNegativeButton("Cancelar",null).setPositiveButton("Autorizar e salvar",(d,w)->{
+   try{var g=java.net.URI.create(geo.getText().toString().strip());var r=java.net.URI.create(router.getText().toString().strip());
+    br.com.pontopedagio.core.GeocodingClient.request(g,new br.com.pontopedagio.core.GeocodingClient.Query("Rua A 1","Teste","SP"));
+    br.com.pontopedagio.core.OpenRouting.request(r,new br.com.pontopedagio.core.GeoRouteMatcher.Coordinate(-23,-46),new br.com.pontopedagio.core.GeoRouteMatcher.Coordinate(-22,-45));
+    prefs.edit().putString("geo",g.toString()).putString("router",r.toString()).apply();show();
+   }catch(RuntimeException e){Toast.makeText(this,"Endereços HTTPS inválidos.",Toast.LENGTH_LONG).show();}
+  }).show();
+ }
+ private void discoverRoutes(){
+  var prefs=getSharedPreferences("routing",MODE_PRIVATE);
+  if(!prefs.contains("geo")||!prefs.contains("router")){routeSettings();return;}
+  final Intake owner=intake;final var request=owner.beginRouteResearch();
+  final var providers=new br.com.pontopedagio.core.RouteDiscovery.Providers(java.net.URI.create(prefs.getString("geo","")),java.net.URI.create(prefs.getString("router","")),true);
+  var progress=new android.app.ProgressDialog(this);progress.setMessage("Pesquisando alternativas de percurso…");progress.setCancelable(false);progress.show();
+  new Thread(()->{
+   br.com.pontopedagio.core.RouteWorkflow.RoundTrip result;
+   try{result=br.com.pontopedagio.core.RouteDiscovery.search(owner,request,providers,br.com.pontopedagio.core.RoutingClient::https);}
+   catch(RuntimeException ex){var p=new br.com.pontopedagio.core.RouteWorkflow.Outcome(request.revision(),br.com.pontopedagio.core.RouteWorkflow.Status.ROUTE_PENDING,List.of(),"Pesquisa indisponível");result=new br.com.pontopedagio.core.RouteWorkflow.RoundTrip(p,p);}
+   final var found=result;
+   runOnUiThread(()->{if(isDestroyed()||isFinishing())return;progress.dismiss();if(owner!=intake||!owner.acceptRouteResearch(request,found.outbound()))return;show();
+    if(found.inbound().status()==br.com.pontopedagio.core.RouteWorkflow.Status.ROUTE_CANDIDATES)Toast.makeText(this,"Alternativas de retorno encontradas; ainda precisam de auditoria.",Toast.LENGTH_LONG).show();
+   });
+  }).start();
+ }
+ private void routePanel(){
+  button("Pesquisar alternativas de percurso",this::discoverRoutes);
+  button("Configurar serviços de mapas",this::routeSettings);
+  intake.routeResearch().ifPresent(result->{label(result.message(),15,navy);int n=0;
+   for(var geometry:result.alternatives()){final int index=n++;button(String.format(new Locale("pt","BR"),"Hipótese %d — %.1f km · %.0f min",index+1,geometry.distanceMeters()/1000,geometry.durationSeconds()/60),()->{intake.chooseRouteHypothesis(index);Toast.makeText(this,"Hipótese selecionada para auditoria; não comprova passagem.",Toast.LENGTH_LONG).show();});}
+  });
+ }
+ private void show(){
+  persist();
+  ScrollView scroll=new ScrollView(this);root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(22),dp(28),dp(22),dp(28));root.setBackgroundColor(Color.WHITE);scroll.addView(root);setContentView(scroll);
+  label("PONTO PEDÁGIO",26,navy);label("Controle de pedágios • protótipo",14,Color.DKGRAY);
+  button("Atendimentos salvos",this::draftMenu);button("Memória de aliases públicos",this::learningMenu);button("Diagnóstico dos especialistas",this::specialistDiagnostic);button("Histórico de PDFs deste atendimento",this::historyMenu);button("Novo atendimento",()->{persist();resetDraft();draftId=java.util.UUID.randomUUID().toString();show();});
+  if(storageBlocked){label("Rascunho indisponível. Abra outro atendimento salvo ou inicie um novo.",16,navy);return;}
+  Nexus.Next n=intake.next();
+  if(intake.value(Nexus.Field.DEPARTURE).startsWith("~"))label("Saída estimada: "+intake.value(Nexus.Field.DEPARTURE).substring(1),14,navy);
+  if(intake.estimatedStay()){
+   label("Permanência estimada: 30 minutos",14,navy);
+   button("Ajustar permanência",()->{
+    EditText e=new EditText(this);e.setInputType(InputType.TYPE_CLASS_NUMBER);e.setText("30");
+    new AlertDialog.Builder(this).setTitle("Permanência em minutos").setView(e).setNegativeButton("Cancelar",null).setPositiveButton("Salvar",(d,w)->answer(Nexus.Field.STAY,e.getText().toString())).show();
+   });
+  }
+  if(n.status()==Nexus.Status.READY){showApprovedReport();button("Rever última resposta",this::back);return;}
+  if(n.status()==Nexus.Status.PREVIEW){showReport();button("Rever última resposta",this::back);return;}
+  if(n.status()!=Nexus.Status.QUESTION){label(n.status()==Nexus.Status.PROCESS?"Processamento pendente":"Dados pendentes",22,navy);label(n.message(),16,Color.DKGRAY);
+   label("Pesquisa de rotas e tarifas ainda pendente. Nenhum PDF será emitido sem validação.",16,Color.DKGRAY);
+   if(!statementText.isEmpty())showReview();
+   if(n.message().startsWith("Pesquisar")){investigateSelectedStatement();showDutraPilot();consultNationalCatalog();discoverConcessionSources();consultPublicSources();}
+   if(intake.value(Nexus.Field.DOCUMENT).equals("Não tenho")&&!intake.value(Nexus.Field.ORIGIN).isBlank()&&!intake.value(Nexus.Field.DESTINATION).isBlank())routePanel();
+   if(n.status()==Nexus.Status.WAITING&&intake.recovery().isEmpty()&&intake.value(Nexus.Field.DOCUMENT).equals("Não tenho"))label("Se não conseguir confirmar o percurso, envie um extrato ou comprovante. Sem evidência suficiente o relatório permanece pendente.",15,navy);
+   showRecovery();button("Rever última resposta",this::back);return;}
+  Nexus.Field f=n.question().field();label(n.question().prompt(),22,navy);
+  switch(f){
+   case APPOINTMENT -> {label("Cole a mensagem recebida da assistência. Confira os dados identificados antes de continuar.",15,Color.DKGRAY);input(f,"Mensagem de acionamento",pendingShare,InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);}
+   case REVIEW -> {extractedSummary();if(!batchPlateHints.isEmpty())label("Placas candidatas dos anexos (confira e complemente o chamado): "+String.join(", ",batchPlateHints),15,navy);button("Confirmar dados",()->answer(f,"Confirmar dados"));button("Corrigir ou complementar mensagem",()->{pendingShare=intake.value(Nexus.Field.APPOINTMENT);back();});}
+   case COMPANY,ASSISTANCE,ORIGIN,DESTINATION -> {input(f,n.question().prompt(),"",InputType.TYPE_CLASS_TEXT);button("Não sei / não consta",()->unknown(f));}
+   case CATEGORY -> {for(String opt:n.question().options())button(opt,()->{if(opt.equals("Não sei"))unknown(f);else answer(f,opt);});}
+   case DATE -> {if(!statementText.isEmpty())Intake.dateSuggestion(imported()).ifPresent(d->button("Confirmar data sugerida pelo extrato: "+d,()->answer(f,d)));Extractor.appointment(intake.value(Nexus.Field.APPOINTMENT)).field(Extractor.Field.DATE).value().ifPresent(d->button("Confirmar data identificada: "+d,()->answer(f,d)));button("Hoje",()->date(LocalDate.now()));button("Ontem",()->date(LocalDate.now().minusDays(1)));input(f,"DD/MM/AAAA","",InputType.TYPE_CLASS_DATETIME|InputType.TYPE_DATETIME_VARIATION_DATE);button("Não lembro",()->unknown(f));}
+   case DOCUMENT -> {if(!documents.isEmpty()) {button("Usar extratos recebidos (completo)",()->answer(f,"Completo"));button("Usar extratos recebidos (parcial)",()->answer(f,"Parcial"));}button("Tenho extrato completo",()->pick("Completo"));button("Tenho parte do extrato",()->pick("Parcial"));button("Colar texto do extrato completo",()->pasteStatement("Completo"));button("Colar texto de extrato parcial",()->pasteStatement("Parcial"));button("Não possuo extrato",()->answer(f,"Não tenho"));}
+   case RETURN -> {for(String opt:n.question().options())button(opt,()->{if(opt.equals("Não lembro"))unknown(f);else answer(f,opt);});}
+   case STAY -> {for(int min:new int[]{15,30,45,60})button(min+" minutos",()->answer(f,Integer.toString(min)));input(f,"Outro período em minutos","",InputType.TYPE_CLASS_NUMBER);button("Não lembro",()->unknown(f));}
+   case DEPARTURE,RETURN_TIME -> {label("Se aproximado, escreva ~ antes da hora. Ex.: ~01:45.",14,Color.DKGRAY);input(f,"HH:mm","",InputType.TYPE_CLASS_TEXT);button("Não lembro",()->unknown(f));}
+   case VEHICLE -> {if(!statementText.isEmpty()){var vehicles=new java.util.LinkedHashSet<String>();for(var t:imported().transactions())if(!t.plate().isBlank()&&!t.vehicle().isBlank())vehicles.add(t.vehicle()+" — "+t.plate());for(String v:vehicles)button("Confirmar "+v,()->answer(f,v));}input(f,"Modelo e placa","",InputType.TYPE_CLASS_TEXT);button("Não sei",()->unknown(f));}
+   case ROUTE,RETURN_ROUTE -> {if(f==Nexus.Field.RETURN_ROUTE)button("Mesmo percurso",()->answer(f,intake.value(Nexus.Field.ROUTE)));input(f,"Rodovias ou caminho lembrado","",InputType.TYPE_CLASS_TEXT);button("Não lembro / pesquisar alternativas",()->unknown(f));}
+   default -> label("Aguardando dados verificados.",16,Color.DKGRAY);
+  }
+  if(!fields.isEmpty())button("Voltar / corrigir última resposta",this::back);
+  label("Não utilize enquanto estiver dirigindo.",12,Color.GRAY);
+ }
+ private void date(LocalDate d){answer(Nexus.Field.DATE,d.format(DateTimeFormatter.ofPattern("dd/MM/uuuu")));}
+ private void back(){pendingField="";pendingValue="";selected.clear();confirmedKinds.clear();reviewed=false;if(fields.isEmpty())return;int end=fields.size()-1;fields.remove(end);answers.remove(end);intake=new Intake();for(int j=0;j<fields.size();j++){Nexus.Field f=Nexus.Field.valueOf(fields.get(j));if(answers.get(j).equals("~unknown"))intake.unknown(f);else intake.answer(f,answers.get(j));}if(!fields.contains("DOCUMENT")){documentUri="";}show();}
+}
