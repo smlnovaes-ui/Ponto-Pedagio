@@ -9,6 +9,7 @@ import java.text.Normalizer;
 public final class NationalPlazaCatalog {
  private NationalPlazaCatalog(){}
  public static final String URL="https://dados.antt.gov.br/dataset/a7e1e12d-f8e8-40cd-bc1f-57973a4a4a6d/resource/9aa29243-c54c-4084-bc3d-c44a75c9bd7e/download/dados-dos-praas-de-pedgio.csv";
+ public static final String DATASTORE_URL="https://dados.antt.gov.br/pt_BR/datastore/dump/9aa29243-c54c-4084-bc3d-c44a75c9bd7e?bom=True";
  public enum Status { ACTIVE, INACTIVE, UNKNOWN }
  public record Plaza(String concession,String name,String road,String uf,int kmMeters,String municipality,String lane,String direction,Status status,LocalDate deactivation,Integer referenceYear,String latitude,String longitude,Instant retrievedAt){
   public String source(){return URL;}
@@ -38,7 +39,7 @@ public final class NationalPlazaCatalog {
  public static Catalog parse(String text,Instant retrievedAt){
   Objects.requireNonNull(retrievedAt);if(text.length()>8_000_000)throw new IllegalArgumentException("Base extensa");
   text=text.replaceFirst("^\\uFEFF","");List<List<String>> rows=null;Map<String,Integer> columns=null;
-  for(char delim:new char[]{';',','})try{
+  for(char delim:new char[]{';',',','\t'})try{
    var candidate=csv(text,delim);if(candidate.isEmpty())continue;var h=new HashMap<String,Integer>();boolean duplicate=false;
    for(int i=0;i<candidate.get(0).size();i++)if(h.put(norm(candidate.get(0).get(i)),i)!=null)duplicate=true;
    if(h.containsKey("municipal")&&!h.containsKey("municipio"))h.put("municipio",h.get("municipal"));
@@ -55,7 +56,7 @@ public final class NationalPlazaCatalog {
     new Query(road,uf,null,null);if(uf.isBlank()||concession.isBlank()||name.isBlank()||city.isBlank())throw new IllegalArgumentException("Identidade");
     int km=new BigDecimal(v.apply("km_m").replace(',','.')).movePointRight(3).intValueExact();if(km<0)throw new IllegalArgumentException("KM");
     Status status=switch(norm(v.apply("situacao"))){case "ativo","ativa"->Status.ACTIVE;case "inativo","inativa","desativado","desativada"->Status.INACTIVE;default->Status.UNKNOWN;};
-    LocalDate end=v.apply("data_da_inativacao").isEmpty()?null:LocalDate.parse(v.apply("data_da_inativacao"),DateTimeFormatter.ofPattern("dd/MM/uuuu").withResolverStyle(ResolverStyle.STRICT));
+    LocalDate end=readDate(v.apply("data_da_inativacao"));
     if(status==Status.ACTIVE&&end!=null)status=Status.UNKNOWN;
     String year=v.apply("ano_do_pnv_snv");Integer ref=year.isEmpty()?null:Integer.valueOf(year);
     result.add(new Plaza(concession,name,road,uf,km,city,v.apply("tipo_de_pista"),v.apply("sentido"),status,end,ref,v.apply("latitude"),v.apply("longitude"),retrievedAt));
@@ -63,14 +64,33 @@ public final class NationalPlazaCatalog {
   }
   return new Catalog(result,rejected,retrievedAt);
  }
+ private static LocalDate readDate(String value){
+  if(value.isBlank())return null;
+  if(value.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}(?:[ T]00:00:00(?:\\.0+)?)?"))return LocalDate.parse(value.substring(0,10));
+  return LocalDate.parse(value,DateTimeFormatter.ofPattern("dd/MM/uuuu").withResolverStyle(ResolverStyle.STRICT));
+ }
  public static List<Plaza> find(Catalog catalog,Query q){
   return catalog.plazas().stream().filter(p->p.road().equals(q.road())&&(q.uf().isEmpty()||p.uf().equals(q.uf()))&&(q.fromMeters()==null||p.kmMeters()>=q.fromMeters())&&(q.toMeters()==null||p.kmMeters()<=q.toMeters())).sorted(Comparator.comparing(Plaza::uf).thenComparingInt(Plaza::kmMeters).thenComparing(Plaza::concession)).collect(java.util.stream.Collectors.toUnmodifiableList());
  }
  public static Catalog fetch()throws java.io.IOException{return parse(fetchText(),Instant.now());}
  public static String fetchText()throws java.io.IOException{
-  var c=(javax.net.ssl.HttpsURLConnection)new java.net.URL(URL).openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(15000);c.setRequestProperty("Accept","text/csv, application/octet-stream");c.setRequestProperty("User-Agent","PontoPedagio/0.0.21");
+  // Both URLs are official representations of the same CKAN resource.
+  return fetchValidated(NationalPlazaCatalog::download);
+ }
+ interface Download {String get(String url)throws java.io.IOException;}
+ static String fetchValidated(Download transport)throws java.io.IOException{
+  var errors=new ArrayList<String>();
+  for(String url:List.of(URL,DATASTORE_URL))try{
+   String raw=transport.get(url);var cat=parse(raw,Instant.now());
+   if(cat.plazas().isEmpty()||cat.rejected()>cat.plazas().size()/10)throw new IllegalArgumentException("Base incompleta: "+cat.plazas().size()+" válidas; "+cat.rejected()+" rejeitadas");
+   return raw;
+  }catch(java.io.IOException|RuntimeException e){errors.add((url.equals(URL)?"CSV":"Datastore")+": "+e.getClass().getSimpleName()+" "+e.getMessage());}
+  throw new java.io.IOException("ANTT sem representação válida: "+String.join("; ",errors));
+ }
+ private static String download(String url)throws java.io.IOException{
+  var c=(javax.net.ssl.HttpsURLConnection)new java.net.URL(url).openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(15000);c.setRequestProperty("Accept","text/csv, application/octet-stream");c.setRequestProperty("User-Agent","PontoPedagio/0.0.21");
   try{if(c.getResponseCode()!=200)throw new java.io.IOException("Base ANTT indisponível: HTTP "+c.getResponseCode());
-   try(var in=c.getInputStream();var out=new java.io.ByteArrayOutputStream()){byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(out.size()+n>8_000_000)throw new java.io.IOException("Base extensa");out.write(b,0,n);}return new String(out.toByteArray(),java.nio.charset.StandardCharsets.UTF_8);}
+   try(var in=c.getInputStream();var out=new java.io.ByteArrayOutputStream()){byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(out.size()+n>8_000_000)throw new java.io.IOException("Base extensa");out.write(b,0,n);}byte[] bytes=out.toByteArray();try{return java.nio.charset.StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString();}catch(java.nio.charset.CharacterCodingException ex){return new String(bytes,java.nio.charset.StandardCharsets.ISO_8859_1);}}
   }finally{c.disconnect();}
  }
 }

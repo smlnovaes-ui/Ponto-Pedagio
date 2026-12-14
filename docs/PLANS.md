@@ -131,3 +131,4 @@ Preservar entrada original; interpretar coordenadas explicitamente informadas (s
 - Auditoria e PDF: fixture sintética abrangente com outro veículo, estacionamento, dias fora da janela, meia-noite e Free Flow proporcional; valor integral separado do débito. Não habilitar emissão Android sem dados validados.
 - Regressão: descobrir todos os testes JVM com método main; CI compila a versão e dispara QA da mesma execução, emulador com dois cenários. Probe de rede separado, sem dados de motoristas.
 - Aceite final: servidor real autorizado, pesquisa e vigência comprovadas, PDF pelo APK e compartilhamento Android; continuam pendentes até evidência.
+- Evidência 0.0.66: build GitHub 49282767206 aprovado; probe ANTT falhou em formato desconhecido. 0.0.67 tenta o Datastore oficial do mesmo recurso, valida antes de cachear e registra falhas de ambas as representações. Testes JVM aprovados; novo probe é necessário.

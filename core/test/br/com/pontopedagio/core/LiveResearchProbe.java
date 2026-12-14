@@ -14,7 +14,7 @@ public class LiveResearchProbe {
    var tariff=TariffInvestigation.investigate(new StatementInvestigation.Result(List.of(),links),SourceDiscovery::fetchTariff);
    System.out.println("Tabelas candidatas: "+tariff.size()+"; valores candidatos: "+tariff.stream().mapToInt(t->t.candidates().size()).sum()+"; tarifas validadas: 0");
    if(links.stream().noneMatch(d->d.status()==StatementInvestigation.Status.DISCOVERED)||tariff.stream().allMatch(t->t.candidates().isEmpty()))ok=false;
-  }catch(Exception e){System.out.println("ANTT LIVE: indisponível ou formato incompatível ("+e.getClass().getSimpleName()+")");ok=false;}
+  }catch(Exception e){System.out.println("ANTT LIVE: indisponível ou formato incompatível ("+e.getClass().getSimpleName()+": "+e.getMessage()+")");ok=false;}
   String router=System.getenv("PONTO_ROUTER_URL"),geo=System.getenv("PONTO_GEOCODER_URL");
   if(router==null||router.isBlank()||geo==null||geo.isBlank())System.out.println("MAPAS LIVE: não configurado; sem consulta a demo público");
   else try{

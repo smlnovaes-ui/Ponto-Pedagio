@@ -348,3 +348,7 @@
 - Numeração intermediária de faixa (401–497 => 449), consulta de rua como referência quando número indisponível, sem substituir original.
 - Roteamento direto e misto por coordenadas, sem geocodificar coordenadas fornecidas; retorno independente. Respostas ambíguas bloqueadas.
 - Regressões JVM executadas, teste específico ampliado aprovado. Serviços reais e Android não homologados. Links encurtados, pontos comerciais, códigos curtos, referências rodoviárias e geocodificação aproximada por bairro ainda pendentes.
+
+## 0.0.67 — 14/12/2026
+- Probe real do 0.0.66 encontrou formato desconhecido no CSV ANTT. Adicionada representação Datastore do mesmo recurso oficial como fallback (com validação de estrutura e taxa de rejeição); suporte a TSV, data ISO e decodificação alternativa.
+- Testes JVM: regressão e fallback simulado aprovados. Nova consulta real e homologação Android ainda pendentes.
