@@ -1,4 +1,8 @@
 # Histórico
+## Estudo de mapas locais — 14/12/2026 (sem alteração da versão APK)
+- Contratos Java de roteamento local e precisão geográfica, geração Andorinha fixada e piloto separado para validar dependências e dados reais.
+- Workflow experimental de três provas; não substitui infraestrutura de produção nem altera o fluxo Android estável.
+
 ## 0.0.68 — 14/12/2026
 - Piloto restrito Ponte Rio–Niterói: confronto da tabela ANTT, localização, índice da decisão e comunicado da concessionária para um dia e categoria revisados. Falha fechada e confirmação antes da auditoria/PDF.
 - CI experimental de mapas privados OSRM/Nominatim com recorte Geofabrik RJ e referências públicas. Não é servidor permanente.

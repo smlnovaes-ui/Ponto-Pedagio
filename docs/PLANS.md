@@ -137,3 +137,6 @@ Preservar entrada original; interpretar coordenadas explicitamente informadas (s
 - Caso delimitado: praça Niterói-1, BR-101/RJ km 322,230, sentido decrescente; categoria passeio e data de transação 03/12/2026. Duas publicações oficiais concordam em R$ 6,90; vigência anunciada 02/12/2026. A janela de validação de um dia é conservadora e não significa expiração contratual. O índice ANTT indica a decisão, sem leitura integral do ato neste piloto.
 - Emissão só após seleção compatível, consulta das fontes, confirmação de cobertura pelo motorista, auditoria e aprovação da prévia. Não é generalização nacional nem passagem real comprovada por fixture.
 - Testes vivos e sintéticos separados. CI privada descartável de mapas; endpoint Android permanente continua bloqueado até configuração segura.
+
+### Estudo de mapas locais — piloto isolado (14/12/2026)
+Ver ESTUDO_MAPAS_LOCAIS.md. Preservar APK 0.0.68 e backend opcional, testar Valhalla 0.6.4 + Andorinha 3.9.1, dados CNEFE e regras de precisão, sem API paga. CI separada em três trilhas: desktop, geocodificação, Android nativo. Não declarar rota ou cobertura validada só com fixtures. Conversão SQLite regional, ligação ao NEXUS e integração com prova tarifária ficam condicionadas ao resultado.

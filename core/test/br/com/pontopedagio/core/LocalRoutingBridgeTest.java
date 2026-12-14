@@ -1,0 +1,24 @@
+package br.com.pontopedagio.core;
+import java.util.*;
+public class LocalRoutingBridgeTest{
+ static int n;static void ok(boolean b){if(!b)throw new AssertionError(n);n++;}
+ public static void main(String[] args){
+  var a=new GeoRouteMatcher.Coordinate(-22,-45);var b=new GeoRouteMatcher.Coordinate(-22,-44.99);
+  String req=LocalRoutingBridge.request(a,b);
+  ok(req.contains("\"costing\":\"auto\"")&&req.contains("\"shape_format\":\"polyline6\"")&&req.contains("\"alternates\":2"));
+  var response="{\"code\":\"Ok\",\"routes\":[{\"geometry\":\""+RoutingClientTest.escape(OpenRoutingTest.enc(-22000000,-45000000,0,10000))+"\",\"distance\":1030,\"duration\":80}]}";
+  ok(LocalRoutingBridge.search(a,b,q->response).status()==RoutingClient.Status.CANDIDATES);
+  ok(LocalRoutingBridge.search(b,a,q->response).status()==RoutingClient.Status.INVALID);
+  ok(LocalRoutingBridge.search(a,b,q->{throw new java.io.IOException();}).status()==RoutingClient.Status.UNAVAILABLE);
+  ok(LocalRoutingBridge.search(a,b,q->{throw new UnsatisfiedLinkError();}).status()==RoutingClient.Status.UNAVAILABLE);
+  var unknown=new AddressResolver.Result(AddressResolver.Status.AMBIGUOUS,List.of());
+  var from=new AddressResolver.Result(AddressResolver.Status.UNIQUE,List.of(new AddressResolver.Entry("Rua A","Cidade A","SP",a,"fixture")));
+  var to=new AddressResolver.Result(AddressResolver.Status.UNIQUE,List.of(new AddressResolver.Entry("Rua B","Cidade B","SP",b,"fixture")));
+  ok(LocalRoutingBridge.trip(7,from,unknown,q->{throw new AssertionError("não chamar motor");},true).outbound().status()==RouteWorkflow.Status.ADDRESS_PENDING);
+  var trip=LocalRoutingBridge.trip(7,from,to,q->response,true);
+  ok(trip.outbound().status()==RouteWorkflow.Status.ROUTE_CANDIDATES&&trip.inbound().status()==RouteWorkflow.Status.ROUTE_PENDING);
+  ok(RouteWorkflow.current(trip.outbound(),8).status()==RouteWorkflow.Status.OBSOLETE);
+  ok(LocalRoutingBridge.search(new GeoRouteMatcher.Coordinate(0,0),b,q->{throw new AssertionError();}).status()==RoutingClient.Status.INVALID);
+  System.out.println(n+" verificações do contrato Valhalla local (fixture) aprovadas");
+ }
+}

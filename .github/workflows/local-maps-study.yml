@@ -1,0 +1,95 @@
+name: Estudo mapas locais
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['infra/mobile-pilot/**','.github/workflows/local-maps-study.yml']
+permissions:
+  contents: read
+jobs:
+  routing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y zstd
+      - run: cd infra/mobile-pilot && python -m unittest test_prepare_tiles.py
+      - run: python -m pip install pyvalhalla==3.9.1
+      - run: python infra/mobile-pilot/prepare_tiles.py /tmp/ponto-tiles SP RJ MG ES
+      - run: python infra/mobile-pilot/route_probe.py /tmp/ponto-tiles
+  geocoding:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install geocodebr==0.2.0
+      - run: python infra/mobile-pilot/geocode_probe.py
+  android-native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Compile isolated native dependency and instrumentation
+        working-directory: infra/mobile-pilot/android
+        run: gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Verify APK ABI and upstream AAR hash
+        run: |
+          aar=$(find ~/.gradle/caches/modules-2/files-2.1/io.github.rallista/valhalla-mobile/0.6.4 -name '*.aar' -print -quit)
+          test -n "$aar"
+          expected=$(python -c 'import json;print(json.load(open("infra/mobile-pilot/andorinha-lock.json"))["aar_sha256"])')
+          echo "$expected  $aar" | sha256sum -c -
+          unzip -l infra/mobile-pilot/android/app/build/outputs/apk/debug/app-debug.apk | grep 'lib/arm64-v8a/'
+          unzip -l infra/mobile-pilot/android/app/build/outputs/apk/debug/app-debug.apk | grep 'lib/x86_64/'
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 infra/mobile-pilot/android/app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y zstd
+      - run: python -m pip install pyvalhalla==3.9.1
+      - run: python infra/mobile-pilot/prepare_tiles.py /tmp/ponto-native-tiles RJ
+      - name: Prepare full engine configuration
+        run: |
+          python - <<'PY'
+          import json
+          from valhalla import get_config
+          c=get_config(tile_extract="",tile_dir="/data/user/0/br.com.pontopedagio.pilot/files/tiles")
+          c["loki"]["use_connectivity"]=False
+          with open("/tmp/valhalla-test.json","w") as f: json.dump(c,f)
+          PY
+          tar -C /tmp/ponto-native-tiles -cf /tmp/ponto-native-tiles.tar .
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disk-size: 6G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim
+          script: |
+            adb install infra/mobile-pilot/android/app/build/outputs/apk/debug/app-debug.apk
+            adb install infra/mobile-pilot/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell run-as br.com.pontopedagio.pilot mkdir -p files/tiles
+            adb shell -T 'run-as br.com.pontopedagio.pilot tar -xf - -C files/tiles' < /tmp/ponto-native-tiles.tar
+            adb shell -T 'run-as br.com.pontopedagio.pilot sh -c "cat > files/valhalla-test.json"' < /tmp/valhalla-test.json
+            adb shell am instrument -w -r br.com.pontopedagio.pilot.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/native-result.txt
+            grep -F 'OK (1 test)' /tmp/native-result.txt
