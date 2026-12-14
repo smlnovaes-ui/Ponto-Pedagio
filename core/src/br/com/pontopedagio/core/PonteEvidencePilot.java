@@ -29,7 +29,7 @@ public final class PonteEvidencePilot {
  private static final Cartografo.Crossing CROSSING=new Cartografo.Crossing(PLAZA,Cartografo.Direction.DECRESCENTE,0,Duration.ZERO);
  static String plain(String html){
   if(html==null||html.length()>2_000_000)throw new IllegalArgumentException("Página inválida");
-  return html.replaceAll("(?is)<!--.*?-->|<script\\b[^>]*>.*?</script\\s*>|<style\\b[^>]*>.*?</style\\s*>","").replaceAll("(?is)<[^>]*>"," ").replace("&nbsp;"," ").replace("&#160;"," ").replace("&#xa0;"," ").replace('\u00a0',' ').replaceAll("\\s+"," ").strip();
+  return HtmlEntities.decode(html.replaceAll("(?is)<!--.*?-->|<script\\b[^>]*>.*?</script\\s*>|<style\\b[^>]*>.*?</style\\s*>","").replaceAll("(?is)<[^>]*>"," ")).replace("&nbsp;"," ").replace("&#160;"," ").replace("&#xa0;"," ").replace('\u00a0',' ').replaceAll("\\s+"," ").strip();
  }
  static String digest(String s){try{var b=MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8));StringBuilder out=new StringBuilder();for(byte v:b)out.append(String.format(Locale.ROOT,"%02x",v&255));return out.toString();}catch(Exception e){throw new IllegalStateException(e);}}
  private static boolean eligible(Extractor.Transaction t){
@@ -47,6 +47,15 @@ public final class PonteEvidencePilot {
   if(ev.isEmpty())return Optional.empty();
   var proposal=new Proposal(i,revision,Map.of(t.id(),new StatementAudit.Geography(CROSSING,"Localização ANTT revisada; sentido e cobertura exigem confirmação do motorista",true)),ev,ev.get(0).cents());
   return i.revision()==revision?Optional.of(proposal):Optional.empty();
+ }
+ public static String diagnostic(String reg,String geo,String op,String history){
+  if(!plain(reg).contains("Atualizado em 03/12/2026"))return "data de revisão ANTT ausente";
+  if(!plain(history).matches("(?is).*DECISAO_SUROD_N__1\\.988__DE_23_DE_NOVEMBRO_DE_2026\\.pdf.*"))return "índice de ato ANTT incompatível";
+  var rows=AnttTableReader.parseRaw(reg,Instant.now());
+  if(rows.candidates().size()!=1||rows.candidates().get(0).plazaNumber()!=1)return "tabela ANTT incompatível: "+rows.warnings();
+  if(!plain(geo).matches("(?is).*NITER[ÓO][ÍI]-1\\s+BR-101\\s+RJ\\s+322,23(?:0)?\\s+Niter[óo]i\\s+Principal\\s+Decrescente\\s+-22,877944\\s+-43,115734.*"))return "localização ANTT incompatível";
+  if(!plain(op).matches("(?is).*zero hora de 2 de dezembro de 2026.*Decis[aã]o SUROD n[º°o]?\\s*1[.]?988/2026.*"))return "data/ato da concessionária incompatível";
+  return verify(reg,geo,op,history).isEmpty()?"categoria/valor da concessionária ou divergência tarifária":"validado";
  }
  static List<Pesquisador.Evidence> verify(String reg,String geo,String op,String history){
   // Date binding is narrow and explicitly reviewed for the one day.

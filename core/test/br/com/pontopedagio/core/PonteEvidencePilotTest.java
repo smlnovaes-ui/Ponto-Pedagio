@@ -18,6 +18,9 @@ public class PonteEvidencePilotTest {
  public static void main(String[] args)throws Exception{
   var sources=Map.of(PonteEvidencePilot.REGULATOR,REG,PonteEvidencePilot.GEOGRAPHY,GEO,PonteEvidencePilot.OPERATOR,OP,PonteEvidencePilot.HISTORY,HISTORY);
   ok(PonteEvidencePilot.verify(REG,GEO,OP,HISTORY).size()==2);
+  ok(PonteEvidencePilot.verify(REG.replace("Automóvel","Autom&oacute;vel").replace("Praça","Pra&ccedil;a"),GEO.replace("Í","&Iacute;"),OP.replace("º","&ordm;").replace("ã","&atilde;").replace("ó","&oacute;"),HISTORY).size()==2);
+  ok(PonteEvidencePilot.diagnostic(REG,GEO,OP,HISTORY).equals("validado"));
+  ok(!PonteEvidencePilot.diagnostic(REG,GEO,OP,"").equals("validado"));
   ok(PonteEvidencePilot.verify(REG.replace("6,90","6,80"),GEO,OP,HISTORY).isEmpty());
   ok(PonteEvidencePilot.verify(REG,GEO,OP.replace("2 de dezembro","4 de dezembro"),HISTORY).isEmpty());
   ok(PonteEvidencePilot.verify(REG,GEO.replace("Decrescente","Crescente"),OP,HISTORY).isEmpty());

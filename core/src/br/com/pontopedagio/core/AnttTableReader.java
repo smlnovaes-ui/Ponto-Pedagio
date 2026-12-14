@@ -20,7 +20,7 @@ public final class AnttTableReader {
  public record RawResult(List<RawCandidate> candidates,List<String> warnings){public RawResult{candidates=List.copyOf(candidates);warnings=List.copyOf(warnings);}}
  public record Result(List<Candidate> candidates,List<String> warnings){public Result{candidates=List.copyOf(candidates);warnings=List.copyOf(warnings);}}
  private static String plain(String s){
-  return s.replaceAll("(?is)<[^>]*>"," ").replace("&nbsp;"," ").replace("&#160;"," ").replace("&#xa0;"," ").replace("&ccedil;","ç").replace("&atilde;","ã").replace("&amp;","&").replace('\u00a0',' ').replaceAll("\\s+"," ").strip();
+  return HtmlEntities.decode(s.replaceAll("(?is)<[^>]*>"," ")).replace("&nbsp;"," ").replace("&#160;"," ").replace("&#xa0;"," ").replace("&ccedil;","ç").replace("&atilde;","ã").replace("&amp;","&").replace('\u00a0',' ').replaceAll("\\s+"," ").strip();
  }
  private static String hash(String s){try{byte[] h=MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8));StringBuilder out=new StringBuilder();for(byte b:h)out.append(String.format(Locale.ROOT,"%02x",b&255));return out.toString();}catch(Exception e){throw new IllegalStateException(e);}}
  public static Result parse(OfficialSources.Retrieved input){

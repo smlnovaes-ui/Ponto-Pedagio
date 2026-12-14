@@ -36,14 +36,15 @@ public class PontePdfTest {
    assertTrue(PonteRouteAudit.research(i,q->"{}",u->{throw new AssertionError("pesquisa sem rota");}).isEmpty());blocked(i);
    assertTrue(PonteRouteAudit.research(i,engine::routeRaw,u->"fonte indisponível").isEmpty());blocked(i);
    // HTTPS from the Android process. No cached markup, mocked tariff or external routing.
+   var fetched=new HashMap<String,String>();
    var proposal=PonteRouteAudit.research(i,engine::routeRaw,u->{
     IOException last=null;
     for(int attempt=0;attempt<3;attempt++){
-     try{System.out.println("PONTE_QA fonte: "+u);return PonteEvidencePilot.https(u);}
+     try{String body=PonteEvidencePilot.https(u);fetched.put(u,body);return body;}
      catch(IOException e){last=e;}
     }
-    throw last;
-   }).orElseThrow(()->new AssertionError("Fontes oficiais não validadas"));
+    throw new IOException("Falha na fonte "+u,last);
+   }).orElseThrow(()->new AssertionError("Fontes oficiais não validadas: "+(fetched.size()==4?PonteEvidencePilot.diagnostic(fetched.get(PonteEvidencePilot.REGULATOR),fetched.get(PonteEvidencePilot.GEOGRAPHY),fetched.get(PonteEvidencePilot.OPERATOR),fetched.get(PonteEvidencePilot.HISTORY)):"rota ou aquisição pendente")));
    assertEquals(690,proposal.cents());assertFalse(PonteEvidencePilot.confirm(i,proposal,true,false));blocked(i);
    assertFalse(PonteEvidencePilot.confirm(i,proposal,false,true));blocked(i);
    var cm=(android.net.ConnectivityManager)ctx.getSystemService(android.content.Context.CONNECTIVITY_SERVICE);
