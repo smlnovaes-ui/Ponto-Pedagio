@@ -1,26 +1,31 @@
 name: QA motorista Android
 on:
-  workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/driver-qa.yml'
+  workflow_run:
+    workflows: ["Android APK debug"]
+    types: [completed]
+    branches: [main]
 permissions:
   contents: read
   actions: read
 jobs:
   driver:
+    if: github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
       - uses: actions/download-artifact@v4
         with:
-          name: Ponto_Pedagio_v0.0.65_debug
-          run-id: '49192696132'
+          name: Ponto_Pedagio_v0.0.66_debug
+          run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ github.token }}
           path: downloaded-apk
       - name: APK integrity
-        run: echo '112ea1413e74191a247ec32c304f59d2c486bbb4db2c78dca261a6f84d38068f  downloaded-apk/Ponto_Pedagio_v0.0.65_debug.apk' | sha256sum -c
+        run: |
+          unzip -t downloaded-apk/Ponto_Pedagio_v0.0.66_debug.apk
+          sha256sum downloaded-apk/Ponto_Pedagio_v0.0.66_debug.apk
       - uses: android-actions/setup-android@v4
       - name: Enable KVM
         run: |
@@ -37,7 +42,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim
           script: |
             mkdir -p qa
-            adb install downloaded-apk/Ponto_Pedagio_v0.0.65_debug.apk
+            adb install downloaded-apk/Ponto_Pedagio_v0.0.66_debug.apk
             python3 scripts/driver_qa.py
       - uses: actions/upload-artifact@v4
         if: always()

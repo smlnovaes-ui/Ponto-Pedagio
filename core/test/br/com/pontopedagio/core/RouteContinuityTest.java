@@ -23,6 +23,10 @@ public class RouteContinuityTest {
   var r=RouteStatementHints.inspect(List.of(second,first),legs,catalog);ok(r.sequenceCompatible());ok(r.hints().get(0).status()==RouteStatementHints.Status.CORRIDOR_CANDIDATE);
   ok(!RouteStatementHints.inspect(List.of(tx("x",9,"Beta BR-116/SP KM 11"),first),legs,catalog).sequenceCompatible());
   ok(RouteStatementHints.inspect(List.of(tx("generic",12,"PASSAGEM")),legs,catalog).hints().get(0).status()==RouteStatementHints.Status.NOT_IDENTIFIED);
+  var round=new ArrayList<>(legs);round.add(new RouteInvestigation.Leg("Retorno",RouteCorridor.discover(b,catalog,LocalDate.of(2026,12,13),80)));
+  var matched=RouteStatementHints.inspect(List.of(first,second,tx("three",12,"Beta BR-116/SP KM 11"),tx("four",13,"Alfa BR-116/SP KM 10")),round,catalog);
+  ok(matched.sequenceCompatible());ok(matched.hints().stream().allMatch(h->h.status()==RouteStatementHints.Status.CORRIDOR_CANDIDATE));
+  var ambiguous=RouteStatementHints.inspect(List.of(first),round,catalog);ok(ambiguous.sequenceCompatible());ok(ambiguous.hints().get(0).status()==RouteStatementHints.Status.AMBIGUOUS);
   System.out.println(checks+" verificações de continuidade e correlação aprovadas");
  }
 }

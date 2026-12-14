@@ -99,7 +99,7 @@ public final class MainActivity extends Activity {
  private void label(String s,int size,int color){TextView v=new TextView(this);v.setText(s);v.setTextSize(size);v.setTextColor(color);v.setPadding(0,dp(6),0,dp(6));root.addView(v);}
  private android.graphics.drawable.GradientDrawable rounded(int color,int stroke){var bg=new android.graphics.drawable.GradientDrawable();bg.setColor(color);bg.setCornerRadius(dp(12));if(stroke!=0)bg.setStroke(dp(1),stroke);return bg;}
  private void button(String s,Runnable action){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextSize(15);b.setMinHeight(dp(50));b.setPadding(dp(14),dp(10),dp(14),dp(10));boolean primary=s.startsWith("Confirmar")||s.equals("Continuar")||s.startsWith("Aprovar")||s.startsWith("Compartilhar")||s.equals("Importar extrato");b.setTextColor(primary?Color.WHITE:navy);b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22000000),rounded(primary?navy:Color.WHITE,primary?0:0xffd5dfe9),null));b.setStateListAnimator(null);b.setOnClickListener(v->action.run());var p=new LinearLayout.LayoutParams(-1,-2);p.setMargins(0,dp(5),0,dp(5));root.addView(b,p);}
- private void menu(){String[] options={"Atendimentos salvos","Histórico de PDFs","Novo atendimento","Diagnóstico dos especialistas","Memória de aliases públicos"};new AlertDialog.Builder(this).setTitle("Ponto Pedágio").setItems(options,(d,w)->{switch(w){case 0->draftMenu();case 1->historyMenu();case 2->{persist();resetDraft();draftId=java.util.UUID.randomUUID().toString();show();}case 3->specialistDiagnostic();case 4->learningMenu();}}).setNegativeButton("Fechar",null).show();}
+ private void menu(){String[] options={"Atendimentos salvos","Histórico de PDFs","Novo atendimento","Diagnóstico dos especialistas","Memória de aliases públicos","Serviços de mapas (configuração técnica)"};new AlertDialog.Builder(this).setTitle("Ponto Pedágio").setItems(options,(d,w)->{switch(w){case 0->draftMenu();case 1->historyMenu();case 2->{persist();resetDraft();draftId=java.util.UUID.randomUUID().toString();show();}case 3->specialistDiagnostic();case 4->learningMenu();case 5->routeSettings();}}).setNegativeButton("Fechar",null).show();}
  private void documentOptions(String kind){var options=new ArrayList<String>();if(!documents.isEmpty())options.add("Usar documentos recebidos");options.add("Selecionar PDF ou foto");options.add("Colar texto");new AlertDialog.Builder(this).setTitle("Importar extrato").setItems(options.toArray(new String[0]),(d,w)->{switch(options.get(w)){case "Usar documentos recebidos"->answer(Nexus.Field.DOCUMENT,kind);case "Selecionar PDF ou foto"->pick(kind);default->pasteStatement(kind);}}).setNegativeButton("Cancelar",null).show();}
  private void answer(Nexus.Field f,String v){try{intake.answer(f,v);if(f==Nexus.Field.APPOINTMENT){var parsed=Extractor.appointment(v);adaptive().appointment(parsed);observeQuality(br.com.pontopedagio.core.SpecialistKnowledge.Capability.EXTRACT_TRACE,br.com.pontopedagio.core.QualityEvaluator.appointment(parsed));}fields.add(f.name());answers.add(v);pendingField="";pendingValue="";show();}catch(RuntimeException ex){Toast.makeText(this,"Resposta inválida. Confira o formato.",Toast.LENGTH_LONG).show();}}
  private void unknown(Nexus.Field f){intake.unknown(f);fields.add(f.name());answers.add("~unknown");pendingField="";pendingValue="";show();}
@@ -409,7 +409,7 @@ public final class MainActivity extends Activity {
  private void routeSettings(){
   var prefs=getSharedPreferences("routing",MODE_PRIVATE);
   LinearLayout inputs=new LinearLayout(this);inputs.setOrientation(LinearLayout.VERTICAL);
-  EditText geo=new EditText(this),router=new EditText(this);geo.setHint("Geocodificador HTTPS autorizado");router.setHint("Roteador OSRM HTTPS autorizado");geo.setText(prefs.getString("geo",""));router.setText(prefs.getString("router",""));inputs.addView(geo);inputs.addView(router);
+  EditText geo=new EditText(this),router=new EditText(this);geo.setHint("Geocodificador HTTPS autorizado");router.setHint("Roteador OSRM HTTPS autorizado");geo.setText(prefs.getString("geo",BuildConfig.MAP_GEOCODER));router.setText(prefs.getString("router",BuildConfig.MAP_ROUTER));inputs.addView(geo);inputs.addView(router);
   new AlertDialog.Builder(this).setTitle("Serviços de mapas").setMessage("Configure somente servidores autorizados. Serão enviados endereços e coordenadas, nunca o extrato ou placa.").setView(inputs).setNegativeButton("Cancelar",null).setPositiveButton("Autorizar e salvar",(d,w)->{
    try{var g=java.net.URI.create(geo.getText().toString().strip());var r=java.net.URI.create(router.getText().toString().strip());
     br.com.pontopedagio.core.GeocodingClient.request(g,new br.com.pontopedagio.core.GeocodingClient.Query("Rua A 1","Teste","SP"));
@@ -418,11 +418,15 @@ public final class MainActivity extends Activity {
    }catch(RuntimeException e){Toast.makeText(this,"Endereços HTTPS inválidos.",Toast.LENGTH_LONG).show();}
   }).show();
  }
+ private boolean hasMapServices(){
+  var prefs=getSharedPreferences("routing",MODE_PRIVATE);
+  return !prefs.getString("geo",BuildConfig.MAP_GEOCODER).isBlank()&&!prefs.getString("router",BuildConfig.MAP_ROUTER).isBlank();
+ }
  private void discoverRoutes(){
   var prefs=getSharedPreferences("routing",MODE_PRIVATE);
-  if(!prefs.contains("geo")||!prefs.contains("router")){routeSettings();return;}
+  if(!hasMapServices()){new AlertDialog.Builder(this).setMessage("Pesquisa de mapas indisponível nesta instalação. Seu atendimento fica salvo. Você pode complementar com extrato ou tentar novamente quando o serviço estiver disponível.").setPositiveButton("Entendi",null).show();return;}
   final Intake owner=intake;final var request=owner.beginRouteResearch();
-  final var providers=new br.com.pontopedagio.core.RouteDiscovery.Providers(java.net.URI.create(prefs.getString("geo","")),java.net.URI.create(prefs.getString("router","")),true);
+  final var providers=new br.com.pontopedagio.core.RouteDiscovery.Providers(java.net.URI.create(prefs.getString("geo",BuildConfig.MAP_GEOCODER)),java.net.URI.create(prefs.getString("router",BuildConfig.MAP_ROUTER)),true);
   var progress=new android.app.ProgressDialog(this);progress.setMessage("Pesquisando alternativas de percurso…");progress.setCancelable(false);progress.show();
   new Thread(()->{
    br.com.pontopedagio.core.RouteWorkflow.RoundTrip result;
@@ -436,7 +440,7 @@ public final class MainActivity extends Activity {
  }
  private void routePanel(){
   button("Pesquisar alternativas de percurso",this::discoverRoutes);
-  button("Configurar serviços de mapas",this::routeSettings);
+  if(!hasMapServices())label("Pesquisa de mapas aguarda ativação técnica; não é necessário configurar durante o atendimento.",14,Color.DKGRAY);
   intake.routeResearch().ifPresent(result->{label("Ida: "+result.message(),15,navy);int n=0;
    for(var geometry:result.alternatives()){final int index=n++;button(String.format(new Locale("pt","BR"),"Ida %d — %.1f km · %.0f min",index+1,geometry.distanceMeters()/1000,geometry.durationSeconds()/60),()->{intake.chooseRouteHypothesis(index);show();});}
   });
@@ -451,14 +455,23 @@ public final class MainActivity extends Activity {
   new Thread(()->{String message;try{
    var snapshot=br.com.pontopedagio.core.PlazaCache.load(getFilesDir().toPath().resolve("antt-plazas.csv"),java.time.Instant.now(),br.com.pontopedagio.core.NationalPlazaCatalog::fetchText);
    var result=br.com.pontopedagio.core.RouteInvestigation.investigate(ida.get(),volta.orElse(null),day,snapshot.catalog(),br.com.pontopedagio.core.StatementInvestigation.PUBLIC,br.com.pontopedagio.core.SourceDiscovery::fetchTariff);
-   StringBuilder out=new StringBuilder("Candidatos geográficos, não passagens confirmadas.\\n");
-   for(var leg:result.legs()){out.append("\\n").append(leg.label()).append(": ").append(leg.plazas().size()).append(" candidatas\\n");for(var p:leg.plazas()){if(out.length()>12000)break;out.append(p.plaza().name()).append(" — ").append(p.plaza().road()).append("/").append(p.plaza().uf()).append(" km ").append(p.plaza().kmMeters()/1000.0).append("\\n");}}
+   StringBuilder out=new StringBuilder("Candidatos geográficos, não passagens confirmadas.\n");
+   for(var leg:result.legs()){out.append("\n").append(leg.label()).append(": ").append(leg.plazas().size()).append(" candidatas\n");for(var p:leg.plazas()){if(out.length()>12000)break;out.append(p.plaza().name()).append(" — ").append(p.plaza().road()).append("/").append(p.plaza().uf()).append(" km ").append(p.plaza().kmMeters()/1000.0).append("\n");}}
    if(!records.isEmpty()){
     var hints=br.com.pontopedagio.core.RouteStatementHints.inspect(records,result.legs(),snapshot.catalog());
     long candidates=hints.hints().stream().filter(h->h.status()==br.com.pontopedagio.core.RouteStatementHints.Status.CORRIDOR_CANDIDATE).count();
-    out.append("\\nExtrato: ").append(candidates).append(" de ").append(records.size()).append(" registros com posição candidata única no corredor. Sequência ").append(hints.sequenceCompatible()?"compatível":"pendente").append(". Nenhuma associação alterada.\\n");
+    out.append("\nExtrato: ").append(candidates).append(" de ").append(records.size()).append(" registros com posição candidata única no corredor. Sequência ").append(hints.sequenceCompatible()?"compatível":"pendente").append(". Nenhuma associação alterada.\n");
    }
-   out.append("\\nFontes descobertas: ").append(result.sources().size()).append("; tabelas consultadas: ").append(result.tariffs().size()).append(". Tarifas, sentidos e vigência ainda precisam de auditoria.");message=out.toString();
+   var dates=new java.util.TreeSet<java.time.LocalDate>();dates.add(day);for(var t:records)dates.add(t.time().toLocalDate());
+   var sources=new br.com.pontopedagio.core.StatementInvestigation.Result(List.of(),result.sources());
+   var history=br.com.pontopedagio.core.TariffHistory.discoverDates(sources,dates,new br.com.pontopedagio.core.TariffHistory.Provider(){
+    public br.com.pontopedagio.core.SourceDiscovery.Page revisions(br.com.pontopedagio.core.SourceDiscovery.Link link)throws java.io.IOException{return br.com.pontopedagio.core.SourceDiscovery.fetchRevisions(link);}
+    public br.com.pontopedagio.core.SourceDiscovery.Page year(br.com.pontopedagio.core.SourceDiscovery.HistoryLink link)throws java.io.IOException{return br.com.pontopedagio.core.SourceDiscovery.fetchHistoryYear(link);}
+   });
+   for(var h:history){if(out.length()>16000)break;out.append("\nHistórico: ").append(h.reason());for(var doc:h.documents()){if(out.length()>16000)break;out.append("\n").append(doc.label()).append(" — ").append(doc.url());}}
+   var ufs=new java.util.LinkedHashSet<String>();for(var leg:result.legs())for(var c:leg.plazas())ufs.add(c.plaza().uf());
+   int ufBudget=3;for(String uf:ufs){if(ufBudget--<=0||out.length()>16000)break;for(var f:br.com.pontopedagio.core.StateResearch.crawl(uf,br.com.pontopedagio.core.StateResearch::https,2)){out.append("\nFonte estadual ").append(uf).append(": ").append(f.status());for(var uri:f.candidates()){if(out.length()>16000)break;out.append("\n").append(uri);}}}
+   out.append("\nFontes descobertas: ").append(result.sources().size()).append("; tabelas consultadas: ").append(result.tariffs().size()).append(". Tarifas, sentidos e vigência ainda precisam de auditoria.");message=out.toString();
   }catch(Exception e){message="Pesquisa indisponível; nenhuma despesa presumida.";}
   final String result=message;runOnUiThread(()->{if(isDestroyed()||isFinishing())return;progress.dismiss();if(owner!=intake||revision!=owner.revision()||!ida.equals(owner.chosenRouteHypothesis())||!volta.equals(owner.chosenReturnHypothesis()))return;new AlertDialog.Builder(this).setTitle("Pesquisa de pedágios").setMessage(result).setPositiveButton("Fechar",null).show();});}).start();
 
@@ -503,7 +516,7 @@ public final class MainActivity extends Activity {
    case STAY -> {for(int min:new int[]{15,30,45,60})button(min+" minutos",()->answer(f,Integer.toString(min)));input(f,"Outro período em minutos","",InputType.TYPE_CLASS_NUMBER);button("Não lembro",()->unknown(f));}
    case DEPARTURE,RETURN_TIME -> {label("Se aproximado, escreva ~ antes da hora. Ex.: ~01:45.",14,Color.DKGRAY);input(f,"HH:mm","",InputType.TYPE_CLASS_TEXT);button("Não lembro",()->unknown(f));}
    case VEHICLE -> {if(!statementText.isEmpty()){var vehicles=new java.util.LinkedHashSet<String>();for(var t:imported().transactions())if(!t.plate().isBlank()&&!t.vehicle().isBlank())vehicles.add(t.vehicle()+" — "+t.plate());for(String v:vehicles)button("Confirmar "+v,()->answer(f,v));}input(f,"Modelo e placa","",InputType.TYPE_CLASS_TEXT);button("Não sei",()->unknown(f));}
-   case ROUTE,RETURN_ROUTE -> {routePanel();if(f==Nexus.Field.RETURN_ROUTE)button("Mesmo percurso",()->answer(f,intake.value(Nexus.Field.ROUTE)));input(f,"Rodovias ou caminho lembrado","",InputType.TYPE_CLASS_TEXT);button("Não lembro / pesquisar alternativas",()->unknown(f));}
+   case ROUTE,RETURN_ROUTE -> {routePanel();if(f==Nexus.Field.RETURN_ROUTE)button("Mesmo percurso",()->answer(f,intake.value(Nexus.Field.ROUTE)));input(f,"Rodovias ou caminho lembrado","",InputType.TYPE_CLASS_TEXT);button("Não lembro / pesquisar alternativas",()->{unknown(f);if(hasMapServices())discoverRoutes();});}
    default -> label("Aguardando dados verificados.",16,Color.DKGRAY);
   }
   if(!fields.isEmpty())button("Voltar / corrigir última resposta",this::back);

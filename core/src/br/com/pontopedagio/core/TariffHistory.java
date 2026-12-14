@@ -19,7 +19,10 @@ public final class TariffHistory {
  public record Finding(SourceDiscovery.Link source,List<SourceDiscovery.HistoryLink> documents,String reason){public Finding{documents=List.copyOf(documents);}}
  public static List<Finding> discover(StatementInvestigation.Result result,List<Extractor.Transaction> transactions,Provider provider){
   if(transactions.isEmpty())return List.of();
-  var dates=transactions.stream().map(t->t.time().toLocalDate()).collect(java.util.stream.Collectors.toList());var years=researchYears(dates);
+  return discoverDates(result,transactions.stream().map(t->t.time().toLocalDate()).collect(java.util.stream.Collectors.toList()),provider);
+ }
+ public static List<Finding> discoverDates(StatementInvestigation.Result result,Collection<LocalDate> dates,Provider provider){
+  if(dates.isEmpty())return List.of();var years=researchYears(dates);
   var findings=new ArrayList<Finding>();var seen=new HashSet<java.net.URI>();int budget=8;
   for(var d:result.discoveries())if(d.status()==StatementInvestigation.Status.DISCOVERED)for(var link:d.sources())if(link.kind()==SourceDiscovery.Kind.REVISIONS&&seen.add(link.url())){
    if(budget<=0){findings.add(new Finding(link,List.of(),"Limite de pesquisa"));continue;}budget--;

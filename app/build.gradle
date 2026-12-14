@@ -6,8 +6,21 @@ android {
         applicationId 'br.com.pontopedagio.app'
         minSdk 26
         targetSdk 35
-        versionCode 65
-        versionName '0.0.65'
+        versionCode 66
+        versionName '0.0.66'
+    }
+    buildFeatures { buildConfig true }
+    def geo = providers.environmentVariable('PONTO_GEOCODER_URL').orElse('').get()
+    def router = providers.environmentVariable('PONTO_ROUTER_URL').orElse('').get()
+    // Public service URLs only; never credentials. No demo server by default.
+    for (url in [geo, router]) {
+        if (url && !(url ==~ /https:\/\/[A-Za-z0-9.:-]+(?:\/[A-Za-z0-9._~-]+)*\/?/)) {
+            throw new GradleException('Invalid authorized map service URL')
+        }
+    }
+    defaultConfig {
+        buildConfigField 'String', 'MAP_GEOCODER', '"' + geo + '"'
+        buildConfigField 'String', 'MAP_ROUTER', '"' + router + '"'
     }
     sourceSets { main.java.srcDirs += '../core/src' }
     compileOptions { coreLibraryDesugaringEnabled true; sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }

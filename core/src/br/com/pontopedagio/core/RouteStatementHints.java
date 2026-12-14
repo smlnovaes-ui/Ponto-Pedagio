@@ -24,6 +24,18 @@ public final class RouteStatementHints {
    if(next<0){compatible=false;}else{last=next;}
    hints.add(new Hint(t.id(),positions.size()==1&&!repeated?Status.CORRIDOR_CANDIDATE:Status.AMBIGUOUS,positions));
   }
-  return new Result(hints,compatible&&!ordered.isEmpty());
+  if(!compatible||ordered.isEmpty())return new Result(hints,false);
+  // Keep only positions that belong to at least one complete chronological assignment.
+  // Earliest feasible prefix and latest feasible suffix are sufficient for ordered subsequences.
+  int n=hints.size();int[] earliest=new int[n],latest=new int[n];int prev=-1;
+  for(int i=0;i<n;i++){final int minimum=prev;prev=hints.get(i).positions().stream().filter(x->x>minimum).findFirst().orElse(-1);if(prev<0)return new Result(hints,false);earliest[i]=prev;}
+  int after=points.size();
+  for(int i=n-1;i>=0;i--){int chosen=-1;for(int pos:hints.get(i).positions())if(pos<after)chosen=pos;if(chosen<0)return new Result(hints,false);latest[i]=after=chosen;}
+  var refined=new ArrayList<Hint>();
+  for(int i=0;i<n;i++){int lo=i==0?-1:earliest[i-1],hi=i==n-1?points.size():latest[i+1];var h=hints.get(i);var feasible=h.positions().stream().filter(pos->pos>lo&&pos<hi).collect(java.util.stream.Collectors.toList());
+   boolean unique=feasible.size()==1&&!points.get(feasible.get(0)).repeated();
+   refined.add(new Hint(h.id(),unique?Status.CORRIDOR_CANDIDATE:Status.AMBIGUOUS,feasible));
+  }
+  return new Result(refined,true);
  }
 }
