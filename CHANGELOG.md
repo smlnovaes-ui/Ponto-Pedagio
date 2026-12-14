@@ -1,4 +1,5 @@
 # Histórico
+- QA Ponte: PDF e prévia sem bloco de fontes ou finalidade; evidências verificadas separadamente no artefato de auditoria. Sem mudança no APK estável.
 ## QA Ponte Rio–Niterói (branch experimental, sem alteração do APK estável)
 - Prova instrumentada com fontes do app e biblioteca nativa; corredor oficial e sentido, tarifa e PDF com fontes. Atendimento sintético e bloqueios; resultado condicionado à CI.
 - Teste LocalRoutingBridge autocontido para evitar dependências de classes de teste ausentes no GitHub.

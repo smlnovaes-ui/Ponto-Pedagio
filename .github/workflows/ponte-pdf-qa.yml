@@ -72,6 +72,7 @@ jobs:
             grep -F 'OK (1 test)' /tmp/native-result.txt
             mkdir -p qa-dist
             adb exec-out run-as br.com.pontopedagio.qa cat files/ponte-qa.pdf > qa-dist/ponte-qa.pdf
+            adb exec-out run-as br.com.pontopedagio.qa cat files/ponte-auditoria-qa.txt > qa-dist/ponte-auditoria-qa.txt
       - name: Verify resulting PDF and render
         run: |
           sudo apt-get install -y poppler-utils
@@ -79,9 +80,9 @@ jobs:
           pdftotext -layout qa-dist/ponte-qa.pdf qa-dist/ponte-qa.txt
           grep -F 'QA Ponto Pedágio' qa-dist/ponte-qa.txt
           grep -F '6,90' qa-dist/ponte-qa.txt
-          grep -F 'gov.br/antt' qa-dist/ponte-qa.txt
-          grep -F 'ecoviasponte.com.br' qa-dist/ponte-qa.txt
-          grep -F 'sem solicitação de reembolso' qa-dist/ponte-qa.txt
+          if grep -E 'Fontes oficiais|https://|Finalidade:|sem solicitação de reembolso' qa-dist/ponte-qa.txt; then exit 1; fi
+          grep -F 'gov.br/antt' qa-dist/ponte-auditoria-qa.txt
+          grep -F 'ecoviasponte.com.br' qa-dist/ponte-auditoria-qa.txt
           pdftoppm -png -r 120 qa-dist/ponte-qa.pdf qa-dist/page
       - uses: actions/upload-artifact@v4
         with:

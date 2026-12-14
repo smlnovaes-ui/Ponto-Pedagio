@@ -53,6 +53,15 @@ public class PontePdfTest {
    EmissionPolicy.requireOnline(online);
    assertTrue(PonteEvidencePilot.confirm(i,proposal,true,online));
    var preview=i.reportPreview();assertEquals(690,preview.totalCents());assertEquals(655,i.acceptedAudit().orElseThrow().debitCents());
+   var audit=i.acceptedAudit().orElseThrow();
+   var sources=audit.lines().stream().flatMap(line->line.evidence().stream()).map(Pesquisador.Evidence::url).collect(java.util.stream.Collectors.toSet());
+   assertTrue(sources.contains(PonteEvidencePilot.REGULATOR));
+   assertTrue(sources.contains(PonteEvidencePilot.OPERATOR));
+   assertTrue(preview.data().passages().get(0).source().contains(PonteEvidencePilot.REGULATOR));
+   assertTrue(preview.data().passages().get(0).source().contains(PonteEvidencePilot.OPERATOR));
+   String html=ReportDocument.render(preview);
+   assertFalse(html.contains("Fontes oficiais"));assertFalse(html.contains("https://"));assertFalse(html.contains("Finalidade:"));
+   Files.writeString(new File(ctx.getFilesDir(),"ponte-auditoria-qa.txt").toPath(),"QA - atendimento simulado; sem solicitação de reembolso.\n"+String.join("\n",new TreeSet<>(sources)));
    byte[] pdf=i.reportPdf(i.approveReport(preview));
    assertTrue(pdf.length>1000);
    Files.write(new File(ctx.getFilesDir(),"ponte-qa.pdf").toPath(),pdf);
