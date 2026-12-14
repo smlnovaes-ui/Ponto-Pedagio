@@ -45,7 +45,7 @@ public final class NationalPlazaCatalog {
    if(h.containsKey("municipal")&&!h.containsKey("municipio"))h.put("municipio",h.get("municipal"));
    if(!duplicate&&h.keySet().containsAll(REQUIRED)){rows=candidate;columns=h;break;}
   }catch(IllegalArgumentException ignored){}
-  if(rows==null)throw new IllegalArgumentException("Estrutura ANTT desconhecida");
+  if(rows==null){String first=text.split("\\R",2)[0];String kind=first.stripLeading().startsWith("<")?"HTML":first.stripLeading().startsWith("{")?"JSON":"texto";String header=kind.equals("texto")?first.substring(0,Math.min(first.length(),300)):"";throw new IllegalArgumentException("Estrutura ANTT desconhecida ("+kind+"; "+header+")");}
   var result=new ArrayList<Plaza>();int rejected=0;final var h=columns;
   for(int i=1;i<rows.size();i++){
    var r=rows.get(i);if(r.stream().allMatch(String::isBlank))continue;
