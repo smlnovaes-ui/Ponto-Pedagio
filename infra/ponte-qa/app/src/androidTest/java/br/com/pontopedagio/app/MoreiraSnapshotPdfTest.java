@@ -38,6 +38,7 @@ public class MoreiraSnapshotPdfTest {
   String[] p=s.lines().filter(x->x.startsWith("TARIFF_INTEGRAL=")).findFirst().orElseThrow().split("R\\$ ");
   assertEquals("17,10",p[1]); return 1710;
  }
+ private static double meters(GeoRouteMatcher.Coordinate a, GeoRouteMatcher.Coordinate b) { return Math.hypot((b.lon()-a.lon())*111195*Math.cos(Math.toRadians(a.lat())),(b.lat()-a.lat())*111195); }
  private static ReportDocument.Passage row(String dir, long cents, LocalDateTime time) {
   var crossing = new Cartografo.Crossing(
    new Cartografo.Plaza("snapshot.P06","Moreira César","BR-116","SP","Pindamonhangaba",
@@ -82,9 +83,9 @@ public class MoreiraSnapshotPdfTest {
     assertTrue(trip.inbound().distanceMeters()>100000);
     i.acceptRoundTrip(req,trip); i.chooseRouteHypothesis(0); i.chooseReturnHypothesis(0);
     var all=new ArrayList<GeoRouteMatcher.Coordinate>();
-    all.addAll(trip.outbound().points()); all.addAll(trip.inbound().points());
+    all.addAll(trip.outbound().alternatives().get(0).points()); all.addAll(trip.inbound().alternatives().get(0).points());
     var p6=new GeoRouteMatcher.Coordinate(-22.930364,-45.360711);
-    double nearest=all.stream().mapToDouble(c->Math.hypot(GeoRouteMatcher.x(c,p6),GeoRouteMatcher.y(c,p6))).min().orElse(Double.MAX_VALUE);
+    double nearest=all.stream().mapToDouble(c->meters(c,p6)).min().orElse(Double.MAX_VALUE);
     assertTrue("rota não cruza o corredor de Moreira César: "+nearest,nearest<5000);
    }
    long cents=tariff(fixture()); var rows=List.of(
