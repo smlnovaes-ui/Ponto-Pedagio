@@ -10,3 +10,8 @@ Referências: https://developers.openai.com/tracks/building-agents ; https://dev
 7. ATLAS: pesquisa disponível na pergunta de percurso, sem exigir conhecer nome de rodovia; ainda exige escolha e não substitui validação do trajeto.
 8. PDF: gate de evidências e aprovação existente preservado; reconstrução completa ainda não ligada à emissão.
 Critério de encerramento: fontes reais, sentidos, vigências por data e categoria, passagem estimada distinguível de extrato, totais exatos, aprovação vinculada e revisão em Android. Não declarar conclusão pela compilação. Testes sintéticos são regressões de contrato, não homologação nacional.
+
+## Continuidade e cruzamento de extratos
+- Hipóteses escolhidas são preservadas localmente em checkpoint delimitado e vinculado aos dados do atendimento. Restaurar não certifica direção, vigência ou valor. Alterações invalidam hipóteses. Não preservar alternativas não escolhidas.
+- A revisão de extrato associado oferece investigação do corredor. Cruzamento local por identidade candidata e ordem, sem usar valor debitado, sem alterar seleção e sem presumir retorno não confirmado.
+- 14 verificações novas com fixtures; 37 verificações direcionadas aprovadas. Homologação APK não retomada. Permanecem pendentes fonte autorizada, persistência de evidência oficial, cobertura estadual e auditoria integral de reconstrução.
