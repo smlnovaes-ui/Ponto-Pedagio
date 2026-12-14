@@ -127,3 +127,5 @@ Não iniciar funcionalidades a partir de requisitos não confirmados. Validar sa
 - [ ] Homologar importação privada de mapas RJ em CI e provisionar serviço permanente autorizado; expandir para outras regiões sem usar demonstrações públicas.
 - [x] Estudo Valhalla Mobile/Andorinha/GeocodeBR: contratos, catálogo fixado, validação de arquivos e piloto CI independente preparados.
 - [ ] Executar provas reais, converter dados CNEFE, medir cobertura e desempenho, integrar ao APK principal e homologar no S26. Manter servidor opcional até aprovação.
+
+- [ ] Ponte Rio–Niterói — QA isolado utilizando código do aplicativo, roteamento nativo, cruzamento e fontes ao vivo, auditoria e PDF; homologação antes de ampliar rotas. Sem alteração da versão estável.

@@ -1,4 +1,8 @@
 # Histórico
+## QA Ponte Rio–Niterói (branch experimental, sem alteração do APK estável)
+- Prova instrumentada com fontes do app e biblioteca nativa; corredor oficial e sentido, tarifa e PDF com fontes. Atendimento sintético e bloqueios; resultado condicionado à CI.
+- Teste LocalRoutingBridge autocontido para evitar dependências de classes de teste ausentes no GitHub.
+
 ## Estudo de mapas locais — 14/12/2026 (sem alteração da versão APK)
 - Contratos Java de roteamento local e precisão geográfica, geração Andorinha fixada e piloto separado para validar dependências e dados reais.
 - Workflow experimental de três provas; não substitui infraestrutura de produção nem altera o fluxo Android estável.

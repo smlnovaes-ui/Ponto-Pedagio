@@ -68,7 +68,11 @@ public final class ReportDocument {
   out.append("<div style='display:flex;justify-content:space-between;border-bottom:1px solid #17365D;padding-bottom:8px'><span>").append(escape(h.company)).append("</span><span>").append(h.date.format(DAY)).append("</span></div><h2>Dados do atendimento</h2>").append(line("CIA",h.cia)).append(line("Assistência",h.assistance)).append(line("Aceite/agendamento",h.accepted)).append(line("Prévia",h.eta)).append("<h2>Origem e destino</h2>").append(line("Origem",h.origin)).append(line("Destino",h.destination)).append("<h2>Identificação dos veículos</h2>").append(line("Veículo atendido",h.assistedVehicle+" | Placa: "+h.assistedPlate)).append(line("Veículo das passagens",h.travelVehicle+" | Placa: "+h.travelPlate));
   section(out,"",p.data.passages.stream().filter(x->x.gate.provenance()!=ReportGate.Provenance.RECONSTRUCTED).collect(java.util.stream.Collectors.toUnmodifiableList()));
   section(out,"Percurso reconstruído",p.data.passages.stream().filter(x->x.gate.provenance()==ReportGate.Provenance.RECONSTRUCTED).collect(java.util.stream.Collectors.toUnmodifiableList()));
-  out.append("<div style='background:#F2F4F7;padding:10px;margin-top:10px;display:flex;justify-content:space-between;align-items:center'><b>Quantidade de passagens: ").append(p.data.passages.size()).append("</b><b style='color:#17365D;font-size:12pt'>Total: ").append(money(p.totalCents())).append("</b></div></html>");
+  out.append("<div style='background:#F2F4F7;padding:10px;margin-top:10px;display:flex;justify-content:space-between;align-items:center'><b>Quantidade de passagens: ").append(p.data.passages.size()).append("</b><b style='color:#17365D;font-size:12pt'>Total: ").append(money(p.totalCents())).append("</b></div>");
+  out.append("<h2>Fontes oficiais</h2>");
+  p.data.passages.stream().flatMap(r->Arrays.stream(r.source().split("; "))).distinct().forEach(url->out.append("<div style='overflow-wrap:anywhere'>").append(escape(url)).append("</div>"));
+  if(h.company().equals("QA Ponto Pedágio"))out.append("<p>QA - atendimento simulado; sem solicitação de reembolso.</p>");
+  out.append("</html>");
   return out.toString();
  }
 }
