@@ -69,9 +69,11 @@ public final class ReportDocument {
   section(out,"",p.data.passages.stream().filter(x->x.gate.provenance()!=ReportGate.Provenance.RECONSTRUCTED).collect(java.util.stream.Collectors.toUnmodifiableList()));
   section(out,"Percurso reconstruído",p.data.passages.stream().filter(x->x.gate.provenance()==ReportGate.Provenance.RECONSTRUCTED).collect(java.util.stream.Collectors.toUnmodifiableList()));
   out.append("<div style='background:#F2F4F7;padding:10px;margin-top:10px;display:flex;justify-content:space-between;align-items:center'><b>Quantidade de passagens: ").append(p.data.passages.size()).append("</b><b style='color:#17365D;font-size:12pt'>Total: ").append(money(p.totalCents())).append("</b></div>");
+  if(h.company().equals("QA Ponto Pedágio")){
   out.append("<h2>Fontes oficiais</h2>");
   p.data.passages.stream().flatMap(r->Arrays.stream(r.source().split("; "))).distinct().forEach(url->out.append("<div style='overflow-wrap:anywhere'>").append(escape(url)).append("</div>"));
-  if(h.company().equals("QA Ponto Pedágio"))out.append("<p>QA - atendimento simulado; sem solicitação de reembolso.</p>");
+  out.append("<p>QA - atendimento simulado; sem solicitação de reembolso.</p>");
+  }
   out.append("</html>");
   return out.toString();
  }
