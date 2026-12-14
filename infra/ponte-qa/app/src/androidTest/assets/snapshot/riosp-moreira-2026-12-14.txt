@@ -1,0 +1,15 @@
+SNAPSHOT_KIND=official-evidence-extract
+SNAPSHOT_CAPTURED=2026-12-14
+TRAVEL_DATE=2026-12-03
+CATEGORY=1|Automóvel, caminhonete e furgão|2 eixos
+ROAD=BR-116|Presidente Dutra
+PLAZA=P06|Moreira César|km 86+900|Pindamonhangaba|SP|cobrança bidirecional
+TARIFF_INTEGRAL=R$ 17,10
+VALID_FROM=2026-09-01T00:00:00-03:00
+REGULATOR=ANTT
+OPERATOR=Motiva RioSP
+SOURCE_1=https://www.gov.br/antt/pt-br/assuntos/rodovias/concessionarias/lista-de-concessoes/ccr-rio-sp/tarifas-de-pedagio
+SOURCE_2=https://www.gov.br/antt/pt-br/assuntos/rodovias/concessionarias/lista-de-concessoes/ccr-rio-sp/localizacao-das-pracas-de-pedagio
+SOURCE_3=https://anttlegis.antt.gov.br/action/ActionDatalegis.php?acao=abrirTextoAto&cod_menu=9230&cod_modulo=623&link=S&numeroAto=00001053&orgao=SUROD/ANTT/MT&seqAto=000&tipo=DCS&valorAno=2026
+SOURCE_4=https://rodovias.motiva.com.br/riosp/noticias/2026/agosto/pedagios-da-via-dutra-e-da-rio-santos-terao-novos-valores-a-part/
+EVIDENCE_NOTE=Extract captured from official ANTT/ANTT-Legis/Motiva RioSP publications; URLs retained for later live revalidation.
