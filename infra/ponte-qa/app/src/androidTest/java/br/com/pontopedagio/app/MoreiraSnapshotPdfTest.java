@@ -39,6 +39,7 @@ public class MoreiraSnapshotPdfTest {
   assertEquals("17,10",p[1]); return 1710;
  }
  private static double meters(GeoRouteMatcher.Coordinate a, GeoRouteMatcher.Coordinate b) { return Math.hypot((b.lon()-a.lon())*111195*Math.cos(Math.toRadians(a.lat())),(b.lat()-a.lat())*111195); }
+ private static double pathMeters(List<GeoRouteMatcher.Coordinate> p) { double d=0; for(int k=1;k<p.size();k++) d+=meters(p.get(k-1),p.get(k)); return d; }
  private static ReportDocument.Passage row(String dir, long cents, LocalDateTime time) {
   var crossing = new Cartografo.Crossing(
    new Cartografo.Plaza("snapshot.P06","Moreira César","BR-116","SP","Pindamonhangaba",
@@ -79,8 +80,8 @@ public class MoreiraSnapshotPdfTest {
       point("São José dos Campos",MoreiraRoundTrip.SJC),engine::routeRaw,req.returnsDriving());
     assertEquals(RouteWorkflow.Status.ROUTE_CANDIDATES,trip.outbound().status());
     assertEquals(RouteWorkflow.Status.ROUTE_CANDIDATES,trip.inbound().status());
-    assertTrue(trip.outbound().distanceMeters()>100000);
-    assertTrue(trip.inbound().distanceMeters()>100000);
+    assertTrue(pathMeters(trip.outbound().alternatives().get(0).points())>100000);
+    assertTrue(pathMeters(trip.inbound().alternatives().get(0).points())>100000);
     i.acceptRoundTrip(req,trip); i.chooseRouteHypothesis(0); i.chooseReturnHypothesis(0);
     var all=new ArrayList<GeoRouteMatcher.Coordinate>();
     all.addAll(trip.outbound().alternatives().get(0).points()); all.addAll(trip.inbound().alternatives().get(0).points());
