@@ -9,6 +9,7 @@ import android.view.View;
 import android.widget.*;
 import android.text.InputType;
 import br.com.pontopedagio.core.Intake;
+import br.com.pontopedagio.core.PonteEvidencePilot;
 import br.com.pontopedagio.core.AppointmentHints;
 import br.com.pontopedagio.core.Extractor;
 import br.com.pontopedagio.core.Nexus;
@@ -148,6 +149,30 @@ public final class MainActivity extends Activity {
    }
    report.append("\nConfirmação geográfica e pesquisa atualizada ainda são necessárias. Nenhum PDF autorizado.");
    new AlertDialog.Builder(this).setTitle("CARTÓGRAFO / PESQUISADOR").setMessage(report.toString()).setPositiveButton("OK",null).show();
+  });
+ }
+ private void offerPonteEvidence(){
+  if(!PonteEvidencePilot.supports(intake))return;
+  button("Validar tarifa oficial da Ponte Rio–Niterói",()->{
+   if(!internetAvailable()){Toast.makeText(this,"Conecte-se à internet para pesquisar.",Toast.LENGTH_LONG).show();return;}
+   final Intake request=intake;
+   final long revision=request.revision();
+   var progress=new android.app.ProgressDialog(this);progress.setMessage("Conferindo ANTT e concessionária…");progress.setCancelable(false);progress.show();
+   new Thread(()->{
+    java.util.Optional<PonteEvidencePilot.Proposal> found;
+    try{found=PonteEvidencePilot.research(request,PonteEvidencePilot::https);}catch(Exception ex){found=java.util.Optional.empty();}
+    final var result=found;
+    runOnUiThread(()->{
+     if(isFinishing()||isDestroyed())return;progress.dismiss();
+     if(intake!=request||request.revision()!=revision)return;
+     if(result.isEmpty()){new AlertDialog.Builder(this).setMessage("Fontes oficiais indisponíveis ou divergentes. Tarifa permanece pendente; nenhum PDF liberado.").setPositiveButton("OK",null).show();return;}
+     var proposal=result.get();
+     String amount=String.format(new Locale("pt","BR"),"R$ %.2f",proposal.cents()/100.0);
+     new AlertDialog.Builder(this).setTitle("Conferência da passagem").setMessage("ANTT e concessionária: "+amount+" (categoria passeio, 03/12/2026). Praça Niterói-1, BR-101/RJ, km 322,230, sentido Rio–Niterói. Confirma a passagem e que não há outros pedágios deste atendimento faltando no extrato?").setNegativeButton("Rever",null).setPositiveButton("Confirmar",(d,w)->{
+      if(intake!=request||!PonteEvidencePilot.confirm(request,proposal,true,internetAvailable())){Toast.makeText(this,"Auditoria não concluída. Revise os dados e tente novamente.",Toast.LENGTH_LONG).show();return;}show();
+     }).show();
+    });
+   }).start();
   });
  }
  private void investigateSelectedStatement(){investigateSelectedStatement(false);investigateSelectedStatement(true);}
@@ -500,7 +525,7 @@ public final class MainActivity extends Activity {
   if(n.status()!=Nexus.Status.QUESTION){label(n.status()==Nexus.Status.PROCESS?"Processamento pendente":"Dados pendentes",22,navy);label(n.message(),16,Color.DKGRAY);
    label("Vamos conferir as passagens e as tarifas antes de emitir o PDF.",14,Color.DKGRAY);
    if(!statementText.isEmpty())showReview();
-   if(n.message().startsWith("Pesquisar")){investigateSelectedStatement();showDutraPilot();consultNationalCatalog();discoverConcessionSources();consultPublicSources();}
+   if(n.message().startsWith("Pesquisar")){offerPonteEvidence();investigateSelectedStatement();showDutraPilot();consultNationalCatalog();discoverConcessionSources();consultPublicSources();}
    if(intake.value(Nexus.Field.DOCUMENT).equals("Não tenho")&&!intake.value(Nexus.Field.ORIGIN).isBlank()&&!intake.value(Nexus.Field.DESTINATION).isBlank())routePanel();
    if(n.status()==Nexus.Status.WAITING&&intake.recovery().isEmpty()&&intake.value(Nexus.Field.DOCUMENT).equals("Não tenho"))label("Se não conseguir confirmar o percurso, envie um extrato ou comprovante. Sem evidência suficiente o relatório permanece pendente.",15,navy);
    showRecovery();button("Rever última resposta",this::back);return;}

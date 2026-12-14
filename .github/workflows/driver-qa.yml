@@ -18,14 +18,14 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha }}
       - uses: actions/download-artifact@v4
         with:
-          name: Ponto_Pedagio_v0.0.67_debug
+          name: Ponto_Pedagio_v0.0.68_debug
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ github.token }}
           path: downloaded-apk
       - name: APK integrity
         run: |
-          unzip -t downloaded-apk/Ponto_Pedagio_v0.0.67_debug.apk
-          sha256sum downloaded-apk/Ponto_Pedagio_v0.0.67_debug.apk
+          unzip -t downloaded-apk/Ponto_Pedagio_v0.0.68_debug.apk
+          sha256sum downloaded-apk/Ponto_Pedagio_v0.0.68_debug.apk
       - uses: android-actions/setup-android@v4
       - name: Enable KVM
         run: |
@@ -42,7 +42,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim
           script: |
             mkdir -p qa
-            adb install downloaded-apk/Ponto_Pedagio_v0.0.67_debug.apk
+            adb install downloaded-apk/Ponto_Pedagio_v0.0.68_debug.apk
             python3 scripts/driver_qa.py
       - uses: actions/upload-artifact@v4
         if: always()

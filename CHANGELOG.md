@@ -1,4 +1,9 @@
 # Histórico
+## 0.0.68 — 14/12/2026
+- Piloto restrito Ponte Rio–Niterói: confronto da tabela ANTT, localização, índice da decisão e comunicado da concessionária para um dia e categoria revisados. Falha fechada e confirmação antes da auditoria/PDF.
+- CI experimental de mapas privados OSRM/Nominatim com recorte Geofabrik RJ e referências públicas. Não é servidor permanente.
+- Testes sintéticos e probes reais são independentes; APK e homologação externa sujeitos aos resultados da CI.
+
 ## 0.0.66 — 14/12/2026
 - Configuração de mapas separada do atendimento; suporte a URLs autorizadas no build sem credenciais.
 - Consulta histórica pelas datas disponíveis, fallback de fontes estaduais e refinamento de sequência cronológica.

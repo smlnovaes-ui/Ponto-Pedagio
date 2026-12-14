@@ -1,0 +1,41 @@
+name: Mapas privados - piloto RJ
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['infra/**', '.github/workflows/maps-pilot.yml']
+permissions:
+  contents: read
+jobs:
+  pilot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      OSRM_IMAGE: ghcr.io/project-osrm/osrm-backend:v5.27.1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download Geofabrik and crop public regional data
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y osmium-tool
+          mkdir -p infra/data
+          curl --fail --location --retry 2 --max-time 900 -o /tmp/sudeste.osm.pbf https://download.geofabrik.de/south-america/brazil/sudeste-latest.osm.pbf
+          sha256sum /tmp/sudeste.osm.pbf
+          osmium extract --bbox=-43.35,-23.02,-43.00,-22.75 --strategy=complete_ways /tmp/sudeste.osm.pbf -o infra/data/region.osm.pbf
+          rm /tmp/sudeste.osm.pbf
+          sha256sum infra/data/region.osm.pbf
+      - name: Import isolated services
+        run: sh infra/prepare.sh
+      - name: Check actual route and geocoding
+        run: |
+          for i in $(seq 1 60); do
+            if python3 infra/probe-rio.py; then exit 0; fi
+            sleep 10
+          done
+          exit 1
+      - name: Diagnostic logs and teardown
+        if: always()
+        working-directory: infra
+        run: |
+          docker compose logs --tail=100 || true
+          docker compose down -v || true

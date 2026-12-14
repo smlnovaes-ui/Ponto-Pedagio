@@ -26,3 +26,6 @@ Shell validado sintaticamente; três testes Python do verificador com respostas 
 
 ## Configuração do APK 0.0.66
 Após homologação do serviço HTTPS, o mantenedor define URLs públicas do serviço autorizado (sem credenciais) nas variáveis de repositório GitHub Actions `PONTO_GEOCODER_URL` e `PONTO_ROUTER_URL`, ou nas variáveis de ambiente do Gradle local. Nunca usar a instância de demonstração pública para endereços do atendimento. Controle de acesso e proteção de dados no servidor são pré-requisitos. O aplicativo não exige esses campos durante o atendimento e não gera relatório quando faltam evidências. Configuração técnica alternativa pelo menu. A CI executa probe separado com referências públicas, sem dados de motoristas.
+
+## Piloto Rio–Niterói (0.0.68)
+Workflow `maps-pilot.yml`: ambiente descartável no GitHub Actions, extrato Geofabrik Sudeste recortado à região RJ, OSRM e Nominatim privados em loopback. O probe verifica geometria e geocodificação pública real, se a importação concluir. A execução não disponibiliza endpoint permanente ao S26; o runner será destruído. Não inserir endereços de clientes. Para produção, homologar host próprio (por exemplo PC do mantenedor), HTTPS, autenticação e limites. A hospedagem e conectividade ficam sob responsabilidade do mantenedor.

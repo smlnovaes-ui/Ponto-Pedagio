@@ -15,6 +15,11 @@ public class LiveResearchProbe {
    System.out.println("Tabelas candidatas: "+tariff.size()+"; valores candidatos: "+tariff.stream().mapToInt(t->t.candidates().size()).sum()+"; tarifas validadas: 0");
    if(links.stream().noneMatch(d->d.status()==StatementInvestigation.Status.DISCOVERED)||tariff.stream().allMatch(t->t.candidates().isEmpty()))ok=false;
   }catch(Exception e){System.out.println("ANTT LIVE: indisponível ou formato incompatível ("+e.getClass().getSimpleName()+": "+e.getMessage()+")");ok=false;}
+  try{
+   var e=PonteEvidencePilot.verify(PonteEvidencePilot.https(PonteEvidencePilot.REGULATOR),PonteEvidencePilot.https(PonteEvidencePilot.GEOGRAPHY),PonteEvidencePilot.https(PonteEvidencePilot.OPERATOR),PonteEvidencePilot.https(PonteEvidencePilot.HISTORY));
+   System.out.println("PONTE LIVE: "+e.size()+" evidências tarifárias; "+(e.isEmpty()?"não validadas":e.get(0).cents()+" centavos, janela revisada 03/12/2026"));
+   if(e.size()!=2)ok=false;
+  }catch(Exception e){System.out.println("PONTE LIVE: "+e.getClass().getSimpleName()+": "+e.getMessage());ok=false;}
   String router=System.getenv("PONTO_ROUTER_URL"),geo=System.getenv("PONTO_GEOCODER_URL");
   if(router==null||router.isBlank()||geo==null||geo.isBlank())System.out.println("MAPAS LIVE: não configurado; sem consulta a demo público");
   else try{

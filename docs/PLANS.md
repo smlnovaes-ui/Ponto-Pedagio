@@ -132,3 +132,8 @@ Preservar entrada original; interpretar coordenadas explicitamente informadas (s
 - Regressão: descobrir todos os testes JVM com método main; CI compila a versão e dispara QA da mesma execução, emulador com dois cenários. Probe de rede separado, sem dados de motoristas.
 - Aceite final: servidor real autorizado, pesquisa e vigência comprovadas, PDF pelo APK e compartilhamento Android; continuam pendentes até evidência.
 - Evidência 0.0.66: build GitHub 49282767206 aprovado; probe ANTT falhou em formato desconhecido. 0.0.67 tenta o Datastore oficial do mesmo recurso, valida antes de cachear e registra falhas de ambas as representações. Testes JVM aprovados; novo probe é necessário.
+
+### Piloto de integração 0.0.68
+- Caso delimitado: praça Niterói-1, BR-101/RJ km 322,230, sentido decrescente; categoria passeio e data de transação 03/12/2026. Duas publicações oficiais concordam em R$ 6,90; vigência anunciada 02/12/2026. A janela de validação de um dia é conservadora e não significa expiração contratual. O índice ANTT indica a decisão, sem leitura integral do ato neste piloto.
+- Emissão só após seleção compatível, consulta das fontes, confirmação de cobertura pelo motorista, auditoria e aprovação da prévia. Não é generalização nacional nem passagem real comprovada por fixture.
+- Testes vivos e sintéticos separados. CI privada descartável de mapas; endpoint Android permanente continua bloqueado até configuração segura.

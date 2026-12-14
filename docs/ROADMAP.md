@@ -123,3 +123,5 @@ Não iniciar funcionalidades a partir de requisitos não confirmados. Validar sa
 - [x] 0.0.66 — configuração técnica de mapas no build; pesquisa de datas em corredores, refinamento da sequência ida/volta e fixture abrangente com geração PDF JVM.
 - [ ] Provisionar servidor real HTTPS e validar endereços/rotas; validar fontes históricas federais/estaduais, conectar evidências aprovadas ao gate Android, testar PDF/WhatsApp no emulador. CI e probe não substituem essas verificações.
 - [x] 0.0.67 — reação à falha real do 0.0.66: fallback oficial CKAN, datas ISO e diagnóstico de erro. Regressão aprovada; não declarar sucesso da fonte até novo probe real.
+- [ ] 0.0.68 — homologar fluxo de evidência da Ponte com fontes ao vivo, APK e extrato real; piloto limitado à categoria 1 e 03/12/2026.
+- [ ] Homologar importação privada de mapas RJ em CI e provisionar serviço permanente autorizado; expandir para outras regiões sem usar demonstrações públicas.
