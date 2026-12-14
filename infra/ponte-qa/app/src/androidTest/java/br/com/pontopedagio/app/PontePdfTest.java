@@ -61,7 +61,7 @@ public class PontePdfTest {
    assertTrue(preview.data().passages().get(0).source().contains(PonteEvidencePilot.OPERATOR));
    String html=ReportDocument.render(preview);
    assertFalse(html.contains("Fontes oficiais"));assertFalse(html.contains("https://"));assertFalse(html.contains("Finalidade:"));
-   Files.writeString(new File(ctx.getFilesDir(),"ponte-auditoria-qa.txt").toPath(),"QA - atendimento simulado; sem solicitação de reembolso.\n"+String.join("\n",new TreeSet<>(sources)));
+   Files.write(new File(ctx.getFilesDir(),"ponte-auditoria-qa.txt").toPath(),("QA - atendimento simulado; sem solicitação de reembolso.\n"+String.join("\n",new TreeSet<>(sources))).getBytes(java.nio.charset.StandardCharsets.UTF_8));
    byte[] pdf=i.reportPdf(i.approveReport(preview));
    assertTrue(pdf.length>1000);
    Files.write(new File(ctx.getFilesDir(),"ponte-qa.pdf").toPath(),pdf);
