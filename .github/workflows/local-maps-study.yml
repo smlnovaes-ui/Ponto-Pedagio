@@ -67,7 +67,8 @@ jobs:
           python - <<'PY'
           import json
           from valhalla import get_config
-          c=get_config(tile_extract="",tile_dir="/data/user/0/br.com.pontopedagio.pilot/files/tiles")
+          c = get_config(tile_extract="", tile_dir="/tmp/ponto-native-tiles")
+          c["mjolnir"]["tile_dir"] = "/data/user/0/br.com.pontopedagio.pilot/files/tiles"
           c["loki"]["use_connectivity"]=False
           with open("/tmp/valhalla-test.json","w") as f: json.dump(c,f)
           PY
