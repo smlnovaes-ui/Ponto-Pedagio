@@ -1,0 +1,97 @@
+name: Moreira César - QA sem extrato
+on:
+  workflow_dispatch:
+  push:
+    branches: ['qa/moreira-pdf']
+permissions:
+  contents: read
+jobs:
+  android-moreira-pdf:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Compile isolated native dependency and instrumentation
+        working-directory: infra/ponte-qa
+        run: |
+          for attempt in 1 2 3; do
+            if gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest; then exit 0; fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep $((attempt * 45))
+          done
+      - name: Verify APK ABI and upstream AAR hash
+        run: |
+          aar=$(find ~/.gradle/caches/modules-2/files-2.1/io.github.rallista/valhalla-mobile/0.6.4 -name '*.aar' -print -quit)
+          test -n "$aar"
+          expected=$(python -c 'import json;print(json.load(open("infra/mobile-pilot/andorinha-lock.json"))["aar_sha256"])')
+          echo "$expected  $aar" | sha256sum -c -
+          unzip -l infra/ponte-qa/app/build/outputs/apk/debug/app-debug.apk | grep 'lib/arm64-v8a/'
+          unzip -l infra/ponte-qa/app/build/outputs/apk/debug/app-debug.apk | grep 'lib/x86_64/'
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 infra/ponte-qa/app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y zstd
+      - run: python -m pip install pyvalhalla==3.9.1
+      - run: python infra/mobile-pilot/prepare_tiles.py /tmp/ponto-native-tiles SP RJ MG
+      - name: Prepare full engine configuration
+        run: |
+          python - <<'PY'
+          import json
+          from valhalla import get_config
+          c = get_config(tile_extract="", tile_dir="/tmp/ponto-native-tiles")
+          c["mjolnir"]["tile_dir"] = "/data/user/0/br.com.pontopedagio.qa/files/tiles"
+          c["loki"]["use_connectivity"]=False
+          with open("/tmp/valhalla-test.json","w") as f: json.dump(c,f)
+          PY
+          tar -C /tmp/ponto-native-tiles -cf /tmp/ponto-native-tiles.tar .
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disk-size: 10G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim
+          script: |
+            adb install infra/ponte-qa/app/build/outputs/apk/debug/app-debug.apk
+            adb install infra/ponte-qa/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell run-as br.com.pontopedagio.qa mkdir -p files/tiles
+            adb shell -T 'run-as br.com.pontopedagio.qa tar -xf - -C files/tiles' < /tmp/ponto-native-tiles.tar
+            adb shell -T 'run-as br.com.pontopedagio.qa sh -c "cat > files/valhalla-test.json"' < /tmp/valhalla-test.json
+            mkdir -p qa-dist
+            adb shell am instrument -w -r -e class br.com.pontopedagio.app.MoreiraPdfTest br.com.pontopedagio.qa.test/androidx.test.runner.AndroidJUnitRunner | tee qa-dist/native-result.txt
+            adb exec-out run-as br.com.pontopedagio.qa cat files/moreira-auditoria.txt > qa-dist/moreira-auditoria.txt
+            cat qa-dist/moreira-auditoria.txt
+            grep -F 'OK (1 test)' qa-dist/native-result.txt
+            adb exec-out run-as br.com.pontopedagio.qa cat files/moreira-qa.pdf > qa-dist/moreira-qa.pdf
+      - name: Verify PDF content and render
+        run: |
+          sudo apt-get install -y poppler-utils
+          pdfinfo qa-dist/moreira-qa.pdf
+          pdftotext -layout qa-dist/moreira-qa.pdf qa-dist/moreira-qa.txt
+          grep -F '34,20' qa-dist/moreira-qa.txt
+          grep -F 'Percurso reconstruído' qa-dist/moreira-qa.txt
+          test "$(grep -c '17,10' qa-dist/moreira-qa.txt)" = 2
+          if grep -E 'Fontes oficiais|https://|Finalidade:' qa-dist/moreira-qa.txt; then exit 1; fi
+          pdftoppm -png -r 120 qa-dist/moreira-qa.pdf qa-dist/page
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Moreira-QA-evidencias
+          path: qa-dist
+          retention-days: 7

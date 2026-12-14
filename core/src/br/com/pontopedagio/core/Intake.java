@@ -12,7 +12,7 @@ public final class Intake {
  private int unknownResponses;
  private boolean pdfGenerated;
  public record Metrics(int responses,int distinctFields,int repeatedResponses,int unknownResponses,boolean auditReady,boolean pdfGenerated){}
- public Metrics metrics(){int n=responses.values().stream().mapToInt(Integer::intValue).sum();return new Metrics(n,responses.size(),n-responses.size(),unknownResponses,acceptedAudit().isPresent(),pdfGenerated);}
+ public Metrics metrics(){int n=responses.values().stream().mapToInt(Integer::intValue).sum();return new Metrics(n,responses.size(),n-responses.size(),unknownResponses,(acceptedAudit().isPresent()||reconstructionData().isPresent()),pdfGenerated);}
  public Intake(){session.requireIntakeDetails();}
  public Extractor.Appointment appointment(){return Extractor.appointment(value(Field.APPOINTMENT));}
  /** A day in a statement is only a suggestion, never proof of the attendance date. */
@@ -100,6 +100,19 @@ public final class Intake {
   if(previous.equals("Não tenho")||previous.equals("Parcial")&&d==Document.COMPLETE){values.put(Field.DOCUMENT,kind);session.document(d);session.needsReconstruction(false,false,false);}
   clearRecovery();reopenImport();
  }
+ private ReportDocument.Data reconstructed;
+ private long reconstructionRevision=-1;
+ public Optional<ReportDocument.Data> reconstructionData(){return reconstructionRevision==session.revision()?Optional.ofNullable(reconstructed):Optional.empty();}
+ /** Separate provenance: no statement transaction, debit or fake receipt is created. */
+ boolean acceptReconstruction(long expectedRevision, List<ReportDocument.Passage> passages){
+  if(expectedRevision!=session.revision()||!value(Field.DOCUMENT).equals("Não tenho")||!selectedPassages.isEmpty()||next().status()!=Status.PROCESS||!next().message().startsWith("Associar")||passages.isEmpty())return false;
+  var ids=new HashSet<String>();
+  for(var p:passages)if(p.gate().provenance()!=ReportGate.Provenance.RECONSTRUCTED||!p.gate().confirmed()||p.gate().officialCents()==null||p.gate().officialCents()<0||!ids.add(p.gate().id()))return false;
+  var data=new ReportDocument.Data(Editor.header(this),passages);
+  session.associationCompleted();session.set(Field.ASSOCIATION,Fact.CONFIRMED);
+  session.researchCompleted();session.set(Field.GEOGRAPHY,Fact.CONFIRMED);session.set(Field.TARIFF,Fact.CONFIRMED);
+  reconstructed=data;reconstructionRevision=session.revision();return true;
+ }
  private StatementAudit.Result acceptedAudit;
  private long auditRevision=-1;
  public Optional<StatementAudit.Result> acceptedAudit(){return auditRevision==session.revision()?Optional.ofNullable(acceptedAudit):Optional.empty();}
@@ -114,15 +127,18 @@ public final class Intake {
   clearRecovery();session.researchCompleted();session.set(Field.GEOGRAPHY,Fact.CONFIRMED);session.set(Field.TARIFF,Fact.CONFIRMED);acceptedAudit=result;auditRevision=session.revision();return true;
  }
  public ReportDocument.Preview reportPreview(){
+  if(reconstructionData().isPresent())return ReportDocument.prepare(session,reconstructionData().orElseThrow());
   var audit=acceptedAudit().orElseThrow(()->new IllegalStateException("Auditoria pendente"));
   var data=Editor.data(this,audit);if(QualityEvaluator.editor(this,audit,data)!=SpecialistKnowledge.Verdict.VERIFIED)throw new IllegalStateException("Fidelidade do relatório não confirmada");
   return ReportDocument.prepare(session,data);
  }
  public ReportDocument.Approved approveReport(ReportDocument.Preview preview){
+  if(reconstructionData().isPresent())return ReportDocument.approve(session,preview,reconstructionData().orElseThrow());
   var audit=acceptedAudit().orElseThrow(()->new IllegalStateException("Auditoria pendente"));
   return ReportDocument.approve(session,preview,Editor.data(this,audit));
  }
  public byte[] reportPdf(ReportDocument.Approved approval){
+  if(reconstructionData().isPresent()){byte[] pdf=approval.pdf(session,reconstructionData().orElseThrow());pdfGenerated=true;return pdf;}
   var audit=acceptedAudit().orElseThrow(()->new IllegalStateException("Auditoria pendente"));
   byte[] pdf=approval.pdf(session,Editor.data(this,audit));pdfGenerated=true;return pdf;
  }

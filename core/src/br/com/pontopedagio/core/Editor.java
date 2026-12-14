@@ -5,11 +5,14 @@ import java.util.*;
 public final class Editor {
  private Editor(){}
  private static String field(Extractor.Appointment a,Extractor.Field f){return a.field(f).value().orElse("");}
- public static ReportDocument.Data data(Intake i,StatementAudit.Result audit){
-  if(!audit.ready())throw new IllegalStateException("Auditoria pendente");
+ static ReportDocument.Header header(Intake i){
   var a=i.appointment();String accepted=field(a,Extractor.Field.ACCEPTED);if(accepted.isBlank())accepted=field(a,Extractor.Field.SCHEDULED);
   String vehicle=i.value(Nexus.Field.VEHICLE),plate=ImportReview.plate(vehicle);if(!plate.isBlank())vehicle=vehicle.replaceFirst("(?i)\\s*[-–—]?\\s*"+plate+"\\s*$","").strip();
-  var h=new ReportDocument.Header(i.value(Nexus.Field.COMPANY),LocalDate.parse(i.value(Nexus.Field.DATE)),field(a,Extractor.Field.CIA),i.value(Nexus.Field.ASSISTANCE),accepted,field(a,Extractor.Field.ETA),field(a,Extractor.Field.ASSISTED_VEHICLE),field(a,Extractor.Field.ASSISTED_PLATE),vehicle,plate,i.value(Nexus.Field.ORIGIN),i.value(Nexus.Field.DESTINATION));
+  return new ReportDocument.Header(i.value(Nexus.Field.COMPANY),LocalDate.parse(i.value(Nexus.Field.DATE)),field(a,Extractor.Field.CIA),i.value(Nexus.Field.ASSISTANCE),accepted,field(a,Extractor.Field.ETA),field(a,Extractor.Field.ASSISTED_VEHICLE),field(a,Extractor.Field.ASSISTED_PLATE),vehicle,plate,i.value(Nexus.Field.ORIGIN),i.value(Nexus.Field.DESTINATION));
+ }
+ public static ReportDocument.Data data(Intake i,StatementAudit.Result audit){
+  if(!audit.ready())throw new IllegalStateException("Auditoria pendente");
+  var h=header(i);
   var gates=new HashMap<String,ReportGate.Row>();for(var row:audit.reportRows())gates.put(row.id(),row);
   var rows=new ArrayList<ReportDocument.Passage>();for(var line:audit.lines()){
    var p=line.geography().crossing().plaza();var from=line.evidence().stream().map(Pesquisador.Evidence::from).max(Comparator.naturalOrder()).orElseThrow();var until=line.evidence().stream().map(Pesquisador.Evidence::untilExclusive).min(Comparator.naturalOrder()).orElseThrow();
