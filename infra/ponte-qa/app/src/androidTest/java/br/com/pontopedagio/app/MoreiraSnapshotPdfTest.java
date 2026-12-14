@@ -6,6 +6,7 @@ import com.valhalla.valhalla.Valhalla;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import java.io.*;
+import java.time.LocalDateTime;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
@@ -89,7 +90,7 @@ public class MoreiraSnapshotPdfTest {
    long cents=tariff(fixture()); var rows=List.of(
     row("CRESCENTE",cents,LocalDateTime.of(2026,12,3,9,30)),
     row("DECRESCENTE",cents,LocalDateTime.of(2026,12,3,11,30)));
-   assertFalse(i.acceptReconstruction(i.revision(),rows));
+   assertFalse(i.acceptReconstruction(i.revision(),List.of()));
    assertTrue(i.acceptReconstruction(i.revision(),rows));
    var preview=i.reportPreview();
    assertEquals(3420,preview.totalCents()); assertEquals(2,preview.data().passages().size());
