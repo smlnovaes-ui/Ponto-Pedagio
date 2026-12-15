@@ -25,11 +25,20 @@ public class PilotRadarTest {
    .putBoolean(WhatsAppRadarService.EXTERNAL,true)
    .remove(WhatsAppRadarService.LOGS).commit();
   try {
+   // Instrumentation can stop the app at startup. Re-enable and bind from inside the running test.
+   var ui=InstrumentationRegistry.getInstrumentation().getUiAutomation();
+   String component=listener.flattenToString();
+   shell(ui,"cmd notification disallow_listener "+component);
+   shell(ui,"cmd notification allow_listener "+component);
+   android.service.notification.NotificationListenerService.requestRebind(listener);
+   await(WhatsAppRadarService::listenerConnectedForQa,"Android não conectou o serviço de notificações");
    nm.createNotificationChannel(new NotificationChannel("qa-input","Chamado QA",NotificationManager.IMPORTANCE_LOW));
+   int deliveries=WhatsAppRadarService.notificationDeliveriesForQa();
    send(ctx,nm,101,"Outro grupo","https://maps.google.com/?q=-23.1900,-45.8881");
-   SystemClock.sleep(1200);assertEquals("",prefs.getString(WhatsAppRadarService.LOGS,""));
+   await(()->WhatsAppRadarService.notificationDeliveriesForQa()>deliveries,"Android não entregou a notificação fora do grupo");
+   SystemClock.sleep(350);assertEquals("",prefs.getString(WhatsAppRadarService.LOGS,""));
    send(ctx,nm,102,"grupo qa","http://maps.google.com/?q=-23.1857,-45.8872");
-   await(()->prefs.getString(WhatsAppRadarService.LOGS,"").contains("100,3 km"),"Radar não avaliou o chamado");
+   await(()->prefs.getString(WhatsAppRadarService.LOGS,"").contains("100,3 km"),"Radar não avaliou o chamado recebido pelo Android");
    var alert=java.util.Arrays.stream(nm.getActiveNotifications()).filter(n->n.getId()==6902).findFirst().orElseThrow();
    assertEquals(3,alert.getNotification().actions.length);
    assertEquals("PARAR SOM",alert.getNotification().actions[1].title.toString());
@@ -47,6 +56,11 @@ public class PilotRadarTest {
    System.out.println("RADAR QA: notificação Android, grupo, HTTP normalizado, áudio/ação, deduplicação e rota fora do limite. Métricas injetadas; WhatsApp/OSRM reais não usados.");
   }finally{
    WhatsAppRadarService.silence(ctx);nm.cancelAll();prefs.edit().clear().commit();
+  }
+ }
+ private static void shell(android.app.UiAutomation ui,String command)throws java.io.IOException{
+  try(var in=new android.os.ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand(command))){
+   byte[] buf=new byte[256];while(in.read(buf)!=-1){}
   }
  }
  private static void send(Context ctx,NotificationManager nm,int id,String group,String link){

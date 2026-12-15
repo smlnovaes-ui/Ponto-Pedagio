@@ -39,7 +39,10 @@ public final class WhatsAppRadarService extends NotificationListenerService {
         new ArrayBlockingQueue<>(8),new ThreadPoolExecutor.DiscardPolicy());
     private final LinkedHashMap<String,Long> seen=new LinkedHashMap<>();
     private volatile boolean connected;
-    private static volatile boolean qaSiren;
+    private static volatile boolean qaSiren, qaListenerConnected;
+    private static final java.util.concurrent.atomic.AtomicInteger qaDeliveries=new java.util.concurrent.atomic.AtomicInteger();
+    static boolean listenerConnectedForQa(){return BuildConfig.RADAR_EMULATOR_TEST&&qaListenerConnected;}
+    static int notificationDeliveriesForQa(){return BuildConfig.RADAR_EMULATOR_TEST?qaDeliveries.get():0;}
     static boolean sirenActiveForQa(){return BuildConfig.RADAR_EMULATOR_TEST && qaSiren;}
     private MediaPlayer player; private AudioManager audio; private int previousVolume=-1;
     private final Runnable autoStop=this::stopSound;
@@ -56,16 +59,17 @@ public final class WhatsAppRadarService extends NotificationListenerService {
         super.onCreate();
         ContextCompat.registerReceiver(this,mute,new IntentFilter(STOP),ContextCompat.RECEIVER_NOT_EXPORTED);
     }
-    @Override public void onListenerConnected(){connected=true;}
-    @Override public void onListenerDisconnected(){connected=false;main.post(this::stopSound);}
+    @Override public void onListenerConnected(){connected=true;if(BuildConfig.RADAR_EMULATOR_TEST)qaListenerConnected=true;}
+    @Override public void onListenerDisconnected(){connected=false;if(BuildConfig.RADAR_EMULATOR_TEST)qaListenerConnected=false;main.post(this::stopSound);}
     @Override public void onDestroy(){
-        connected=false;executor.shutdownNow();stopSound();unregisterReceiver(mute);super.onDestroy();
+        connected=false;if(BuildConfig.RADAR_EMULATOR_TEST)qaListenerConnected=false;executor.shutdownNow();stopSound();unregisterReceiver(mute);super.onDestroy();
     }
 
     @Override public void onNotificationPosted(StatusBarNotification sbn){
         if(!enabled() || sbn==null)return;
         boolean emulatorEvent=BuildConfig.RADAR_EMULATOR_TEST && getPackageName().equals(sbn.getPackageName())
             && "ponto-rota-emulator-input".equals(sbn.getTag());
+        if(BuildConfig.RADAR_EMULATOR_TEST && emulatorEvent)qaDeliveries.incrementAndGet();
         if(!emulatorEvent && !(sbn.getPackageName().equals("com.whatsapp")||sbn.getPackageName().equals("com.whatsapp.w4b")))return;
         Notification n=sbn.getNotification();
         if(n==null || n.extras==null || (n.flags & Notification.FLAG_GROUP_SUMMARY)!=0)return;
