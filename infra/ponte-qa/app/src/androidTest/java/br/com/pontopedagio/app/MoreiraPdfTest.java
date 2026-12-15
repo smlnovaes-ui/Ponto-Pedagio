@@ -17,9 +17,22 @@ public class MoreiraPdfTest {
   return new AddressResolver.Result(AddressResolver.Status.UNIQUE,List.of(new AddressResolver.Entry("Ponto QA "+n,n,"SP",c,"Coordenada de referência QA")));
  }
  private static void blocked(Intake i){try{i.reportPreview();fail("emissão sem auditoria");}catch(IllegalStateException expected){}}
+ private static final Map<String,String> CAPTURE_FILES=Map.of(
+  MoreiraRoundTrip.TABLE,"table.html",MoreiraRoundTrip.GEO,"geo.html",MoreiraRoundTrip.NOTICE,"notice.html",MoreiraRoundTrip.OPERATOR,"operator.html",MoreiraRoundTrip.ACT,"act.html");
+ private static String capture(File dir,String name,String source)throws Exception{
+  var manifest=new org.json.JSONObject(Files.readString(new File(dir,"manifest.json").toPath()));
+  if(!manifest.getBoolean("complete"))throw new IOException("Captura oficial incompleta");
+  var entry=manifest.getJSONObject("documents").getJSONObject(name);
+  byte[] bytes=Files.readAllBytes(new File(dir,name).toPath());
+  var hex=new StringBuilder();for(byte b:java.security.MessageDigest.getInstance("SHA-256").digest(bytes))hex.append(String.format(Locale.ROOT,"%02x",b&255));String hash=hex.toString();
+  if(!source.equals(entry.getString("url"))||bytes.length!=entry.getInt("bytes")||!hash.equals(entry.getString("sha256")))throw new IOException("Captura alterada: "+name);
+  return new String(bytes,StandardCharsets.UTF_8);
+ }
  @Test public void reconstructedRoundTrip() throws Exception{
   var ctx=InstrumentationRegistry.getInstrumentation().getTargetContext();
   var log=new StringBuilder("QA sintético; sem extrato; coordenadas de referência.\n");
+  boolean captured="capture".equals(InstrumentationRegistry.getArguments().getString("sourceMode"));
+  File dir=new File(ctx.getFilesDir(),"official-capture");log.append("sourceMode=").append(captured?"CAPTURE_RUNNER":"LIVE_ANDROID").append('\n');
   try{
    var i=new Intake();
    i.answer(Nexus.Field.APPOINTMENT,"Empresa: QA Ponto Pedágio\nCIA: QA\nAss: QA-SJC\nData: 03/12/2026\nAceite: 08:00\nVeículo: Teste QA\nPlaca: QA\nOrigem: Lorena - SP\nDestino: São José dos Campos - SP");
@@ -29,7 +42,7 @@ public class MoreiraPdfTest {
     if(answer==null)break;i.answer(q.field(),answer);
    }
    assertEquals("Não tenho",i.value(Nexus.Field.DOCUMENT));assertTrue(i.selectedPassages().isEmpty());blocked(i);
-   NationalPlazaCatalog.Catalog cat=null;IOException catalogError=null;for(int attempt=0;attempt<3&&cat==null;attempt++){try{cat=NationalPlazaCatalog.fetch();}catch(IOException ex){catalogError=ex;log.append("ANTT tentativa ").append(attempt+1).append(": ").append(ex).append('\n');if(attempt<2)Thread.sleep(5000);}}if(cat==null)throw catalogError;log.append("ANTT: ").append(cat.plazas().size()).append(" praças\n");
+   NationalPlazaCatalog.Catalog cat=null;if(captured){String raw=capture(dir,"catalog.json",NationalPlazaCatalog.DIRECT_JSON_URL);var manifest=new org.json.JSONObject(Files.readString(new File(dir,"manifest.json").toPath()));cat=NationalPlazaCatalog.parseOfficialJson(raw,Instant.parse(manifest.getString("captured_at")));log.append("Captura real do runner; não representa consulta ao vivo pelo Android.\n");}IOException catalogError=null;for(int attempt=0;attempt<3&&cat==null;attempt++){try{cat=NationalPlazaCatalog.fetch();}catch(IOException ex){catalogError=ex;log.append("ANTT tentativa ").append(attempt+1).append(": ").append(ex).append('\n');if(attempt<2)Thread.sleep(5000);}}if(cat==null)throw catalogError;log.append("ANTT: ").append(cat.plazas().size()).append(" praças\n");
    try(var engine=new Valhalla(new File(ctx.getFilesDir(),"valhalla-test.json").getAbsolutePath())){
     var req=i.beginRouteResearch();
     var trip=LocalRoutingBridge.trip(req.revision(),point("Lorena",MoreiraRoundTrip.LORENA),point("São José dos Campos",MoreiraRoundTrip.SJC),engine::routeRaw,req.returnsDriving());
@@ -38,6 +51,7 @@ public class MoreiraPdfTest {
     var a=i.chosenRouteHypothesis().orElseThrow();var b=i.chosenReturnHypothesis().orElseThrow();
     log.append("Ida ").append(a.distanceMeters()).append(" volta ").append(b.distanceMeters()).append('\n');
     var proposal=MoreiraRoundTrip.research(i,cat,q->{String raw=engine.traceAttributesRaw(q);log.append("trace ").append(raw.length()).append(" bytes\n");return raw;},u->{
+     if(captured){try{return capture(dir,CAPTURE_FILES.get(u),u);}catch(Exception e){throw new IOException("Captura não validada",e);}}
      IOException last=null;for(int k=0;k<3;k++){try{String h=MoreiraRoundTrip.https(u);log.append(u).append(" bytes=").append(h.length()).append('\n');return h;}catch(IOException e){last=e;}}
      throw last;
     });

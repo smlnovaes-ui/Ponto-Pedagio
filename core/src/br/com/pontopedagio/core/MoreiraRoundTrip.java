@@ -64,17 +64,34 @@ public final class MoreiraRoundTrip {
   var sj=new StringJoiner(",","[","]");for(var c:geometry.points())sj.add("{\"lat\":"+c.lat()+",\"lon\":"+c.lon()+"}");
   return "{\"shape\":"+sj+",\"shape_match\":\"edge_walk\",\"costing\":\"auto\",\"filters\":{\"action\":\"include\",\"attributes\":[\"shape\",\"edge.names\",\"edge.toll\",\"edge.begin_shape_index\",\"edge.end_shape_index\",\"node.type\",\"node.elapsed_time\"]}}";
  }
- public static Leg leg(OpenRouting.Geometry route,NationalPlazaCatalog.Catalog catalog,String trace,boolean ida){
-  var hits=RouteCorridor.discover(route,catalog,DAY,150);
-  if(hits.size()!=2)throw new IllegalArgumentException("Outras praças ou cobertura federal pendente: "+hits.size());
+ /** Known P06 identity only; a spatial neighbor alone never establishes a toll. */
+ static GeoRouteMatcher.Coordinate directionalTarget(List<RouteCorridor.Candidate> hits,Cartografo.Direction direction){
+  if(hits.isEmpty())throw new IllegalArgumentException("P06 fora do corredor");
   var byDir=new EnumMap<Cartografo.Direction,NationalPlazaCatalog.Plaza>(Cartografo.Direction.class);
   for(var h:hits){
-   var p=h.plaza();var name=NationalPlazaCatalog.norm(p.name());var direction=Cartografo.Direction.valueOf(p.direction().toUpperCase(Locale.ROOT));
-   if(h.repeated()||p.status()!=NationalPlazaCatalog.Status.ACTIVE||!p.road().equals("BR-116")||!p.uf().equals("SP")||!NationalPlazaCatalog.norm(p.concession()).equals("riosp")||!NationalPlazaCatalog.norm(p.municipality()).equals("pindamonhangaba")||p.kmMeters()!=87000||!name.equals(direction==Cartografo.Direction.CRESCENTE?"moreira_cesar_sul":"moreira_cesar_norte")||byDir.put(direction,p)!=null)throw new IllegalArgumentException("Identidade/sentido ANTT incompatível");
+   var p=h.plaza();var name=NationalPlazaCatalog.norm(p.name());var d=Cartografo.Direction.valueOf(p.direction().strip().toUpperCase(Locale.ROOT));
+   if(h.repeated()||p.status()!=NationalPlazaCatalog.Status.ACTIVE||!p.road().equals("BR-116")||!p.uf().equals("SP")||!NationalPlazaCatalog.norm(p.concession()).equals("riosp")||!NationalPlazaCatalog.norm(p.municipality()).equals("pindamonhangaba")||Math.abs(p.kmMeters()-86900)>100||!name.equals(d==Cartografo.Direction.CRESCENTE?"moreira_cesar_sul":"moreira_cesar_norte"))
+    throw new IllegalArgumentException("Praça adicional, repetida ou identidade incompatível");
+   var previous=byDir.putIfAbsent(d,p);
+   if(previous!=null&&!previous.equals(p))throw new IllegalArgumentException("Registros conflitantes no mesmo sentido");
   }
+  var target=GeoRouteMatcher.coordinate(Optional.ofNullable(byDir.get(direction)).orElseThrow(()->new IllegalArgumentException("Sentido cobrado ausente"))).orElseThrow();
+  for(var p:byDir.values())if(dist(target,GeoRouteMatcher.coordinate(p).orElseThrow())>500)throw new IllegalArgumentException("Praças fisicamente distintas");
+  return target;
+ }
+ /** Projection on the confirmed Lorena -> SJC corridor axis. Not a generic compass mapping for other roads. */
+ static boolean matchesDirection(GeoRouteMatcher.Coordinate before,GeoRouteMatcher.Coordinate after,boolean ida){
+  double x=GeoRouteMatcher.x(before,after),y=GeoRouteMatcher.y(before,after);
+  double ax=GeoRouteMatcher.x(LORENA,SJC),ay=GeoRouteMatcher.y(LORENA,SJC);
+  double length=Math.hypot(x,y),axis=Math.hypot(ax,ay);
+  if(length<120||axis==0)return false;
+  double dot=(x*ax+y*ay)/(length*axis);
+  return ida?dot>=0.5:dot<=-0.5;
+ }
+ public static Leg leg(OpenRouting.Geometry route,NationalPlazaCatalog.Catalog catalog,String trace,boolean ida){
+  var hits=RouteCorridor.discover(route,catalog,DAY,150);
   var direction=ida?Cartografo.Direction.CRESCENTE:Cartografo.Direction.DECRESCENTE;
-  var target=GeoRouteMatcher.coordinate(byDir.get(direction)).orElseThrow();
-  if(dist(target,GeoRouteMatcher.coordinate(byDir.get(ida?Cartografo.Direction.DECRESCENTE:Cartografo.Direction.CRESCENTE)).orElseThrow())>150)throw new IllegalArgumentException("Praças distintas");
+  var target=directionalTarget(hits,direction);
   if(trace.length()>4_000_000||!(new RoutingClient.Json(trace).read() instanceof Map<?,?> m)||!(m.get("shape") instanceof String shape)||!(m.get("edges") instanceof List<?> edges)||edges.isEmpty())throw new IllegalArgumentException("Trace inválido");
   var pts=OpenRouting.decode(shape);
   if(dist(pts.get(0),route.points().get(0))>50||dist(pts.get(pts.size()-1),route.points().get(route.points().size()-1))>50)throw new IllegalArgumentException("Trace diferente da rota selecionada");
@@ -96,7 +113,7 @@ public final class MoreiraRoundTrip {
   }
   if(last!=pts.size()-1||booths!=1||!nearDutra||elapsed<0||Math.abs(previous-route.durationSeconds())>Math.max(120,route.durationSeconds()*.15))throw new IllegalArgumentException("Cobertura/tempo não confirmado: cabines="+booths+" tempo="+previous);
   int before=boothIndex,after=boothIndex;while(before>0&&dist(pts.get(before),pts.get(boothIndex))<120)before--;while(after<pts.size()-1&&dist(pts.get(after),pts.get(boothIndex))<120)after++;
-  double dx=GeoRouteMatcher.x(pts.get(before),pts.get(after));if(ida?dx>=-60:dx<=60)throw new IllegalArgumentException("Sentido local incompatível");
+  if(!matchesDirection(pts.get(before),pts.get(after),ida))throw new IllegalArgumentException("Sentido local incompatível");
   double distance=0;for(int j=1;j<=boothIndex;j++)distance+=dist(pts.get(j-1),pts.get(j));
   return new Leg(new Cartografo.Crossing(P6,direction,(int)Math.round(distance),Duration.ofMillis(Math.round(elapsed*1000))),PonteEvidencePilot.digest(trace));
  }

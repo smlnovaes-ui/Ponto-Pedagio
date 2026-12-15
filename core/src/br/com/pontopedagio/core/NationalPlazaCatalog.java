@@ -87,9 +87,10 @@ public final class NationalPlazaCatalog {
   throw new java.io.IOException("Nenhuma base ANTT válida: "+String.join("; ",errors));
  }
  private static String diagnostic(Exception ex){return ex.getClass().getSimpleName()+": "+(ex.getMessage()==null?"resposta incompatível com o formato esperado":ex.getMessage());}
+ public static Catalog parseOfficialJson(String json,Instant retrievedAt){return parse(directJsonCsv(json),retrievedAt);}
  static String directJsonCsv(String json){
   if(json.length()>8_000_000)throw new IllegalArgumentException("JSON extenso");
-  Object root=new RoutingClient.Json(json.replaceFirst("^\\uFEFF","")).read();
+  Object root;try{root=new RoutingClient.Json(json.replaceFirst("^\\uFEFF","")).read();}catch(IllegalArgumentException ex){throw new IllegalArgumentException("JSON oficial malformado; caracteres="+json.length(),ex);}
   Object value=root;
   if(root instanceof Map<?,?> m){
    var arrays=m.entrySet().stream().filter(e->Set.of("resultado","result","records","data").contains(norm(String.valueOf(e.getKey())))&&e.getValue() instanceof List<?>).toList();
@@ -142,9 +143,9 @@ public final class NationalPlazaCatalog {
   throw new java.io.IOException("ANTT sem representação válida: "+String.join("; ",errors));
  }
  private static String download(String url)throws java.io.IOException{
-  var c=(javax.net.ssl.HttpsURLConnection)new java.net.URL(url).openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(15000);c.setRequestProperty("Accept",(url.equals(JSON_URL)||url.equals(DIRECT_JSON_URL))?"application/json":"text/csv, application/octet-stream");c.setRequestProperty("User-Agent","PontoPedagio/0.0.21");
-  try{if(c.getResponseCode()!=200)throw new java.io.IOException("Base ANTT indisponível: HTTP "+c.getResponseCode());
-   try(var in=c.getInputStream();var out=new java.io.ByteArrayOutputStream()){byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(out.size()+n>8_000_000)throw new java.io.IOException("Base extensa");out.write(b,0,n);}byte[] bytes=out.toByteArray();try{return java.nio.charset.StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString();}catch(java.nio.charset.CharacterCodingException ex){return new String(bytes,java.nio.charset.StandardCharsets.ISO_8859_1);}}
+  var c=(javax.net.ssl.HttpsURLConnection)new java.net.URL(url).openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(15000);c.setRequestProperty("Accept",(url.equals(JSON_URL)||url.equals(DIRECT_JSON_URL))?"application/json":"text/csv, application/octet-stream");c.setRequestProperty("User-Agent","PontoPedagio/0.0.68 (consulta de dados abertos ANTT)");c.setRequestProperty("Accept-Language","pt-BR,pt;q=0.9");
+  try{int status=c.getResponseCode();String type=String.valueOf(c.getContentType()).replaceAll("[\\r\\n]","");if(status!=200)throw new java.io.IOException("Base ANTT indisponível: HTTP "+status+"; Content-Type="+type);
+   try(var in=c.getInputStream();var out=new java.io.ByteArrayOutputStream()){byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(out.size()+n>8_000_000)throw new java.io.IOException("Base extensa");out.write(b,0,n);}byte[] bytes=out.toByteArray();String prefix=new String(bytes,0,Math.min(bytes.length,256),java.nio.charset.StandardCharsets.UTF_8).replace("\uFEFF","").stripLeading();if(prefix.startsWith("<"))throw new java.io.IOException("HTTP "+status+"; Content-Type="+type+"; bytes="+bytes.length+"; corpo HTML/XML, não documento de dados");try{return java.nio.charset.StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString();}catch(java.nio.charset.CharacterCodingException ex){return new String(bytes,java.nio.charset.StandardCharsets.ISO_8859_1);}}
   }finally{c.disconnect();}
  }
 }

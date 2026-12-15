@@ -373,3 +373,8 @@
 ## 0.0.67 — 14/12/2026
 - Probe real do 0.0.66 encontrou formato desconhecido no CSV ANTT. Adicionada representação Datastore do mesmo recurso oficial como fallback (com validação de estrutura e taxa de rejeição); suporte a TSV, data ISO e decodificação alternativa.
 - Testes JVM: regressão e fallback simulado aprovados. Nova consulta real e homologação Android ainda pendentes.
+
+## P06 — diagnóstico HTTP e prova de captura oficial separada
+- QA restrito: identidade por rodovia, município, operadora, km e sentido; aproximação de 150 m é candidata, não comprovante. Agrupamento de registros P06 equivalentes; direção por produto escalar no eixo deste corredor; conflito ou outra praça bloqueia. Teste JVM: 13 verificações adicionais aprovadas.
+- HTTP registra status, tipo e tamanho quando a resposta é HTML; sem contornar controles de acesso. Nova prova CI por captura real de documentos oficiais no runner, com URLs, data, metadados e SHA-256 (integridade, não assinatura da ANTT), separada da consulta Android. Nenhuma captura sintética substitui fonte oficial. A captura não certifica vigência por si só; o leitor continua validando regras e datas. Emissão offline segue proibida.
+- Ponto Rota: módulo futuro separado; rastreamento por raio não comprova transação e não deve certificar tarifa. APK estável intacto. Resultados Android pendentes.
