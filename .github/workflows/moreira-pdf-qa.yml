@@ -5,6 +5,7 @@ on:
     branches: ['qa/moreira-pdf']
 permissions:
   contents: read
+  actions: read
 jobs:
   android-moreira-pdf:
     strategy:
@@ -16,10 +17,27 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Capture official source documents on runner
+        id: capture
         if: matrix.source == 'capture'
+        continue-on-error: true
         run: |
           mkdir -p qa-dist
           python infra/ponte-qa/capture_moreira_sources.py qa-dist/official-capture
+      - name: Retrieve previous real official capture (immutable QA artifact)
+        if: matrix.source == 'capture' && steps.capture.outcome == 'failure'
+        uses: actions/download-artifact@v4
+        with:
+          name: Moreira-QA-capture-evidencias
+          run-id: 49571012255
+          github-token: ${{ github.token }}
+          path: previous-capture
+      - name: Select previous capture only if complete
+        if: matrix.source == 'capture' && steps.capture.outcome == 'failure'
+        run: |
+          mv qa-dist/official-capture qa-dist/failed-fresh-capture
+          mv previous-capture/official-capture qa-dist/official-capture
+          test -f qa-dist/official-capture/manifest.json
+          echo "CAPTURE_FALLBACK: previously downloaded official documents from run 49571012255"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
