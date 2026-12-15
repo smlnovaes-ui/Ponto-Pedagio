@@ -53,11 +53,15 @@ public class ThreeDestinationsTest {
   var ctx=InstrumentationRegistry.getInstrumentation().getTargetContext();
   var report=new StringBuilder("QA sintético; coordenadas de referência; nenhuma transação real.\n");
   var failures=new ArrayList<String>();var concessions=new LinkedHashSet<String>();
+  String selected=InstrumentationRegistry.getArguments().getString("destination","POCOS");
+  var selectedCases=CASES.stream().filter(s->s.id().equals(selected)).toList();
+  assertEquals("A CI deve executar exatamente um destino",1,selectedCases.size());
+  report.append("DESTINO_SELECIONADO ").append(selected).append('\n');
   NationalPlazaCatalog.Catalog catalog=null;
   try{catalog=NationalPlazaCatalog.fetch();report.append("ANTT catálogo: ").append(catalog.plazas().size()).append(" praças\n");}
   catch(Exception e){report.append("ANTT catálogo indisponível: ").append(e).append('\n');}
   try(var engine=new Valhalla(new File(ctx.getFilesDir(),"valhalla-test.json").getAbsolutePath())){
-   for(var s:CASES){
+   for(var s:selectedCases){
     report.append("\nDESTINO ").append(s.id()).append(" ").append(s.name()).append('\n');
     try{
      var i=intake(s);blocked(i);var request=i.beginRouteResearch();
