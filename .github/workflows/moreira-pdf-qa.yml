@@ -110,6 +110,9 @@ jobs:
             adb shell am instrument -w -r -e class br.com.pontopedagio.app.LorenaSaoJoseRouteTest br.com.pontopedagio.qa.test/androidx.test.runner.AndroidJUnitRunner | tee qa-dist/route-result.txt
             grep -F 'OK (1 test)' qa-dist/route-result.txt
             adb exec-out run-as br.com.pontopedagio.qa cat files/lorena-sjc-route.txt > qa-dist/lorena-sjc-route.txt
+            adb shell am instrument -w -r -e class br.com.pontopedagio.app.ThreeDestinationsTest br.com.pontopedagio.qa.test/androidx.test.runner.AndroidJUnitRunner | tee qa-dist/regional-result.txt
+            grep -F 'OK (1 test)' qa-dist/regional-result.txt
+            adb exec-out run-as br.com.pontopedagio.qa cat files/tres-destinos.txt > qa-dist/tres-destinos.txt
             for mode in partial complete none; do adb exec-out run-as br.com.pontopedagio.qa cat files/moreira-$mode.pdf > qa-dist/moreira-$mode.pdf; done
       - name: Verify the three PDFs and offline blocks
         run: |
@@ -129,6 +132,8 @@ jobs:
           grep -F 'ROUTE QA PASS Lorena-SJC ida=BR-116/P06 volta=BR-116/P06' qa-dist/lorena-sjc-route.txt
           grep -F 'IDA praça=' qa-dist/lorena-sjc-route.txt
           grep -F 'VOLTA praça=' qa-dist/lorena-sjc-route.txt
+          for destination in SJC RIBEIRAO_PIRES CAMPINAS POCOS CAMPOS BH; do grep -F "DESTINO $destination" qa-dist/tres-destinos.txt; done
+          grep -F 'Tarifas candidatas não são tarifas homologadas' qa-dist/tres-destinos.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -5,6 +5,8 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.Color;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.widget.*;
 import android.text.InputType;
@@ -31,6 +33,9 @@ public final class MainActivity extends Activity {
  private static final int PICK=10, SAVE_PDF=11, SAVE_HISTORICAL=12;
  private java.nio.file.Path historicalExport;
  private String pendingField="",pendingValue="";
+ private final Handler addressHandler=new Handler(Looper.getMainLooper());
+ private final EnumMap<Nexus.Field,br.com.pontopedagio.core.AddressSuggestion> addressSelections=new EnumMap<>(Nexus.Field.class);
+ private final EnumMap<Nexus.Field,Runnable> addressJobs=new EnumMap<>(Nexus.Field.class);
  private br.com.pontopedagio.core.ReportDocument.Approved pdfApproval;
  private String pdfName="";
  private String draftId=java.util.UUID.randomUUID().toString();
@@ -90,7 +95,7 @@ public final class MainActivity extends Activity {
      String recovery=state.getString("recoveryCause","");if(!recovery.isEmpty())intake.restoreRecovery(ResearchRecovery.Cause.valueOf(recovery),state.getString("recoveryHint",""),state.getBoolean("recoveryAnswered"));
    intake.next();br.com.pontopedagio.core.RouteDraft.restore(intake,state.getStringArrayList("routeHypotheses"));
  }
- private void resetDraft(){showExcluded=false;intake=new Intake();fields.clear();answers.clear();documents.clear();batchPlateHints.clear();selected.clear();confirmedKinds.clear();reviewed=false;pendingField="";pendingValue="";historicalExport=null;pendingShare="";documentKind="";documentUri="";statementText="";pdfApproval=null;pdfName="";storageBlocked=false;}
+ private void resetDraft(){showExcluded=false;intake=new Intake();fields.clear();answers.clear();documents.clear();batchPlateHints.clear();selected.clear();confirmedKinds.clear();addressSelections.clear();reviewed=false;pendingField="";pendingValue="";historicalExport=null;pendingShare="";documentKind="";documentUri="";statementText="";pdfApproval=null;pdfName="";storageBlocked=false;}
  private void draftMenu(){
   try{var ids=store().list();var names=new ArrayList<String>();for(String id:ids){try{var d=store().load(id);var f=d.lists().getOrDefault("fields",List.of());var a=d.lists().getOrDefault("answers",List.of());int ix=f.indexOf("APPOINTMENT");String text=ix>=0&&ix<a.size()?a.get(ix).replaceAll("\\s+"," ").strip():"Rascunho sem chamado";names.add(text.substring(0,Math.min(80,text.length()))+(id.equals(draftId)?" (atual)":""));}catch(Exception e){names.add("Rascunho indisponível");}}
    new AlertDialog.Builder(this).setTitle("Atendimentos salvos").setItems(names.toArray(new String[0]),(d,w)->{try{var snapshot=store().load(ids.get(w));persist();resetDraft();draftId=ids.get(w);restoreDraft(snapshot);show();}catch(Exception e){storageBlocked=true;show();Toast.makeText(this,"Não foi possível abrir; dados preservados.",Toast.LENGTH_LONG).show();}}).setNegativeButton("Fechar",null).show();
@@ -107,6 +112,42 @@ public final class MainActivity extends Activity {
  private void answer(Nexus.Field f,String v){try{intake.answer(f,v);if(f==Nexus.Field.APPOINTMENT){var parsed=Extractor.appointment(v);adaptive().appointment(parsed);observeQuality(br.com.pontopedagio.core.SpecialistKnowledge.Capability.EXTRACT_TRACE,br.com.pontopedagio.core.QualityEvaluator.appointment(parsed));}fields.add(f.name());answers.add(v);pendingField="";pendingValue="";show();}catch(RuntimeException ex){Toast.makeText(this,"Resposta inválida. Confira o formato.",Toast.LENGTH_LONG).show();}}
  private void unknown(Nexus.Field f){intake.unknown(f);fields.add(f.name());answers.add("~unknown");pendingField="";pendingValue="";show();}
  private void input(Nexus.Field f,String hint,String initial,int type){EditText e=new EditText(this);e.setHint(hint);e.setInputType(type);e.setText(pendingField.equals(f.name())?pendingValue:initial);e.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){} public void onTextChanged(CharSequence s,int st,int before,int count){pendingField=f.name();pendingValue=s.toString();}public void afterTextChanged(android.text.Editable e){}});e.setMinHeight(dp(56));root.addView(e);button("Continuar",()->answer(f,e.getText().toString()));}
+ private void addressInput(Nexus.Field f,String hint,String initial){
+  AutoCompleteTextView e=new AutoCompleteTextView(this);
+  e.setHint(hint+" — rua, número, bairro ou cidade");
+  e.setContentDescription(hint);
+  e.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+  e.setThreshold(3);e.setMinHeight(dp(56));
+  var labels=new ArrayList<String>();var suggestions=new ArrayList<br.com.pontopedagio.core.AddressSuggestion>();
+  var adapter=new ArrayAdapter<String>(this,android.R.layout.simple_dropdown_item_1line,labels);e.setAdapter(adapter);
+  final boolean[] applying={false};
+  String value=pendingField.equals(f.name())?pendingValue:initial;e.setText(value);e.setSelection(e.length());
+  e.addTextChangedListener(new android.text.TextWatcher(){
+   public void beforeTextChanged(CharSequence s,int st,int c,int a){}
+   public void onTextChanged(CharSequence s,int st,int before,int count){
+    if(!applying[0])addressSelections.remove(f);
+    pendingField=f.name();pendingValue=s.toString();scheduleAddressSuggestions(f,s.toString(),e,adapter,suggestions);
+   }
+   public void afterTextChanged(android.text.Editable text){}
+  });
+  e.setOnItemClickListener((parent,view,position,id)->{
+   if(position<0||position>=suggestions.size())return;
+   var selected=suggestions.get(position);applying[0]=true;e.setText(selected.input());e.setSelection(e.length());applying[0]=false;
+   addressSelections.put(f,selected);pendingField=f.name();pendingValue=selected.input();
+  });
+  root.addView(e);button("Continuar",()->answer(f,e.getText().toString()));
+ }
+ private void scheduleAddressSuggestions(Nexus.Field field,String text,AutoCompleteTextView view,ArrayAdapter<String> adapter,ArrayList<br.com.pontopedagio.core.AddressSuggestion> suggestions){
+  Runnable old=addressJobs.remove(field);if(old!=null)addressHandler.removeCallbacks(old);
+  String query=text.strip();if(query.length()<3||!hasMapServices())return;
+  var prefs=getSharedPreferences("routing",MODE_PRIVATE);String raw=prefs.getString("geo",BuildConfig.MAP_GEOCODER);if(raw==null||raw.isBlank())return;
+  final java.net.URI endpoint;try{endpoint=java.net.URI.create(raw);}catch(RuntimeException e){return;}
+  Runnable task=()->new Thread(()->{
+   var found=br.com.pontopedagio.core.GeocodingClient.suggest(endpoint,query,br.com.pontopedagio.core.RoutingClient::https);
+   runOnUiThread(()->{if(isFinishing()||isDestroyed()||!view.getText().toString().strip().equals(query))return;suggestions.clear();suggestions.addAll(found);adapter.clear();for(var s:found)adapter.add(s.label());adapter.notifyDataSetChanged();if(!found.isEmpty())view.showDropDown();});
+  }).start();
+  addressJobs.put(field,task);addressHandler.postDelayed(task,350);
+ }
  private void pick(String kind){documentKind=kind;Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/pdf","image/*","text/plain"});startActivityForResult(i,PICK);}
  @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==SAVE_HISTORICAL){if(result==RESULT_OK&&data!=null&&data.getData()!=null&&historicalExport!=null)try{byte[] bytes=java.nio.file.Files.readAllBytes(historicalExport);try(var stream=getContentResolver().openOutputStream(data.getData(),"wt")){if(stream==null)throw new java.io.IOException();stream.write(bytes);}Toast.makeText(this,"Versão histórica exportada.",Toast.LENGTH_LONG).show();}catch(Exception e){Toast.makeText(this,"Exportação indisponível.",Toast.LENGTH_LONG).show();}historicalExport=null;return;}if(request==SAVE_PDF&&result==RESULT_OK&&data!=null&&data.getData()!=null){try{byte[] bytes=onlinePdf();try(var stream=getContentResolver().openOutputStream(data.getData(),"wt")){if(stream==null)throw new java.io.IOException("Arquivo indisponível");stream.write(bytes);}Toast.makeText(this,"PDF salvo.",Toast.LENGTH_LONG).show();}catch(Exception e){Toast.makeText(this,"Não foi possível salvar o PDF; confira a aprovação.",Toast.LENGTH_LONG).show();}return;}if(request==PICK&&result==RESULT_OK&&data!=null&&data.getData()!=null){importFile(data.getData(),documentKind);}}
  private void pasteStatement(String kind){
@@ -450,7 +491,14 @@ public final class MainActivity extends Activity {
   var progress=new android.app.ProgressDialog(this);progress.setMessage("Pesquisando alternativas de percurso…");progress.setCancelable(false);progress.show();
   new Thread(()->{
    br.com.pontopedagio.core.RouteWorkflow.RoundTrip result;
-   try{result=br.com.pontopedagio.core.RouteDiscovery.search(owner,request,providers,br.com.pontopedagio.core.RoutingClient::https);}
+   try{
+    var selectedOrigin=addressSelections.get(Nexus.Field.ORIGIN),selectedDestination=addressSelections.get(Nexus.Field.DESTINATION);
+    if(selectedOrigin!=null&&selectedDestination!=null){
+     var ida=br.com.pontopedagio.core.RouteWorkflow.researchPoints(request.revision(),selectedOrigin.point(),selectedDestination.point(),providers.router(),null,br.com.pontopedagio.core.RoutingClient::https);
+     var volta=request.returnsDriving()?br.com.pontopedagio.core.RouteWorkflow.researchPoints(request.revision(),selectedDestination.point(),selectedOrigin.point(),providers.router(),null,br.com.pontopedagio.core.RoutingClient::https):new br.com.pontopedagio.core.RouteWorkflow.Outcome(request.revision(),br.com.pontopedagio.core.RouteWorkflow.Status.ROUTE_PENDING,List.of(),"Retorno dirigindo não confirmado");
+     result=new br.com.pontopedagio.core.RouteWorkflow.RoundTrip(ida,volta);
+    }else result=br.com.pontopedagio.core.RouteDiscovery.search(owner,request,providers,br.com.pontopedagio.core.RoutingClient::https);
+   }
    catch(RuntimeException ex){var p=new br.com.pontopedagio.core.RouteWorkflow.Outcome(request.revision(),br.com.pontopedagio.core.RouteWorkflow.Status.ROUTE_PENDING,List.of(),"Pesquisa indisponível");result=new br.com.pontopedagio.core.RouteWorkflow.RoundTrip(p,p);}
    final var found=result;
    runOnUiThread(()->{if(isDestroyed()||isFinishing())return;progress.dismiss();if(owner!=intake||!owner.acceptRoundTrip(request,found))return;show();
@@ -592,7 +640,8 @@ public final class MainActivity extends Activity {
   switch(f){
    case APPOINTMENT -> {label("Cole a mensagem recebida da assistência. Confira os dados identificados antes de continuar.",15,Color.DKGRAY);input(f,"Mensagem de acionamento",pendingShare,InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);}
    case REVIEW -> {extractedSummary();if(!batchPlateHints.isEmpty())label("Placas candidatas dos anexos (confira e complemente o chamado): "+String.join(", ",batchPlateHints),15,navy);button("Confirmar dados",()->answer(f,"Confirmar dados"));button("Corrigir ou complementar mensagem",()->{pendingShare=intake.value(Nexus.Field.APPOINTMENT);back();});}
-   case COMPANY,ASSISTANCE,ORIGIN,DESTINATION -> {input(f,n.question().prompt(),"",InputType.TYPE_CLASS_TEXT);button("Não sei / não consta",()->unknown(f));}
+   case COMPANY,ASSISTANCE -> {input(f,n.question().prompt(),"",InputType.TYPE_CLASS_TEXT);button("Não sei / não consta",()->unknown(f));}
+   case ORIGIN,DESTINATION -> {addressInput(f,n.question().prompt(),"");label("Digite pelo menos três letras para receber sugestões do servidor de mapas autorizado. Escolher uma sugestão de cidade cria apenas uma referência municipal; rua e número continuam sendo a opção mais precisa.",13,Color.DKGRAY);button("Não sei / não consta",()->unknown(f));}
    case CATEGORY -> {for(String opt:n.question().options())button(opt,()->{if(opt.equals("Não sei"))unknown(f);else answer(f,opt);});}
    case DATE -> {if(!statementText.isEmpty())Intake.dateSuggestion(imported()).ifPresent(d->button("Confirmar data sugerida pelo extrato: "+d,()->answer(f,d)));Extractor.appointment(intake.value(Nexus.Field.APPOINTMENT)).field(Extractor.Field.DATE).value().ifPresent(d->button("Confirmar data identificada: "+d,()->answer(f,d)));button("Hoje",()->date(LocalDate.now()));button("Ontem",()->date(LocalDate.now().minusDays(1)));input(f,"DD/MM/AAAA","",InputType.TYPE_CLASS_DATETIME|InputType.TYPE_DATETIME_VARIATION_DATE);button("Não lembro",()->unknown(f));}
    case DOCUMENT -> {button("Tenho extrato completo",()->documentOptions("Completo"));button("Tenho parte do extrato",()->documentOptions("Parcial"));button("Não possuo extrato",()->answer(f,"Não tenho"));}
@@ -607,5 +656,5 @@ public final class MainActivity extends Activity {
   label("Não utilize enquanto estiver dirigindo.",12,Color.GRAY);
  }
  private void date(LocalDate d){answer(Nexus.Field.DATE,d.format(DateTimeFormatter.ofPattern("dd/MM/uuuu")));}
- private void back(){String replacement=intake.value(Nexus.Field.DOCUMENT);pendingField="";pendingValue="";selected.clear();confirmedKinds.clear();reviewed=false;if(fields.isEmpty())return;int end=fields.size()-1;fields.remove(end);answers.remove(end);intake=new Intake();for(int j=0;j<fields.size();j++){Nexus.Field f=Nexus.Field.valueOf(fields.get(j));if(answers.get(j).equals("~unknown"))intake.unknown(f);else intake.answer(f,answers.get(j));}if(!fields.contains("DOCUMENT")){documentUri="";}else if(!replacement.isBlank()&&!replacement.equals("Não tenho")&&!replacement.equals(intake.value(Nexus.Field.DOCUMENT))){intake.supplementDocument(replacement);}show();}
+ private void back(){String replacement=intake.value(Nexus.Field.DOCUMENT);pendingField="";pendingValue="";selected.clear();confirmedKinds.clear();reviewed=false;if(fields.isEmpty())return;int end=fields.size()-1;Nexus.Field removed=Nexus.Field.valueOf(fields.get(end));addressSelections.remove(removed);fields.remove(end);answers.remove(end);intake=new Intake();for(int j=0;j<fields.size();j++){Nexus.Field f=Nexus.Field.valueOf(fields.get(j));if(answers.get(j).equals("~unknown"))intake.unknown(f);else intake.answer(f,answers.get(j));}addressSelections.entrySet().removeIf(e->!fields.contains(e.getKey().name()));if(!fields.contains("DOCUMENT")){documentUri="";}else if(!replacement.isBlank()&&!replacement.equals("Não tenho")&&!replacement.equals(intake.value(Nexus.Field.DOCUMENT))){intake.supplementDocument(replacement);}show();}
 }
