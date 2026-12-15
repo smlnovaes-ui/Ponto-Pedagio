@@ -26,3 +26,11 @@ adb shell am instrument -w -r -e class br.com.pontopedagio.app.PilotDeviceTest \
 grep -F 'OK (1 test)' qa-dist/piloto-gps.txt
 adb exec-out run-as br.com.pontopedagio.piloto cat files/trilha_corrida_atual.csv >qa-dist/piloto-gps.csv
 adb shell pm path br.com.pontopedagio.qa | grep -F package:
+
+# Controlled Android notification in the isolated debug APK only.
+adb shell cmd notification allow_listener br.com.pontopedagio.piloto/br.com.pontopedagio.app.WhatsAppRadarService
+sleep 2
+adb shell am instrument -w -r -e class br.com.pontopedagio.app.PilotRadarTest \
+ br.com.pontopedagio.piloto.test/androidx.test.runner.AndroidJUnitRunner | tee qa-dist/piloto-radar.txt
+grep -F 'OK (1 test)' qa-dist/piloto-radar.txt
+adb shell cmd notification disallow_listener br.com.pontopedagio.piloto/br.com.pontopedagio.app.WhatsAppRadarService

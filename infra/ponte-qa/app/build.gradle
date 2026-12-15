@@ -14,6 +14,7 @@ android {
   testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
   buildConfigField 'String','MAP_GEOCODER','""'
   buildConfigField 'String','MAP_ROUTER','""'
+  buildConfigField 'boolean','RADAR_EMULATOR_TEST','false'
  }
  buildFeatures { buildConfig true }
  signingConfigs {
@@ -27,6 +28,9 @@ android {
   }
  }
  buildTypes {
+  debug {
+   if (sideBySide) buildConfigField 'boolean','RADAR_EMULATOR_TEST','true'
+  }
   release {
    minifyEnabled false
    if (sideBySide && signFile) signingConfig signingConfigs.pilot

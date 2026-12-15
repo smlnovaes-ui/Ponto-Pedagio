@@ -39,6 +39,8 @@ public final class WhatsAppRadarService extends NotificationListenerService {
         new ArrayBlockingQueue<>(8),new ThreadPoolExecutor.DiscardPolicy());
     private final LinkedHashMap<String,Long> seen=new LinkedHashMap<>();
     private volatile boolean connected;
+    private static volatile boolean qaSiren;
+    static boolean sirenActiveForQa(){return BuildConfig.RADAR_EMULATOR_TEST && qaSiren;}
     private MediaPlayer player; private AudioManager audio; private int previousVolume=-1;
     private final Runnable autoStop=this::stopSound;
     private final BroadcastReceiver mute=new BroadcastReceiver(){
@@ -61,8 +63,10 @@ public final class WhatsAppRadarService extends NotificationListenerService {
     }
 
     @Override public void onNotificationPosted(StatusBarNotification sbn){
-        if(!enabled() || sbn==null || !(sbn.getPackageName().equals("com.whatsapp") ||
-                sbn.getPackageName().equals("com.whatsapp.w4b")))return;
+        if(!enabled() || sbn==null)return;
+        boolean emulatorEvent=BuildConfig.RADAR_EMULATOR_TEST && getPackageName().equals(sbn.getPackageName())
+            && "ponto-rota-emulator-input".equals(sbn.getTag());
+        if(!emulatorEvent && !(sbn.getPackageName().equals("com.whatsapp")||sbn.getPackageName().equals("com.whatsapp.w4b")))return;
         Notification n=sbn.getNotification();
         if(n==null || n.extras==null || (n.flags & Notification.FLAG_GROUP_SUMMARY)!=0)return;
         Bundle e=n.extras;
@@ -77,7 +81,7 @@ public final class WhatsAppRadarService extends NotificationListenerService {
                 URI u=URI.create(secureMapLink(raw));
                 if(allowed(u)){
                     long posted=SystemClock.elapsedRealtime();
-                    executor.execute(()->evaluate(u,posted));return;
+                    executor.execute(()->evaluate(u,posted,emulatorEvent));return;
                 }
             }catch(IllegalArgumentException ignored){}
         }
@@ -161,7 +165,7 @@ public final class WhatsAppRadarService extends NotificationListenerService {
     }
 
     @SuppressLint("MissingPermission")
-    private void evaluate(URI uri,long posted){
+    private void evaluate(URI uri,long posted,boolean emulatorEvent){
         if(!enabled() || SystemClock.elapsedRealtime()-posted>=30000)return;
         if(!authorized()){log(false,"roteamento externo não autorizado");return;}
         try{
@@ -170,6 +174,12 @@ public final class WhatsAppRadarService extends NotificationListenerService {
             long now=SystemClock.elapsedRealtime();
             seen.values().removeIf(t->now-t>=30000);
             if(seen.putIfAbsent(pair(dest[0],dest[1]),now)!=null)return;
+            // Emulation only: exercise Android notification transport and alert actions
+            // without user messages, location upload or a public routing endpoint.
+            if(BuildConfig.RADAR_EMULATOR_TEST && emulatorEvent){
+                boolean near=dest[1]>-46;
+                decide(dest,near?100.3:160.0,near?65.0:80.0);return;
+            }
             if(!RotaTrackerService.hasLocationPermission(this)){log(false,"localização não autorizada");return;}
             CancellationTokenSource token=new CancellationTokenSource();
             android.location.Location here;
@@ -180,14 +190,16 @@ public final class WhatsAppRadarService extends NotificationListenerService {
             if(here==null){log(false,"localização indisponível; confira a permissão do radar");return;}
             if(!authorized())return;
             double[] metrics=route(here.getLatitude(),here.getLongitude(),dest);
-            String summary=String.format(Locale.forLanguageTag("pt-BR"),"%.1f km, %.1f min",metrics[0],metrics[1]);
-            if(metrics[0]<limit(MAX_KM,120) && metrics[1]<limit(MAX_MIN,90))
-                main.post(()->alert(dest,summary));
-            else log(false,summary);
+            decide(dest,metrics[0],metrics[1]);
         }catch(InterruptedException e){Thread.currentThread().interrupt();}
         catch(Exception e){if(enabled())log(false,"localização ou rota indisponível");}
     }
 
+    private void decide(double[] dest,double km,double min){
+        String summary=String.format(Locale.forLanguageTag("pt-BR"),"%.1f km, %.1f min",km,min);
+        if(km<limit(MAX_KM,120) && min<limit(MAX_MIN,90))main.post(()->alert(dest,summary));
+        else log(false,summary);
+    }
     private synchronized void log(boolean fired,String msg){
         ArrayList<String> lines=new ArrayList<>();
         lines.add((fired?"[TOCOU] ":"[IGNORADO] ")+OffsetDateTime.now().withNano(0)+" • "+msg);
@@ -244,13 +256,14 @@ public final class WhatsAppRadarService extends NotificationListenerService {
                         audio.setStreamVolume(AudioManager.STREAM_ALARM,audio.getStreamMaxVolume(AudioManager.STREAM_ALARM),0);
                         previousVolume=old;
                     }catch(SecurityException ignored){}
-                    p.start();log(true,summary);
+                    p.start();if(BuildConfig.RADAR_EMULATOR_TEST)qaSiren=true;log(true,summary);
                 }catch(RuntimeException e){stopSound();log(false,summary+" • áudio indisponível");}
             });
             player.prepareAsync();main.postDelayed(autoStop,60000L);
         }catch(IOException|RuntimeException e){stopSound();log(false,summary+" • áudio indisponível");}
     }
     private void stopSound(){
+        if(BuildConfig.RADAR_EMULATOR_TEST)qaSiren=false;
         main.removeCallbacks(autoStop);
         if(player!=null){player.release();player=null;}
         if(audio!=null && previousVolume>=0){
