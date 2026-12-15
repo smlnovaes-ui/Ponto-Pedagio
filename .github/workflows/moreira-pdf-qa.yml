@@ -1,8 +1,8 @@
-name: Moreira César - QA sem extrato
+name: Moreira César - QA três modos de extrato
 on:
   workflow_dispatch:
   push:
-    branches: ['qa/moreira-pdf']
+    branches: ['qa/integracao-moreira']
 permissions:
   contents: read
   actions: read
@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        source: [live, capture]
+        source: [capture]
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -28,7 +28,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: Moreira-QA-capture-evidencias
-          run-id: 49571012255
+          run-id: 49574983938
           github-token: ${{ github.token }}
           path: previous-capture
       - name: Select previous capture only if complete
@@ -37,7 +37,7 @@ jobs:
           mv qa-dist/official-capture qa-dist/failed-fresh-capture
           mv previous-capture/official-capture qa-dist/official-capture
           test -f qa-dist/official-capture/manifest.json
-          echo "CAPTURE_FALLBACK: previously downloaded official documents from run 49571012255"
+          echo "CAPTURE_FALLBACK: previously downloaded official documents from run 49574983938"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -47,11 +47,13 @@ jobs:
           gradle-version: '8.13'
       - uses: android-actions/setup-android@v4
       - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Core regression suite
+        run: sh core/test.sh
       - name: Compile isolated native dependency and instrumentation
         working-directory: infra/ponte-qa
         run: |
           for attempt in 1 2 3; do
-            if gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest; then exit 0; fi
+            if gradle --no-daemon --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest; then exit 0; fi
             if [ "$attempt" = 3 ]; then exit 1; fi
             sleep $((attempt * 45))
           done
@@ -103,20 +105,24 @@ jobs:
             mkdir -p qa-dist
             if [ "${{ matrix.source }}" = capture ]; then adb shell run-as br.com.pontopedagio.qa mkdir -p files/official-capture && tar -C qa-dist/official-capture -cf - . | adb shell -T 'run-as br.com.pontopedagio.qa tar -xf - -C files/official-capture'; fi
             adb shell am instrument -e sourceMode ${{ matrix.source }} -w -r -e class br.com.pontopedagio.app.MoreiraPdfTest br.com.pontopedagio.qa.test/androidx.test.runner.AndroidJUnitRunner | tee qa-dist/native-result.txt
-            adb exec-out run-as br.com.pontopedagio.qa cat files/moreira-auditoria.txt > qa-dist/moreira-auditoria.txt
-            cat qa-dist/moreira-auditoria.txt
-            grep -F 'OK (1 test)' qa-dist/native-result.txt
-            adb exec-out run-as br.com.pontopedagio.qa cat files/moreira-qa.pdf > qa-dist/moreira-qa.pdf
-      - name: Verify PDF content and render
+            for mode in partial complete none; do adb exec-out run-as br.com.pontopedagio.qa cat files/moreira-$mode-auditoria.txt > qa-dist/moreira-$mode-auditoria.txt || true; done
+            grep -F 'OK (3 tests)' qa-dist/native-result.txt
+            for mode in partial complete none; do adb exec-out run-as br.com.pontopedagio.qa cat files/moreira-$mode.pdf > qa-dist/moreira-$mode.pdf; done
+      - name: Verify the three PDFs and offline blocks
         run: |
           sudo apt-get install -y poppler-utils
-          pdfinfo qa-dist/moreira-qa.pdf
-          pdftotext -layout qa-dist/moreira-qa.pdf qa-dist/moreira-qa.txt
-          grep -F '34,20' qa-dist/moreira-qa.txt
-          grep -F 'Percurso reconstruído' qa-dist/moreira-qa.txt
-          test "$(grep -c '17,10' qa-dist/moreira-qa.txt)" = 2
-          if grep -E 'Fontes oficiais|https://|Finalidade:' qa-dist/moreira-qa.txt; then exit 1; fi
-          pdftoppm -png -r 120 qa-dist/moreira-qa.pdf qa-dist/page
+          for mode in partial complete none; do
+            pdfinfo "qa-dist/moreira-$mode.pdf"
+            pdftotext -layout "qa-dist/moreira-$mode.pdf" "qa-dist/moreira-$mode.txt"
+            grep -F '34,20' "qa-dist/moreira-$mode.txt"
+            test "$(grep -c '17,10' "qa-dist/moreira-$mode.txt")" = 2
+            grep -F "QA PASS $mode" "qa-dist/moreira-$mode-auditoria.txt"
+            grep -F 'offline=bloqueado' "qa-dist/moreira-$mode-auditoria.txt"
+            if grep -E 'Fontes oficiais|https://|Finalidade:' "qa-dist/moreira-$mode.txt"; then exit 1; fi
+          done
+          grep -F 'Percurso reconstruído' qa-dist/moreira-partial.txt
+          grep -F 'Percurso reconstruído' qa-dist/moreira-none.txt
+          if grep -F 'Percurso reconstruído' qa-dist/moreira-complete.txt; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:

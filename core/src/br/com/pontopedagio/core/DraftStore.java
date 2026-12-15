@@ -31,6 +31,14 @@ public final class DraftStore {
   try(var in=new DataInputStream(new ByteArrayInputStream(payload))){if(in.readInt()!=1)throw new IOException("Versão desconhecida");var values=new HashMap<String,String>();for(int n=count(in,100);n>0;n--)if(values.put(string(in),string(in))!=null)throw new IOException("Campo duplicado");var lists=new HashMap<String,List<String>>();for(int n=count(in,100);n>0;n--){String key=string(in);var items=new ArrayList<String>();for(int k=count(in,10000);k>0;k--)items.add(string(in));if(lists.put(key,items)!=null)throw new IOException("Lista duplicada");}if(in.available()!=0)throw new IOException("Dados excedentes");return new Snapshot(values,lists);}
  }
  public synchronized List<String> list()throws IOException{if(!Files.exists(root))return List.of();try(var stream=Files.list(root)){return stream.filter(p->Files.isRegularFile(p.resolve("draft.bin"))).map(p->p.getFileName().toString()).filter(s->{try{return id(s).equals(s);}catch(Exception e){return false;}}).sorted().collect(java.util.stream.Collectors.toList());}}
+ /** Keep the source audit local and immutable by content; never include it in the shared PDF. */
+ public synchronized void saveMoreiraAudit(String id,String evidence)throws IOException{
+  byte[] bytes=evidence.getBytes(StandardCharsets.UTF_8);
+  if(bytes.length==0||bytes.length>200_000)throw new IOException("Auditoria indisponível");
+  var hash=new StringBuilder();for(byte b:digest(bytes))hash.append(String.format(Locale.ROOT,"%02x",b&255));
+  Path trace=dir(id).resolve("audit").resolve("moreira-"+hash+".txt");
+  if(!Files.exists(trace))atomic(trace,bytes);
+ }
  /** Archived PDFs never overwrite; same bytes are deduplicated into existing revision. */
  public synchronized Path archive(String id,String name,byte[] pdf)throws IOException{
   ShareDocument.validate(name,pdf,"");Path folder=dir(id).resolve("reports");Files.createDirectories(folder);

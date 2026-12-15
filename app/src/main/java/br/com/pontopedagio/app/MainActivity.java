@@ -9,6 +9,8 @@ import android.view.View;
 import android.widget.*;
 import android.text.InputType;
 import br.com.pontopedagio.core.Intake;
+import br.com.pontopedagio.core.MoreiraRoundTrip;
+import br.com.pontopedagio.core.NationalPlazaCatalog;
 import br.com.pontopedagio.core.PonteEvidencePilot;
 import br.com.pontopedagio.core.AppointmentHints;
 import br.com.pontopedagio.core.Extractor;
@@ -359,21 +361,14 @@ public final class MainActivity extends Activity {
    button("Anexar documentação parcial",()->pick("Parcial"));
   }
  }
- private boolean internetAvailable(){
-  var manager=(android.net.ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
-  if(manager==null)return false;var network=manager.getActiveNetwork();if(network==null)return false;
-  var caps=manager.getNetworkCapabilities(network);return caps!=null&&caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)&&caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED);
- }
- private byte[] onlinePdf(){
-  br.com.pontopedagio.core.EmissionPolicy.requireOnline(internetAvailable());
-  return intake.reportPdf(pdfApproval);
- }
+ private boolean internetAvailable(){return MoreiraAndroid.online(this);}
+ private byte[] onlinePdf(){return MoreiraAndroid.issue(intake,pdfApproval,internetAvailable());}
  private void showReport(){
   if(!internetAvailable()){label("Sem conexão. Conecte-se ao Wi-Fi ou dados móveis para emitir o PDF.",16,navy);button("Tentar novamente",this::show);return;}
   try{
    var preview=intake.reportPreview();
    var web=new android.webkit.WebView(this);web.getSettings().setJavaScriptEnabled(false);web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(false);web.getSettings().setBlockNetworkLoads(true);web.loadDataWithBaseURL(null,br.com.pontopedagio.core.ReportDocument.render(preview),"text/html","UTF-8",null);root.addView(web,new LinearLayout.LayoutParams(-1,dp(600)));
-   button("Aprovar relatório",()->{try{if(!internetAvailable()){Toast.makeText(this,"Sem conexão. Tente novamente.",Toast.LENGTH_LONG).show();return;}pdfApproval=intake.approveReport(preview);observeQuality(br.com.pontopedagio.core.SpecialistKnowledge.Capability.DOCUMENT_FIDELITY,br.com.pontopedagio.core.QualityEvaluator.editor(intake,intake.acceptedAudit().orElseThrow(),preview.data()));pdfName=br.com.pontopedagio.core.Editor.filename(preview.data().header());store().archive(draftId,pdfName,onlinePdf());show();}catch(Exception e){Toast.makeText(this,"Não foi possível aprovar; confira os dados.",Toast.LENGTH_LONG).show();}});
+   button("Aprovar relatório",()->{try{if(!internetAvailable()){Toast.makeText(this,"Sem conexão. Tente novamente.",Toast.LENGTH_LONG).show();return;}pdfApproval=MoreiraAndroid.approve(intake,preview,internetAvailable());intake.acceptedAudit().ifPresent(audit->observeQuality(br.com.pontopedagio.core.SpecialistKnowledge.Capability.DOCUMENT_FIDELITY,br.com.pontopedagio.core.QualityEvaluator.editor(intake,audit,preview.data())));pdfName=br.com.pontopedagio.core.Editor.filename(preview.data().header());store().archive(draftId,pdfName,onlinePdf());show();}catch(Exception e){Toast.makeText(this,"Não foi possível aprovar; confira os dados.",Toast.LENGTH_LONG).show();}});
   }catch(Exception e){label("Prévia indisponível: auditoria ou identificação pendente.",16,navy);}
  }
  private void saveApprovedPdf(){
@@ -463,6 +458,65 @@ public final class MainActivity extends Activity {
    });
   }).start();
  }
+ private void moreiraPanel(){
+  label("Piloto Moreira César. Confirme ida e volta; as coordenadas são pontos de referência do corredor.",14,navy);
+  button("Calcular ida e volta pelo mapa local",this::moreiraRoutes);
+  intake.routeResearch().ifPresent(out->{
+   label("Ida: "+out.message(),14,navy);
+   for(int n=0;n<out.alternatives().size();n++){int index=n;button(routeTitle("Ida",n,out.alternatives().get(n)),()->{intake.chooseRouteHypothesis(index);show();});}
+  });
+  intake.returnResearch().ifPresent(back->{
+   label("Volta: "+back.message(),14,navy);
+   for(int n=0;n<back.alternatives().size();n++){int index=n;button(routeTitle("Volta",n,back.alternatives().get(n)),()->{intake.chooseReturnHypothesis(index);show();});}
+  });
+  if(intake.chosenRouteHypothesis().isPresent()&&intake.chosenReturnHypothesis().isPresent())
+   button("Conferir passagens e tarifas de Moreira César",this::auditMoreira);
+ }
+ private String routeTitle(String leg,int n,br.com.pontopedagio.core.OpenRouting.Geometry g){
+  return String.format(Locale.forLanguageTag("pt-BR"),"%s %d: %.1f km · %.0f min",leg,n+1,g.distanceMeters()/1000,g.durationSeconds()/60);
+ }
+ private void moreiraRoutes(){
+  final Intake owner=intake;final var request=owner.beginRouteResearch();
+  var progress=android.app.ProgressDialog.show(this,"Ponto Pedágio","Calculando ida e volta…",true,false);
+  new Thread(()->{
+   try(var local=new MoreiraAndroid(this)){
+    var result=local.routes(request);
+    runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();if(owner==intake&&owner.acceptRoundTrip(request,result))show();});
+   }catch(Exception|LinkageError e){
+    runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();Toast.makeText(this,"Mapa local do piloto indisponível. Nenhum pedágio foi presumido.",Toast.LENGTH_LONG).show();});
+   }
+  }).start();
+ }
+ private void auditMoreira(){
+  if(!internetAvailable()){Toast.makeText(this,"Conecte-se à internet para validar a emissão.",Toast.LENGTH_LONG).show();return;}
+  final Intake owner=intake;final var statement=imported();
+  final long rev=owner.revision();
+  var progress=android.app.ProgressDialog.show(this,"Ponto Pedágio","Validando os dois sentidos e as tarifas…",true,false);
+  new Thread(()->{
+   try(var local=new MoreiraAndroid(this)){
+    var proposal=local.research(owner,statement,NationalPlazaCatalog.fetch(),MoreiraRoundTrip::https);
+    runOnUiThread(()->{
+     if(isFinishing()||isDestroyed())return;progress.dismiss();if(owner!=intake||rev!=owner.revision())return;
+     long original=proposal.rows().stream().filter(r->r.gate().provenance()!=br.com.pontopedagio.core.ReportGate.Provenance.RECONSTRUCTED).count();
+     new AlertDialog.Builder(this).setTitle("Conferir Moreira César")
+      .setMessage(original+" passagem(ns) do extrato e "+(proposal.rows().size()-original)+" reconstruída(s). As passagens reconstruídas não são comprovantes de pagamento.")
+      .setNegativeButton("Rever",null).setPositiveButton("Confirmar",(d,w)->{
+       if(owner!=intake||rev!=owner.revision()||!internetAvailable()){
+        Toast.makeText(this,"Validação indisponível. Confira a conexão e a rota.",Toast.LENGTH_LONG).show();return;
+       }
+       try{store().saveMoreiraAudit(draftId,proposal.audit());}
+       catch(Exception e){Toast.makeText(this,"Não foi possível preservar a auditoria. Emissão bloqueada.",Toast.LENGTH_LONG).show();return;}
+       if(!MoreiraRoundTrip.confirm(owner,proposal,true,internetAvailable())){
+        Toast.makeText(this,"Rota ou dados alterados. Refaça a conferência.",Toast.LENGTH_LONG).show();return;
+       }
+       show();
+      }).show();
+    });
+   }catch(Exception|LinkageError e){
+    runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();if(owner==intake&&rev==owner.revision())Toast.makeText(this,"Não foi possível validar rota, extrato ou fontes. PDF bloqueado.",Toast.LENGTH_LONG).show();});
+   }
+  }).start();
+ }
  private void routePanel(){
   button("Pesquisar alternativas de percurso",this::discoverRoutes);
   if(!hasMapServices())label("Pesquisa de mapas aguarda ativação técnica; não é necessário configurar durante o atendimento.",14,Color.DKGRAY);
@@ -525,8 +579,13 @@ public final class MainActivity extends Activity {
   if(n.status()!=Nexus.Status.QUESTION){label(n.status()==Nexus.Status.PROCESS?"Processamento pendente":"Dados pendentes",22,navy);label(n.message(),16,Color.DKGRAY);
    label("Vamos conferir as passagens e as tarifas antes de emitir o PDF.",14,Color.DKGRAY);
    if(!statementText.isEmpty())showReview();
-   if(n.message().startsWith("Pesquisar")){offerPonteEvidence();investigateSelectedStatement();showDutraPilot();consultNationalCatalog();discoverConcessionSources();consultPublicSources();}
-   if(intake.value(Nexus.Field.DOCUMENT).equals("Não tenho")&&!intake.value(Nexus.Field.ORIGIN).isBlank()&&!intake.value(Nexus.Field.DESTINATION).isBlank())routePanel();
+   if(MoreiraRoundTrip.supports(intake)){
+    boolean without=intake.value(Nexus.Field.DOCUMENT).equals("Não tenho");
+    if(without||!intake.selectedPassages().isEmpty())moreiraPanel();
+   }else{
+    if(n.message().startsWith("Pesquisar")){offerPonteEvidence();investigateSelectedStatement();showDutraPilot();consultNationalCatalog();discoverConcessionSources();consultPublicSources();}
+    if(intake.value(Nexus.Field.DOCUMENT).equals("Não tenho")&&!intake.value(Nexus.Field.ORIGIN).isBlank()&&!intake.value(Nexus.Field.DESTINATION).isBlank())routePanel();
+   }
    if(n.status()==Nexus.Status.WAITING&&intake.recovery().isEmpty()&&intake.value(Nexus.Field.DOCUMENT).equals("Não tenho"))label("Se não conseguir confirmar o percurso, envie um extrato ou comprovante. Sem evidência suficiente o relatório permanece pendente.",15,navy);
    showRecovery();button("Rever última resposta",this::back);return;}
   Nexus.Field f=n.question().field();label(n.question().prompt(),22,navy);

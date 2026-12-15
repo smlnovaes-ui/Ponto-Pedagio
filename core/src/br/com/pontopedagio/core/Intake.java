@@ -113,6 +113,25 @@ public final class Intake {
   session.researchCompleted();session.set(Field.GEOGRAPHY,Fact.CONFIRMED);session.set(Field.TARIFF,Fact.CONFIRMED);
   reconstructed=data;reconstructionRevision=session.revision();return true;
  }
+ /** Accept a corridor proposal only when every selected statement row is preserved once. */
+ boolean acceptReconciledRoundTrip(long expectedRevision,List<ReportDocument.Passage> passages){
+  String mode=value(Field.DOCUMENT);
+  int count=mode.equals("Parcial")?1:mode.equals("Completo")?2:-1;
+  if(expectedRevision!=session.revision()||count<0||selectedPassages.size()!=count||passages.size()!=2||
+     session.fact(Field.ASSOCIATION)!=Fact.CONFIRMED)return false;
+  var ids=new HashSet<String>();int rebuilt=0;
+  for(var row:passages){
+   var g=row.gate();
+   if(!g.confirmed()||g.officialCents()==null||g.officialCents()<0||g.decision().status()==Association.Status.INCOMPATIVEL)return false;
+   if(g.provenance()==ReportGate.Provenance.RECONSTRUCTED){if(!g.id().startsWith("recon-")||++rebuilt>1)return false;}
+   else if(g.provenance()!=ReportGate.Provenance.EXTRACT_WITH_INFERRED_GEOGRAPHY||!ids.add(g.id())||
+     selectedPassages.stream().noneMatch(c->c.transaction().id().equals(g.id())&&c.transaction().time().equals(row.time())))return false;
+  }
+  if(ids.size()!=count||rebuilt!=2-count)return false;
+  var data=new ReportDocument.Data(Editor.header(this),passages);
+  clearRecovery();session.researchCompleted();session.set(Field.GEOGRAPHY,Fact.CONFIRMED);session.set(Field.TARIFF,Fact.CONFIRMED);
+  reconstructed=data;reconstructionRevision=session.revision();return true;
+ }
  private StatementAudit.Result acceptedAudit;
  private long auditRevision=-1;
  public Optional<StatementAudit.Result> acceptedAudit(){return auditRevision==session.revision()?Optional.ofNullable(acceptedAudit):Optional.empty();}
@@ -121,7 +140,7 @@ public final class Intake {
   return StatementAudit.evaluate(selectedPassages,geography,evidence,value(Field.CATEGORY),coverageReviewed);
  }
  public boolean acceptAudit(long expectedRevision,Map<String,StatementAudit.Geography> geography,List<Pesquisador.Evidence> evidence,boolean coverageReviewed){
-  if(expectedRevision!=session.revision()||session.fact(Field.ASSOCIATION)!=Fact.CONFIRMED)return false;
+  if(expectedRevision!=session.revision()||session.fact(Field.ASSOCIATION)!=Fact.CONFIRMED||MoreiraRoundTrip.supports(this))return false;
   var result=audit(geography,evidence,coverageReviewed);
   if(!result.ready()||!SpecialistLoops.argos(selectedPassages,result)){acceptedAudit=null;auditRevision=-1;session.set(Field.TARIFF,Fact.MISSING);return false;}
   clearRecovery();session.researchCompleted();session.set(Field.GEOGRAPHY,Fact.CONFIRMED);session.set(Field.TARIFF,Fact.CONFIRMED);acceptedAudit=result;auditRevision=session.revision();return true;
@@ -163,6 +182,7 @@ public final class Intake {
   return Optional.of(LocalDateTime.of(LocalDate.parse(value(Field.DATE)),LocalTime.parse(clock.get())).plusMinutes(minutes));
  }
  public Next next(){
+  if(MoreiraRoundTrip.supports(this))session.needsReconstruction(true,true,true);
   Next n=Nexus.next(session);
   if(n.question()!=null&&n.question().field()==Field.DEPARTURE){
    estimatedDeparture().ifPresent(dt->put(Field.DEPARTURE,"~"+dt.format(DateTimeFormatter.ofPattern("HH:mm")),Fact.CONFIRMED));

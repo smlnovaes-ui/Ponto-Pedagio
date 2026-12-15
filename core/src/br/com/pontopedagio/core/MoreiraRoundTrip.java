@@ -118,19 +118,30 @@ public final class MoreiraRoundTrip {
   return new Leg(new Cartografo.Crossing(P6,direction,(int)Math.round(distance),Duration.ofMillis(Math.round(elapsed*1000))),PonteEvidencePilot.digest(trace));
  }
  private static LocalDateTime clock(Intake i,Nexus.Field f){return LocalDateTime.of(DAY,LocalTime.parse(i.value(f)));}
+ public static boolean supports(Intake i){
+  return i.value(Nexus.Field.DATE).equals(DAY.toString())&&i.value(Nexus.Field.CATEGORY).equals(CATEGORY)&&
+   StatementGeography.phrase(i.value(Nexus.Field.ORIGIN),"Lorena")&&StatementGeography.phrase(i.value(Nexus.Field.DESTINATION),"São José dos Campos");
+ }
  public static Proposal research(Intake i,NationalPlazaCatalog.Catalog catalog,LocalRoutingBridge.Engine trace,Transport fetch)throws Exception{
-  if(!i.value(Nexus.Field.DOCUMENT).equals("Não tenho")||!i.value(Nexus.Field.DATE).equals(DAY.toString())||!i.value(Nexus.Field.CATEGORY).equals(CATEGORY)||!i.value(Nexus.Field.RETURN).equals("Dirigindo")||!StatementGeography.phrase(i.value(Nexus.Field.ORIGIN),"Lorena")||!StatementGeography.phrase(i.value(Nexus.Field.DESTINATION),"São José dos Campos"))throw new IllegalArgumentException("Cenário fora da homologação");
+  if(!i.value(Nexus.Field.DOCUMENT).equals("Não tenho"))throw new IllegalArgumentException("Extrato original necessário");
+  return research(i,new Extractor.Statement("",List.of(),List.of()),catalog,trace,fetch);
+ }
+ public static Proposal research(Intake i,Extractor.Statement statement,NationalPlazaCatalog.Catalog catalog,LocalRoutingBridge.Engine trace,Transport fetch)throws Exception{
+  if(!supports(i)||!i.value(Nexus.Field.RETURN).equals("Dirigindo"))throw new IllegalArgumentException("Cenário fora da homologação");
   var a=i.chosenRouteHypothesis().orElseThrow();var b=i.chosenReturnHypothesis().orElseThrow();long rev=i.revision();
   if(dist(a.points().get(0),LORENA)>1000||dist(a.points().get(a.points().size()-1),SJC)>1000||dist(b.points().get(0),SJC)>1000||dist(b.points().get(b.points().size()-1),LORENA)>1000)throw new IllegalArgumentException("Extremos incompatíveis");
   var ida=leg(a,catalog,trace.route(traceRequest(a)),true);var volta=leg(b,catalog,trace.route(traceRequest(b)),false);
   var start=clock(i,Nexus.Field.DEPARTURE);var back=clock(i,Nexus.Field.RETURN_TIME);
   if(back.isBefore(start.plusSeconds((long)Math.ceil(a.durationSeconds()))))throw new IllegalArgumentException("Retorno incompatível");
   var ev=evidence(fetch.get(TABLE),fetch.get(GEO),fetch.get(NOTICE),fetch.get(OPERATOR),fetch.get(ACT));
-  var rows=new ArrayList<ReportDocument.Passage>();var audit=new StringBuilder("QA sintético sem extrato; cobertura limitada ao corredor testado.\n");
+  var rows=new ArrayList<ReportDocument.Passage>();var exactTimes=new ArrayList<LocalDateTime>();
+  var audit=new StringBuilder("Corredor Moreira César; cobertura limitada. Modo: "+i.value(Nexus.Field.DOCUMENT)+"\n");
   for(var l:List.of(ida,volta)){
    var c=l.crossing();var base=l==ida?start:back;var time=base.plus(c.elapsed());
+   exactTimes.add(time);
+   var exactDate=time.toLocalDate();
    time=time.plusSeconds(150).withSecond(0).withNano(0).minusMinutes(time.plusSeconds(150).getMinute()%5);
-   var dec=Pesquisador.validate(c,CATEGORY,time.toLocalDate(),ev);
+   var dec=Pesquisador.validate(c,CATEGORY,exactDate,ev);
    if(dec.status()!=Pesquisador.Status.VALIDATED)throw new IllegalArgumentException(dec.reason());
    var gate=new ReportGate.Row("recon-"+c.direction(),new Association.Decision(Association.Status.COMPATIVEL,"Hipótese de rota escolhida; sem transação de extrato"),true,ReportGate.Provenance.RECONSTRUCTED,dec.cents());
    rows.add(new ReportDocument.Passage(gate,time,"BR-116 - Presidente Dutra","86,900","Moreira César (Pindamonhangaba/SP)",String.join("; ",dec.evidence().stream().map(Pesquisador.Evidence::url).collect(java.util.stream.Collectors.toList())),DAY,DAY.plusDays(1)));
@@ -138,14 +149,56 @@ public final class MoreiraRoundTrip {
    for(var e:dec.evidence())audit.append(e.url()).append(" ").append(e.document()).append('\n');
   }
   if(i.revision()!=rev||!i.chosenRouteHypothesis().orElseThrow().equals(a)||!i.chosenReturnHypothesis().orElseThrow().equals(b))throw new IllegalArgumentException("Rota alterada");
+  rows=new ArrayList<>(reconcile(i.value(Nexus.Field.DOCUMENT),ImportReview.plate(i.value(Nexus.Field.VEHICLE)),i.selectedPassages(),statement,rows,exactTimes));
+  for(var c:i.selectedPassages())audit.append("Extrato id=").append(c.transaction().id()).append(" debitado=").append(c.transaction().debitCents()).append('\n');
+  for(var row:rows)audit.append(row.gate().provenance()).append(" ").append(row.time()).append(" id=").append(row.gate().id()).append('\n');
   return new Proposal(i,a,b,rows,audit.toString());
  }
+ /** Match only inside the bounded test corridor/day. An unmatched same-day debit blocks emission. */
+ static List<ReportDocument.Passage> reconcile(String mode,String plate,List<StatementReview.Candidate> picked,Extractor.Statement all,
+   List<ReportDocument.Passage> inferred,List<LocalDateTime> exact){
+  int count=switch(mode){case "Não tenho"->0;case "Parcial"->1;case "Completo"->2;default->-1;};
+  if(inferred.size()!=2||exact.size()!=2||count<0||picked.size()!=count||!exact.stream().allMatch(t->t.toLocalDate().equals(DAY)))
+   throw new IllegalArgumentException("Cobertura ou seleção insuficiente");
+  var out=new ArrayList<>(inferred);
+  var used=new HashSet<Integer>();var seen=new HashSet<String>();
+  var pickedIds=picked.stream().map(v->v.transaction().id()).collect(java.util.stream.Collectors.toSet());
+  if(pickedIds.size()!=count||!all.unresolvedLines().isEmpty())throw new IllegalArgumentException("Há registros de extrato não resolvidos");
+  for(var t:all.transactions()){
+   if(t.kind()==Extractor.Kind.NON_TOLL||!t.time().toLocalDate().equals(DAY))continue;
+   if(!pickedIds.contains(t.id())||!seen.add(t.id()))throw new IllegalArgumentException("Passagem do dia não associada ou repetida; revise o extrato");
+  }
+  if(seen.size()!=count)throw new IllegalArgumentException("Seleção não corresponde ao extrato recebido");
+  for(var candidate:picked){
+   var t=candidate.transaction();String description=NationalPlazaCatalog.norm(t.description());
+   if(all.transactions().stream().noneMatch(t::equals)||t.debitCents()<0||t.kind()!=Extractor.Kind.PASSAGE||
+      candidate.decision().status()==Association.Status.INCOMPATIVEL||plate.length()!=7||!plate.equals(t.plate())||!description.contains("moreira_cesar"))
+    throw new IllegalArgumentException("Identidade/placa da passagem não confirmada");
+   var indices=new ArrayList<Integer>();
+   for(int k=0;k<2;k++)if(Math.abs(Duration.between(exact.get(k),t.time()).toSeconds())<=900)indices.add(k);
+   if(indices.size()!=1||!used.add(indices.get(0)))throw new IllegalArgumentException("Sentido ambíguo ou duplicado");
+   int k=indices.get(0);
+   // Where the statement carries a directional label, it must agree with the chosen leg.
+   if((k==0&&(description.contains("decrescente")||description.contains("cesar_norte")))||
+      (k==1&&(description.contains("crescente")&&!description.contains("decrescente")||description.contains("cesar_sul"))))
+    throw new IllegalArgumentException("Sentido do extrato não coincide com a rota");
+   var base=out.get(k);
+   if(t.time().toLocalDate().isBefore(base.tariffFrom())||!t.time().toLocalDate().isBefore(base.tariffUntil()))
+    throw new IllegalArgumentException("Data da passagem fora da vigência");
+   out.set(k,new ReportDocument.Passage(new ReportGate.Row(t.id(),new Association.Decision(Association.Status.COMPATIVEL,"Extrato confirmado; placa e passagem do corredor verificadas"),true,
+    ReportGate.Provenance.EXTRACT_WITH_INFERRED_GEOGRAPHY,base.gate().officialCents()),
+    t.time(),base.road(),base.km(),base.plaza(),base.source(),base.tariffFrom(),base.tariffUntil()));
+  }
+  return List.copyOf(out);
+ }
  public static boolean confirm(Intake i,Proposal p,boolean confirmed,boolean online){
-  return confirmed&&online&&p!=null&&p.owner==i&&p.revision==i.revision()&&i.chosenRouteHypothesis().filter(p.outbound::equals).isPresent()&&i.chosenReturnHypothesis().filter(p.inbound::equals).isPresent()&&i.acceptReconstruction(p.revision,p.rows);
+  if(!confirmed||!online||p==null||p.owner!=i||p.revision!=i.revision()||
+      i.chosenRouteHypothesis().filter(p.outbound::equals).isEmpty()||i.chosenReturnHypothesis().filter(p.inbound::equals).isEmpty())return false;
+  return i.value(Nexus.Field.DOCUMENT).equals("Não tenho")?i.acceptReconstruction(p.revision,p.rows):i.acceptReconciledRoundTrip(p.revision,p.rows);
  }
  public static String https(String url)throws IOException{
   if(!Set.of(TABLE,GEO,NOTICE,OPERATOR,ACT).contains(url))throw new IOException("Fonte não autorizada");
   var c=(javax.net.ssl.HttpsURLConnection)URI.create(url).toURL().openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(15000);c.setReadTimeout(15000);c.setRequestProperty("User-Agent","PontoPedagio/0.0.68");
-  try{if(c.getResponseCode()!=200)throw new IOException("HTTP "+c.getResponseCode()+" "+url);try(var in=c.getInputStream();var out=new ByteArrayOutputStream()){byte[] b=new byte[8192];int n;long start=System.nanoTime();while((n=in.read(b))!=-1){if(out.size()+n>2_000_000||System.nanoTime()-start>30_000_000_000L)throw new IOException("Limite da fonte");out.write(b,0,n);}return out.toString(StandardCharsets.UTF_8.name());}}finally{c.disconnect();}
+  try{if(c.getResponseCode()!=200)throw new IOException("HTTP "+c.getResponseCode()+" "+url);try(var in=c.getInputStream();var out=new ByteArrayOutputStream()){byte[] b=new byte[8192];int n;long start=System.nanoTime();while((n=in.read(b))!=-1){if(out.size()+n>2_000_000||System.nanoTime()-start>30_000_000_000L)throw new IOException("Limite da fonte");out.write(b,0,n);}String content=String.valueOf(c.getContentType()).toLowerCase(Locale.ROOT);return out.toString(content.contains("iso-8859-1")?StandardCharsets.ISO_8859_1.name():StandardCharsets.UTF_8.name());}}finally{c.disconnect();}
  }
 }
