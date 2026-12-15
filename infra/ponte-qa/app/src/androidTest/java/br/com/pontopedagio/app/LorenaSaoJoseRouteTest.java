@@ -10,6 +10,7 @@ import org.junit.runner.RunWith;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.text.Normalizer;
 import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -82,8 +83,13 @@ public final class LorenaSaoJoseRouteTest {
 
     private static String physicalIdentity(NationalPlazaCatalog.Plaza p) {
         return p.road() + "|" + p.uf() + "|" + p.kmMeters() + "|" +
-                NationalPlazaCatalog.norm(p.municipality()) + "|" +
-                NationalPlazaCatalog.norm(p.concession());
+                normalize(p.municipality()) + "|" + normalize(p.concession());
+    }
+
+    private static String normalize(String value) {
+        return Normalizer.normalize(value, Normalizer.Form.NFD).replaceAll("\\p{M}", "")
+                .strip().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "_")
+                .replaceAll("^_|_$", "");
     }
 
     private static void assertOnlyMoreira(OpenRouting.Geometry route,
@@ -105,14 +111,14 @@ public final class LorenaSaoJoseRouteTest {
                     .append(" sentido=").append(p.direction())
                     .append(" concessionária=").append(p.concession()).append('\n');
             assertTrue(label + " praça diferente de Moreira César",
-                    NationalPlazaCatalog.norm(p.name()).contains("moreira_cesar"));
+                    normalize(p.name()).contains("moreira_cesar"));
             assertEquals(label + " rodovia incorreta", "BR-116", p.road());
             assertEquals(label + " UF incorreta", "SP", p.uf());
             assertEquals(label + " km incorreto", 86_900, p.kmMeters());
             assertEquals(label + " município incorreto", "pindamonhangaba",
-                    NationalPlazaCatalog.norm(p.municipality()));
+                    normalize(p.municipality()));
             assertEquals(label + " concessionária incorreta", "riosp",
-                    NationalPlazaCatalog.norm(p.concession()));
+                    normalize(p.concession()));
         }
         assertEquals(label + " encontrou mais de uma praça física", 1, physical.size());
     }
@@ -152,7 +158,7 @@ public final class LorenaSaoJoseRouteTest {
                     .append(" pdf=nao_emitido\n");
         }
 
-        Files.writeString(new File(context.getFilesDir(), ROUTE_FILE).toPath(), report.toString(), StandardCharsets.UTF_8);
+        Files.write(new File(context.getFilesDir(), ROUTE_FILE).toPath(), report.toString().getBytes(StandardCharsets.UTF_8));
         System.out.println(report);
     }
 }
