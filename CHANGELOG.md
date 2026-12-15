@@ -361,3 +361,15 @@
 ## 0.0.67 — 14/12/2026
 - Probe real do 0.0.66 encontrou formato desconhecido no CSV ANTT. Adicionada representação Datastore do mesmo recurso oficial como fallback (com validação de estrutura e taxa de rejeição); suporte a TSV, data ISO e decodificação alternativa.
 - Testes JVM: regressão e fallback simulado aprovados. Nova consulta real e homologação Android ainda pendentes.
+
+## 0.0.69 — Ponto Rota
+- Mantém o identificador Android, os dados locais e os fluxos de atendimento/PDF.
+- Radar opt-in para notificações do WhatsApp e WhatsApp Business. Envia só as
+  coordenadas de origem/destino ao roteador quando autorizado; usa o OSRM público
+  como fallback de teste. Links encurtados são resolvidos apenas em domínios
+  permitidos do Google Maps. Mensagens, nome do grupo e trilha não são enviados.
+- Acesso às notificações e localização são autorizados no Android. Conversas
+  silenciadas, prévias ocultas ou notificações sem coordenadas podem não aparecer.
+- Alarme com botão de silêncio, restauração de volume e limite de um minuto.
+- Rastreio iniciado pelo usuário, com notificação persistente e CSV local.
+  Ainda não vincula a trilha ao PDF de pedágios.

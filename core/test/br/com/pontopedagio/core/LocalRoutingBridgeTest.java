@@ -6,7 +6,8 @@ public class LocalRoutingBridgeTest{
   var a=new GeoRouteMatcher.Coordinate(-22,-45);var b=new GeoRouteMatcher.Coordinate(-22,-44.99);
   String req=LocalRoutingBridge.request(a,b);
   ok(req.contains("\"costing\":\"auto\"")&&req.contains("\"shape_format\":\"polyline6\"")&&req.contains("\"alternates\":2"));
-  var response="{\"code\":\"Ok\",\"routes\":[{\"geometry\":\""+RoutingClientTest.escape(OpenRoutingTest.enc(-22000000,-45000000,0,10000))+"\",\"distance\":1030,\"duration\":80}]}";
+  // Fixed polyline6 fixture for (-22,-45) to (-22,-44.99).
+  var response="{\"code\":\"Ok\",\"routes\":[{\"geometry\":\"~vw}h@~rqytA?_pR\",\"distance\":1030,\"duration\":80}]}";
   ok(LocalRoutingBridge.search(a,b,q->response).status()==RoutingClient.Status.CANDIDATES);
   ok(LocalRoutingBridge.search(b,a,q->response).status()==RoutingClient.Status.INVALID);
   ok(LocalRoutingBridge.search(a,b,q->{throw new java.io.IOException();}).status()==RoutingClient.Status.UNAVAILABLE);

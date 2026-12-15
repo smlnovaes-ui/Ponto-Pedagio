@@ -6,8 +6,8 @@ android {
         applicationId 'br.com.pontopedagio.app'
         minSdk 26
         targetSdk 35
-        versionCode 68
-        versionName '0.0.68'
+        versionCode 69
+        versionName '0.0.69'
     }
     buildFeatures { buildConfig true }
     def geo = providers.environmentVariable('PONTO_GEOCODER_URL').orElse('').get()
@@ -33,3 +33,5 @@ configurations.configureEach {
     exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk8'
 }
 dependencies { implementation 'org.jetbrains.kotlin:kotlin-stdlib:1.8.22' }
+
+dependencies { implementation 'com.google.android.gms:play-services-location:21.3.0' }

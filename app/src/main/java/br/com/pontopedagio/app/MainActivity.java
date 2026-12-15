@@ -53,6 +53,77 @@ public final class MainActivity extends Activity {
   }catch(Exception e){storageBlocked=true;Toast.makeText(this,"Rascunho não pôde ser lido. Dados anteriores preservados.",Toast.LENGTH_LONG).show();}
   show();
   if(incoming)readSharedBatch();
+  if(state==null)handleTrackingShortcut(getIntent());
+ }
+ @Override protected void onNewIntent(Intent intent){
+  super.onNewIntent(intent);handleTrackingShortcut(intent);
+ }
+ private void handleTrackingShortcut(Intent intent){
+  if(intent!=null&&WhatsAppRadarService.START_TRACKING.equals(intent.getAction())){
+   intent.setAction(null);
+   new AlertDialog.Builder(this).setTitle("Iniciar rastreio da corrida?")
+    .setMessage("O trajeto ficará salvo somente neste aparelho. Encerre a corrida quando terminar.")
+    .setNegativeButton("Cancelar",null).setPositiveButton("Iniciar",(d,w)->startTripTracking()).show();
+  }
+ }
+ private void startTripTracking(){
+  if(!RotaTrackerService.hasLocationPermission(this)){
+   requestPermissions(new String[]{android.Manifest.permission.ACCESS_COARSE_LOCATION,android.Manifest.permission.ACCESS_FINE_LOCATION},691);
+   Toast.makeText(this,"Autorize a localização e toque em Iniciar novamente.",Toast.LENGTH_LONG).show();return;
+  }
+  if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+   requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},692);
+   Toast.makeText(this,"Autorize notificações para acompanhar e encerrar a corrida.",Toast.LENGTH_LONG).show();return;
+  }
+  Toast.makeText(this,RotaTrackerService.start(this)?"Iniciando rastreio GPS…":"Não foi possível iniciar o rastreio.",Toast.LENGTH_SHORT).show();
+ }
+ private void radarPanel(){
+  var prefs=getSharedPreferences(WhatsAppRadarService.PREFS,MODE_PRIVATE);
+  LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(20),dp(8),dp(20),dp(12));
+  ScrollView scroll=new ScrollView(this);scroll.addView(panel);
+  EditText group=new EditText(this),km=new EditText(this),min=new EditText(this);
+  group.setHint("Grupo do WhatsApp (vazio: qualquer conversa)");
+  km.setHint("Distância máxima (km)");min.setHint("Tempo máximo (min)");
+  km.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);min.setInputType(InputType.TYPE_CLASS_NUMBER);
+  group.setText(prefs.getString(WhatsAppRadarService.GROUP,""));km.setText(prefs.getString(WhatsAppRadarService.MAX_KM,"120.0"));min.setText(prefs.getString(WhatsAppRadarService.MAX_MIN,"90"));
+  panel.addView(group);panel.addView(km);panel.addView(min);
+  CheckBox enabled=new CheckBox(this),external=new CheckBox(this);
+  enabled.setText("Ativar radar (lê os avisos do WhatsApp neste aparelho)");
+  enabled.setChecked(prefs.getBoolean(WhatsAppRadarService.ENABLED,false));panel.addView(enabled);
+  external.setText("Permitir enviar origem e destino ao roteador HTTPS");
+  external.setChecked(prefs.getBoolean(WhatsAppRadarService.EXTERNAL,false));panel.addView(external);
+  TextView help=new TextView(this);help.setText("Se não houver roteador configurado, o radar usa o servidor público OSRM somente com sua autorização. As mensagens e a trilha GPS não são enviadas ao servidor.");panel.addView(help);
+  panelButton(panel,"Salvar",()->{
+   try{
+    double distance=Double.parseDouble(km.getText().toString().trim().replace(',','.'));
+    int minutes=Integer.parseInt(min.getText().toString().trim());
+    if(!Double.isFinite(distance)||distance<=0||minutes<=0)throw new IllegalArgumentException();
+    prefs.edit().putString(WhatsAppRadarService.GROUP,group.getText().toString().trim())
+     .putString(WhatsAppRadarService.MAX_KM,Double.toString(distance)).putString(WhatsAppRadarService.MAX_MIN,Integer.toString(minutes))
+     .putBoolean(WhatsAppRadarService.ENABLED,enabled.isChecked()).putBoolean(WhatsAppRadarService.EXTERNAL,external.isChecked()).apply();
+    if(!enabled.isChecked()||!external.isChecked())WhatsAppRadarService.silence(this);
+    Toast.makeText(this,"Configurações salvas.",Toast.LENGTH_SHORT).show();
+   }catch(IllegalArgumentException e){Toast.makeText(this,"Informe distância e tempo maiores que zero.",Toast.LENGTH_LONG).show();}
+  });
+  panelButton(panel,"Autorizar acesso às notificações do WhatsApp",()->startActivity(new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+  panelButton(panel,"Autorizar localização",()->requestPermissions(new String[]{android.Manifest.permission.ACCESS_COARSE_LOCATION,android.Manifest.permission.ACCESS_FINE_LOCATION},691));
+  if(android.os.Build.VERSION.SDK_INT>=29)panelButton(panel,"Localização em segundo plano (só para o radar)",()->{
+   if(!RotaTrackerService.hasLocationPermission(this)){Toast.makeText(this,"Autorize a localização primeiro.",Toast.LENGTH_SHORT).show();return;}
+   if(android.os.Build.VERSION.SDK_INT==29)requestPermissions(new String[]{android.Manifest.permission.ACCESS_BACKGROUND_LOCATION},693);
+   else new AlertDialog.Builder(this).setTitle("Radar com o app fechado").setMessage("Nas permissões do Ponto Rota, abra Localização e escolha permitir o tempo todo. Não é necessário para iniciar o rastreio pela tela.")
+    .setNegativeButton("Cancelar",null).setPositiveButton("Abrir configurações",(d,w)->startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+getPackageName())))).show();
+  });
+  if(android.os.Build.VERSION.SDK_INT>=33)panelButton(panel,"Autorizar notificações do Ponto Rota",()->requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},692));
+  panelButton(panel,"Iniciar rastreio GPS da corrida",this::startTripTracking);
+  panelButton(panel,"Encerrar rastreio GPS da corrida",()->{RotaTrackerService.stop(this);Toast.makeText(this,"Rastreio encerrado.",Toast.LENGTH_SHORT).show();});
+  panelButton(panel,"Silenciar alarme",()->WhatsAppRadarService.silence(this));
+  TextView history=new TextView(this);
+  Runnable refresh=()->{String logs=prefs.getString(WhatsAppRadarService.LOGS,"");history.setText("Histórico do radar\n"+(logs.isEmpty()?"Sem resultados.":logs));};
+  refresh.run();panelButton(panel,"Atualizar histórico",refresh);panel.addView(history);
+  new AlertDialog.Builder(this).setTitle("Radar WhatsApp & Rastreio GPS").setView(scroll).setNegativeButton("Fechar",null).show();
+ }
+ private void panelButton(LinearLayout panel,String title,Runnable action){
+  Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setOnClickListener(v->action.run());panel.addView(b);
  }
  private void readSharedBatch(){
   var uris=getIntent().<android.net.Uri>getParcelableArrayListExtra(Intent.EXTRA_STREAM);
@@ -100,7 +171,7 @@ public final class MainActivity extends Activity {
  private void label(String s,int size,int color){TextView v=new TextView(this);v.setText(s);v.setTextSize(size);v.setTextColor(color);v.setPadding(0,dp(6),0,dp(6));root.addView(v);}
  private android.graphics.drawable.GradientDrawable rounded(int color,int stroke){var bg=new android.graphics.drawable.GradientDrawable();bg.setColor(color);bg.setCornerRadius(dp(12));if(stroke!=0)bg.setStroke(dp(1),stroke);return bg;}
  private void button(String s,Runnable action){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextSize(15);b.setMinHeight(dp(50));b.setPadding(dp(14),dp(10),dp(14),dp(10));boolean primary=s.startsWith("Confirmar")||s.equals("Continuar")||s.startsWith("Aprovar")||s.startsWith("Compartilhar")||s.equals("Importar extrato");b.setTextColor(primary?Color.WHITE:navy);b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22000000),rounded(primary?navy:Color.WHITE,primary?0:0xffd5dfe9),null));b.setStateListAnimator(null);b.setOnClickListener(v->action.run());var p=new LinearLayout.LayoutParams(-1,-2);p.setMargins(0,dp(5),0,dp(5));root.addView(b,p);}
- private void menu(){String[] options={"Atendimentos salvos","Histórico de PDFs","Novo atendimento","Diagnóstico dos especialistas","Memória de aliases públicos","Serviços de mapas (configuração técnica)"};new AlertDialog.Builder(this).setTitle("Ponto Pedágio").setItems(options,(d,w)->{switch(w){case 0->draftMenu();case 1->historyMenu();case 2->{persist();resetDraft();draftId=java.util.UUID.randomUUID().toString();show();}case 3->specialistDiagnostic();case 4->learningMenu();case 5->routeSettings();}}).setNegativeButton("Fechar",null).show();}
+ private void menu(){String[] options={"Atendimentos salvos","Histórico de PDFs","Novo atendimento","Diagnóstico dos especialistas","Memória de aliases públicos","Serviços de mapas (configuração técnica)"};new AlertDialog.Builder(this).setTitle("Ponto Rota").setItems(options,(d,w)->{switch(w){case 0->draftMenu();case 1->historyMenu();case 2->{persist();resetDraft();draftId=java.util.UUID.randomUUID().toString();show();}case 3->specialistDiagnostic();case 4->learningMenu();case 5->routeSettings();}}).setNegativeButton("Fechar",null).show();}
  private void documentOptions(String kind){var options=new ArrayList<String>();if(!documents.isEmpty())options.add("Usar documentos recebidos");options.add("Selecionar PDF ou foto");options.add("Colar texto");new AlertDialog.Builder(this).setTitle("Importar extrato").setItems(options.toArray(new String[0]),(d,w)->{switch(options.get(w)){case "Usar documentos recebidos"->answer(Nexus.Field.DOCUMENT,kind);case "Selecionar PDF ou foto"->pick(kind);default->pasteStatement(kind);}}).setNegativeButton("Cancelar",null).show();}
  private void answer(Nexus.Field f,String v){try{intake.answer(f,v);if(f==Nexus.Field.APPOINTMENT){var parsed=Extractor.appointment(v);adaptive().appointment(parsed);observeQuality(br.com.pontopedagio.core.SpecialistKnowledge.Capability.EXTRACT_TRACE,br.com.pontopedagio.core.QualityEvaluator.appointment(parsed));}fields.add(f.name());answers.add(v);pendingField="";pendingValue="";show();}catch(RuntimeException ex){Toast.makeText(this,"Resposta inválida. Confira o formato.",Toast.LENGTH_LONG).show();}}
  private void unknown(Nexus.Field f){intake.unknown(f);fields.add(f.name());answers.add("~unknown");pendingField="";pendingValue="";show();}
@@ -507,9 +578,10 @@ public final class MainActivity extends Activity {
   androidx.core.view.WindowCompat.setDecorFitsSystemWindows(getWindow(),false);androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(shell,(v,insets)->{var bars=insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars()|androidx.core.view.WindowInsetsCompat.Type.displayCutout());var ime=insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime());v.setPadding(bars.left,bars.top,bars.right,Math.max(bars.bottom,ime.bottom));return insets;});
   getWindow().setStatusBarColor(Color.WHITE);getWindow().setNavigationBarColor(Color.WHITE);getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
   LinearLayout header=new LinearLayout(this);header.setGravity(android.view.Gravity.CENTER_VERTICAL);header.setPadding(dp(20),dp(8),dp(12),dp(8));header.setBackgroundColor(Color.WHITE);
-  TextView brand=new TextView(this);brand.setText("Ponto Pedágio");brand.setTextColor(navy);brand.setTextSize(22);brand.setTypeface(null,android.graphics.Typeface.BOLD);header.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
+  TextView brand=new TextView(this);brand.setText("Ponto Rota");brand.setTextColor(navy);brand.setTextSize(22);brand.setTypeface(null,android.graphics.Typeface.BOLD);header.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
   Button more=new Button(this);more.setText("⋮");more.setTextSize(24);more.setContentDescription("Menu de atendimentos e configurações");more.setTextColor(navy);more.setBackground(rounded(Color.WHITE,0));more.setOnClickListener(v->menu());header.addView(more,new LinearLayout.LayoutParams(dp(48),dp(48)));shell.addView(header);
   ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(20),dp(22),dp(20),dp(24));scroll.addView(root);shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(shell);shell.requestApplyInsets();
+  button("Radar WhatsApp & Rastreio GPS",this::radarPanel);
   if(storageBlocked){label("Rascunho indisponível. Abra outro atendimento salvo ou inicie um novo.",16,navy);return;}
   Nexus.Next n=intake.next();
   if(intake.value(Nexus.Field.DEPARTURE).startsWith("~"))label("Saída estimada: "+intake.value(Nexus.Field.DEPARTURE).substring(1),14,navy);

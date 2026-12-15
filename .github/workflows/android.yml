@@ -1,7 +1,7 @@
 name: Android APK debug
 on:
   push:
-    branches: [main]
+    branches: [main, qa/ponto-rota-069]
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,13 +32,13 @@ jobs:
       - name: Verify signature and archive
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/Ponto_Pedagio_v0.0.68_debug.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist/Ponto_Pedagio_v0.0.68_debug.apk
-          sha256sum dist/Ponto_Pedagio_v0.0.68_debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Ponto_Rota_v0.0.69_debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist/Ponto_Rota_v0.0.69_debug.apk
+          sha256sum dist/Ponto_Rota_v0.0.69_debug.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Ponto_Pedagio_v0.0.68_debug
-          path: dist/Ponto_Pedagio_v0.0.68_debug.apk
+          name: Ponto_Rota_v0.0.69_debug
+          path: dist/Ponto_Rota_v0.0.69_debug.apk
           retention-days: 7
   live-research:
     runs-on: ubuntu-24.04
