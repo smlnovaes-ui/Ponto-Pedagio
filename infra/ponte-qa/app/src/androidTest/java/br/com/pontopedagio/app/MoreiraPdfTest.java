@@ -28,7 +28,11 @@ public class MoreiraPdfTest {
   String contentType=entry.optString("content_type","").toLowerCase(Locale.ROOT);
   return new String(bytes,contentType.contains("iso-8859-1")?StandardCharsets.ISO_8859_1:StandardCharsets.UTF_8);
  }
- @Test public void a_partialStatement() throws Exception {roundTrip("Parcial","partial",1);}
+ @Test public void a_partialStatement() throws Exception {
+  assertEquals("https://maps.google.com/?q=-23.1857,-45.8872",WhatsAppRadarService.secureMapLink("http://maps.google.com/?q=-23.1857,-45.8872"));
+  assertEquals("https://maps.app.goo.gl/example",WhatsAppRadarService.secureMapLink("https://maps.app.goo.gl/example"));
+  roundTrip("Parcial","partial",1);
+ }
  @Test public void b_completeStatement() throws Exception {roundTrip("Completo","complete",2);}
  @Test public void c_withoutStatement() throws Exception {roundTrip("Não tenho","none",0);}
  private void roundTrip(String mode,String suffix,int count)throws Exception{

@@ -2,7 +2,7 @@ name: Moreira César - QA três modos de extrato
 on:
   workflow_dispatch:
   push:
-    branches: ['qa/integracao-moreira']
+    branches: ['qa/integracao-moreira', 'qa/ponto-rota-piloto']
 permissions:
   contents: read
   actions: read
@@ -123,6 +123,14 @@ jobs:
           grep -F 'Percurso reconstruído' qa-dist/moreira-partial.txt
           grep -F 'Percurso reconstruído' qa-dist/moreira-none.txt
           if grep -F 'Percurso reconstruído' qa-dist/moreira-complete.txt; then exit 1; fi
+      - name: Verify the separate pilot package (no installable release)
+        if: github.ref == 'refs/heads/qa/ponto-rota-piloto'
+        working-directory: infra/ponte-qa
+        env:
+          PONTO_SIDE_BY_SIDE: '1'
+        run: |
+          gradle --no-daemon --stacktrace :app:processDebugMainManifest
+          grep -R -F 'package="br.com.pontopedagio.piloto"' app/build/intermediates/merged_manifest/debug/
       - uses: actions/upload-artifact@v4
         if: always()
         with:

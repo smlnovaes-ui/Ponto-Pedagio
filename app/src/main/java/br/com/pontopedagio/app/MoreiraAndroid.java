@@ -5,7 +5,6 @@ import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
 import br.com.pontopedagio.core.*;
 import java.io.File;
-import java.io.IOException;
 import java.lang.reflect.Method;
 import java.util.List;
 
@@ -14,8 +13,7 @@ final class MoreiraAndroid implements AutoCloseable {
  private final AutoCloseable engine;
  private final Method route,trace;
  MoreiraAndroid(Context context)throws Exception{
-  File config=new File(context.getFilesDir(),"valhalla-test.json");
-  if(!config.isFile())throw new IOException("Mapas locais do piloto não instalados");
+  File config=PilotMapAssets.config(context);
   Class<?> cls=Class.forName("com.valhalla.valhalla.Valhalla");
   route=cls.getMethod("routeRaw",String.class);trace=cls.getMethod("traceAttributesRaw",String.class);
   engine=(AutoCloseable)cls.getConstructor(String.class).newInstance(config.getAbsolutePath());

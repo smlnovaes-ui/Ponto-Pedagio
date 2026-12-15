@@ -1,57 +1,90 @@
 name: Android APK debug
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  build:
+  signed-pilot:
+    if: github.repository == 'smlnovaes-ui/Ponto-Pedagio' && github.ref == 'refs/heads/qa/ponto-rota-piloto'
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Check fixed signing prerequisites
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          EXPECTED_CERT: ${{ vars.ANDROID_PILOT_CERT_SHA256 }}
+        run: |
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD EXPECTED_CERT; do
+            [[ -n "${!name}" ]] || { echo "::error::Falta configurar $name para o piloto."; exit 1; }
+          done
+          [[ "$EXPECTED_CERT" =~ ^[A-Fa-f0-9]{64}$ ]] || { echo "::error::SHA-256 esperado inválido"; exit 1; }
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
-      - name: Set up Android tools
-        uses: android-actions/setup-android@v4
-      - name: Android SDK 35
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
-      - name: Core regression suite
-        run: sh core/test.sh
-      - name: Build debug APK
-        env:
-          PONTO_GEOCODER_URL: ${{ vars.PONTO_GEOCODER_URL }}
-          PONTO_ROUTER_URL: ${{ vars.PONTO_ROUTER_URL }}
-        run: gradle --no-daemon :app:assembleDebug
-      - name: Verify signature and archive
+          gradle-version: '8.13'
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare pinned local routing assets
         run: |
+          sudo apt-get update && sudo apt-get install -y zstd
+          python -m pip install pyvalhalla==3.9.1
+          python infra/mobile-pilot/prepare_tiles.py "$RUNNER_TEMP/ponto-tiles" SP RJ MG
+          python - <<'PY'
+          import json, os, pathlib, zipfile
+          from valhalla import get_config
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])
+          tiles=root/"ponto-tiles"
+          assets=root/"ponto-maps"
+          assets.mkdir()
+          with zipfile.ZipFile(assets/"ponto-mapas.zip","w",zipfile.ZIP_DEFLATED,compresslevel=3) as archive:
+              for tile in sorted(tiles.rglob("*.gph")):
+                  archive.write(tile,tile.relative_to(tiles))
+          c=get_config(tile_extract="",tile_dir=str(tiles))
+          c["loki"]["use_connectivity"]=False
+          (assets/"ponto-mapas.json").write_text(json.dumps(c))
+          lock=json.loads(pathlib.Path("infra/mobile-pilot/andorinha-lock.json").read_text())
+          (assets/"map-attribution.txt").write_text(lock["attribution"]+"\n"+lock["release_url"]+"\n")
+          PY
+      - name: Build and verify the isolated phone APK
+        shell: bash
+        env:
+          PONTO_SIDE_BY_SIDE: '1'
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          EXPECTED_CERT: ${{ vars.ANDROID_PILOT_CERT_SHA256 }}
+        run: |
+          umask 077
+          export PONTO_SIGNING_FILE="$(mktemp "$RUNNER_TEMP/ponto-keystore.XXXXXX")"
+          trap 'rm -f "$PONTO_SIGNING_FILE"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$PONTO_SIGNING_FILE"
+          unset ANDROID_KEYSTORE_BASE64
+          export PONTO_MAPS_ASSETS="$RUNNER_TEMP/ponto-maps"
+          gradle -p infra/ponte-qa --no-daemon --stacktrace :app:assembleRelease
+          apk=infra/ponte-qa/app/build/outputs/apk/release/app-release.apk
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          cert="$("$tools/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          [[ "${cert,,}" == "${EXPECTED_CERT,,}" ]]
+          badging="$("$tools/aapt" dump badging "$apk")"
+          grep -F "package: name='br.com.pontopedagio.piloto'" <<< "$badging"
+          grep -F "application-label:'Ponto Rota Piloto'" <<< "$badging"
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/Ponto_Pedagio_v0.0.68_debug.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist/Ponto_Pedagio_v0.0.68_debug.apk
-          sha256sum dist/Ponto_Pedagio_v0.0.68_debug.apk
+          cp "$apk" dist/Ponto_Rota_Piloto.apk
+          (cd dist && sha256sum Ponto_Rota_Piloto.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: Ponto_Pedagio_v0.0.68_debug
-          path: dist/Ponto_Pedagio_v0.0.68_debug.apk
-          retention-days: 7
-  live-research:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 8
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - name: Probe real official sources and authorized maps
-        env:
-          PONTO_GEOCODER_URL: ${{ vars.PONTO_GEOCODER_URL }}
-          PONTO_ROUTER_URL: ${{ vars.PONTO_ROUTER_URL }}
-        run: sh scripts/live-research-probe.sh
+          name: Ponto-Rota-Piloto-assinado
+          path: dist/
+          if-no-files-found: error
