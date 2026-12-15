@@ -10,6 +10,7 @@ public final class NationalPlazaCatalog {
  private NationalPlazaCatalog(){}
  public static final String URL="https://dados.antt.gov.br/dataset/a7e1e12d-f8e8-40cd-bc1f-57973a4a4a6d/resource/9aa29243-c54c-4084-bc3d-c44a75c9bd7e/download/dados-dos-praas-de-pedgio.csv";
  public static final String JSON_URL="https://dados.antt.gov.br/api/3/action/datastore_search?resource_id=9aa29243-c54c-4084-bc3d-c44a75c9bd7e&limit=2000";
+ public static final String DIRECT_JSON_URL="https://dados.antt.gov.br/dataset/a7e1e12d-f8e8-40cd-bc1f-57973a4a4a6d/resource/d400debd-8058-4971-9625-8b614b08cf9c/download/dados-dos-praas-de-pedgio.json";
  public static final String DATASTORE_URL="https://dados.antt.gov.br/pt_BR/datastore/dump/9aa29243-c54c-4084-bc3d-c44a75c9bd7e?bom=True";
  public enum Status { ACTIVE, INACTIVE, UNKNOWN }
  public record Plaza(String concession,String name,String road,String uf,int kmMeters,String municipality,String lane,String direction,Status status,LocalDate deactivation,Integer referenceYear,String latitude,String longitude,Instant retrievedAt){
@@ -75,10 +76,46 @@ public final class NationalPlazaCatalog {
  }
  public static Catalog fetch()throws java.io.IOException{return parse(fetchText(),Instant.now());}
  public static String fetchText()throws java.io.IOException{
-  // Both URLs are official representations of the same CKAN resource.
-  try{return fetchValidated(NationalPlazaCatalog::download);}catch(java.io.IOException previous){
-   try{return jsonCsv(download(JSON_URL));}catch(java.io.IOException|RuntimeException ex){throw new java.io.IOException(previous.getMessage()+"; CKAN JSON: "+ex.getMessage(),ex);}
+  return fetchAll(NationalPlazaCatalog::download);
+ }
+ static String fetchAll(Download transport)throws java.io.IOException{
+  // Prefer the independently published JSON file, not the CKAN API wrapper.
+  var errors=new ArrayList<String>();
+  try{return directJsonCsv(transport.get(DIRECT_JSON_URL));}catch(java.io.IOException|RuntimeException ex){errors.add("JSON oficial: "+diagnostic(ex));}
+  try{return fetchValidated(transport);}catch(java.io.IOException ex){errors.add(ex.getMessage());}
+  try{return jsonCsv(transport.get(JSON_URL));}catch(java.io.IOException|RuntimeException ex){errors.add("CKAN JSON: "+diagnostic(ex));}
+  throw new java.io.IOException("Nenhuma base ANTT válida: "+String.join("; ",errors));
+ }
+ private static String diagnostic(Exception ex){return ex.getClass().getSimpleName()+": "+(ex.getMessage()==null?"resposta incompatível com o formato esperado":ex.getMessage());}
+ static String directJsonCsv(String json){
+  if(json.length()>8_000_000)throw new IllegalArgumentException("JSON extenso");
+  Object root=new RoutingClient.Json(json.replaceFirst("^\\uFEFF","")).read();
+  Object value=root;
+  if(root instanceof Map<?,?> m){
+   var arrays=m.entrySet().stream().filter(e->Set.of("resultado","result","records","data").contains(norm(String.valueOf(e.getKey())))&&e.getValue() instanceof List<?>).toList();
+   if(arrays.size()!=1)throw new IllegalArgumentException("Envelope JSON ANTT incompatível");
+   value=arrays.get(0).getValue();
   }
+  if(!(value instanceof List<?> rows)||rows.isEmpty()||rows.size()>20000)throw new IllegalArgumentException("Registros JSON ANTT inválidos");
+  var out=new StringBuilder(String.join(";",REQUIRED)).append('\n');
+  for(var row:rows){
+   if(!(row instanceof Map<?,?> m))throw new IllegalArgumentException("Registro JSON ANTT inválido");
+   var values=new HashMap<String,Object>();
+   for(var e:m.entrySet()){
+    String k=norm(String.valueOf(e.getKey()));if(k.equals("municipal"))k="municipio";
+    if(values.containsKey(k))throw new IllegalArgumentException("Campo ambíguo: "+k);
+    values.put(k,e.getValue());
+   }
+   if(!values.keySet().containsAll(REQUIRED))throw new IllegalArgumentException("Campos oficiais ausentes");
+   var cells=new ArrayList<String>();for(var k:REQUIRED){Object v=values.get(k);String s;
+    if(v==null)s="";else if(v instanceof String st)s=st;else if(v instanceof Number num)s=BigDecimal.valueOf(num.doubleValue()).stripTrailingZeros().toPlainString();else throw new IllegalArgumentException("Tipo JSON ANTT inválido");
+    cells.add(quoteCsv(s));
+   }
+   out.append(String.join(";",cells)).append('\n');
+  }
+  String csv=out.toString();var cat=parse(csv,Instant.now());
+  if(cat.plazas().isEmpty()||cat.rejected()>cat.plazas().size()/10)throw new IllegalArgumentException("JSON oficial incompleto: "+cat.plazas().size()+" válidas; "+cat.rejected()+" rejeitadas");
+  return csv;
  }
  static String jsonCsv(String json){
   if(json.length()>8_000_000||!(new RoutingClient.Json(json).read() instanceof Map<?,?> root)||!Boolean.TRUE.equals(root.get("success"))||!(root.get("result") instanceof Map<?,?> result)||!(result.get("records") instanceof List<?> records)||!(result.get("fields") instanceof List<?> fields)||!(result.get("total") instanceof Number total)||records.isEmpty()||total.doubleValue()!=records.size()||records.size()>2000)throw new IllegalArgumentException("JSON CKAN incompleto ou inválido");
@@ -105,7 +142,7 @@ public final class NationalPlazaCatalog {
   throw new java.io.IOException("ANTT sem representação válida: "+String.join("; ",errors));
  }
  private static String download(String url)throws java.io.IOException{
-  var c=(javax.net.ssl.HttpsURLConnection)new java.net.URL(url).openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(15000);c.setRequestProperty("Accept",url.equals(JSON_URL)?"application/json":"text/csv, application/octet-stream");c.setRequestProperty("User-Agent","PontoPedagio/0.0.21");
+  var c=(javax.net.ssl.HttpsURLConnection)new java.net.URL(url).openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(15000);c.setRequestProperty("Accept",(url.equals(JSON_URL)||url.equals(DIRECT_JSON_URL))?"application/json":"text/csv, application/octet-stream");c.setRequestProperty("User-Agent","PontoPedagio/0.0.21");
   try{if(c.getResponseCode()!=200)throw new java.io.IOException("Base ANTT indisponível: HTTP "+c.getResponseCode());
    try(var in=c.getInputStream();var out=new java.io.ByteArrayOutputStream()){byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(out.size()+n>8_000_000)throw new java.io.IOException("Base extensa");out.write(b,0,n);}byte[] bytes=out.toByteArray();try{return java.nio.charset.StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString();}catch(java.nio.charset.CharacterCodingException ex){return new String(bytes,java.nio.charset.StandardCharsets.ISO_8859_1);}}
   }finally{c.disconnect();}

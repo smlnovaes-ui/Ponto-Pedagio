@@ -25,6 +25,20 @@ public class NationalPlazaCatalogTest{
   String fallback=fetchValidated(url->{calls.add(url);return url.equals(URL)?"<html>invalid</html>":alternate;});
   check(fallback.equals(alternate));check(calls.equals(List.of(URL,DATASTORE_URL)));
   try{fetchValidated(url->"<html>invalid</html>");throw new AssertionError();}catch(java.io.IOException e){check(e.getMessage().contains("Datastore"));}
+  String record="{\"concessionaria\":\"Operadora QA\",\"praca_de_pedagio\":\"P6 QA\",\"ano_do_pnv_snv\":2026,\"rodovia\":\"BR-116\",\"uf\":\"SP\",\"km_m\":86.9,\"municipio\":\"Cidade QA\",\"tipo_de_pista\":\"Principal\",\"sentido\":\"Crescente\",\"situacao\":\"Ativo\",\"data_da_inativacao\":null,\"latitude\":-22.9,\"longitude\":-45.36}";
+  String direct="{\"Resultado\":["+record+"]}";
+  var jsonCat=parse(directJsonCsv(direct),Instant.EPOCH);check(jsonCat.plazas().size()==1);check(jsonCat.plazas().get(0).kmMeters()==86900);
+  check(parse(directJsonCsv("["+record.replace("municipio","municipal")+"]"),Instant.EPOCH).plazas().size()==1);
+  reject(()->directJsonCsv("<html>erro</html>"));
+  reject(()->directJsonCsv("{\"Resultado\":[]}"));
+  reject(()->directJsonCsv("["+record.replace("municipio","campo_ausente")+"]"));
+  calls.clear();
+  check(fetchAll(url->{calls.add(url);return direct;}).equals(directJsonCsv(direct)));
+  check(calls.equals(List.of(DIRECT_JSON_URL)));
+  calls.clear();
+  check(fetchAll(url->{calls.add(url);return url.equals(URL)?alternate:"<html>invalid</html>";}).equals(alternate));
+  check(calls.equals(List.of(DIRECT_JSON_URL,URL)));
+  try{fetchAll(url->"<html>invalid</html>");throw new AssertionError();}catch(java.io.IOException e){check(e.getMessage().contains("JSON oficial"));check(e.getMessage().contains("CKAN JSON"));}
   System.out.println(n+" verificações de descoberta nacional aprovadas");
  }
 }

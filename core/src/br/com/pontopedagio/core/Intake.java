@@ -104,7 +104,7 @@ public final class Intake {
  private long reconstructionRevision=-1;
  public Optional<ReportDocument.Data> reconstructionData(){return reconstructionRevision==session.revision()?Optional.ofNullable(reconstructed):Optional.empty();}
  /** Separate provenance: no statement transaction, debit or fake receipt is created. */
- public boolean acceptReconstruction(long expectedRevision, List<ReportDocument.Passage> passages){
+ boolean acceptReconstruction(long expectedRevision, List<ReportDocument.Passage> passages){
   if(expectedRevision!=session.revision()||!value(Field.DOCUMENT).equals("Não tenho")||!selectedPassages.isEmpty()||next().status()!=Status.PROCESS||!next().message().startsWith("Associar")||passages.isEmpty())return false;
   var ids=new HashSet<String>();
   for(var p:passages)if(p.gate().provenance()!=ReportGate.Provenance.RECONSTRUCTED||!p.gate().confirmed()||p.gate().officialCents()==null||p.gate().officialCents()<0||!ids.add(p.gate().id()))return false;

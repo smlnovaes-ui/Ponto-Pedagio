@@ -1,4 +1,4 @@
-package br.com.pontopedagio.app;
+package br.com.pontopedagio.core;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import br.com.pontopedagio.core.*;
@@ -36,7 +36,7 @@ public class MoreiraSnapshotPdfTest {
   assertTrue(s.contains("SOURCE_3=https://anttlegis.antt.gov.br/"));
   assertTrue(s.contains("SOURCE_4=https://rodovias.motiva.com.br/"));
   String[] p=s.lines().filter(x->x.startsWith("TARIFF_INTEGRAL=")).findFirst().orElseThrow().split("R\\$ ");
-  assertEquals("17,10",p[1]); return 1710;
+  return new java.math.BigDecimal(p[1].replace(',','.')).movePointRight(2).longValueExact();
  }
  private static double meters(GeoRouteMatcher.Coordinate a, GeoRouteMatcher.Coordinate b) { return Math.hypot((b.lon()-a.lon())*111195*Math.cos(Math.toRadians(a.lat())),(b.lat()-a.lat())*111195); }
  private static double pathMeters(List<GeoRouteMatcher.Coordinate> p) { double d=0; for(int k=1;k<p.size();k++) d+=meters(p.get(k-1),p.get(k)); return d; }
@@ -56,7 +56,7 @@ public class MoreiraSnapshotPdfTest {
  }
  @Test public void controlledOfficialSnapshotEmitsPdf() throws Exception {
   var ctx=InstrumentationRegistry.getInstrumentation().getTargetContext();
-  var audit=new StringBuilder("QA snapshot datado; sem consulta ao vivo.\n");
+  var audit=new StringBuilder("QA controlado: linhas injetadas para testar EDITOR e valores; proximidade geográfica apenas, não prova de cobrança.\n");
   try {
    var i=new Intake();
    i.answer(Nexus.Field.APPOINTMENT,
@@ -83,11 +83,9 @@ public class MoreiraSnapshotPdfTest {
     assertTrue(pathMeters(trip.outbound().alternatives().get(0).points())>100000);
     assertTrue(pathMeters(trip.inbound().alternatives().get(0).points())>100000);
     i.acceptRoundTrip(req,trip); i.chooseRouteHypothesis(0); i.chooseReturnHypothesis(0);
-    var all=new ArrayList<GeoRouteMatcher.Coordinate>();
-    all.addAll(trip.outbound().alternatives().get(0).points()); all.addAll(trip.inbound().alternatives().get(0).points());
+    var outbound=trip.outbound().alternatives().get(0).points(); var inbound=trip.inbound().alternatives().get(0).points();
     var p6=new GeoRouteMatcher.Coordinate(-22.930364,-45.360711);
-    double nearest=all.stream().mapToDouble(c->meters(c,p6)).min().orElse(Double.MAX_VALUE);
-    assertTrue("rota não cruza o corredor de Moreira César: "+nearest,nearest<5000);
+    for(var leg:List.of(outbound,inbound)){double nearest=leg.stream().mapToDouble(c->meters(c,p6)).min().orElse(Double.MAX_VALUE);assertTrue("rota não se aproxima do corredor de referência: "+nearest,nearest<5000);}
    }
    long cents=tariff(fixture()); var rows=List.of(
     row("CRESCENTE",cents,LocalDateTime.of(2026,12,3,9,30)),
@@ -99,7 +97,7 @@ public class MoreiraSnapshotPdfTest {
    assertTrue(preview.data().passages().stream().allMatch(x->x.gate().officialCents()==1710));
    byte[] pdf=i.reportPdf(i.approveReport(preview)); assertTrue(pdf.length>1000);
    Files.write(new File(ctx.getFilesDir(),"moreira-snapshot-qa.pdf").toPath(),pdf);
-   audit.append("SNAPSHOT_OFFICIAL_EVIDENCE; P06; 2 sentidos; total=3420; pdf=").append(pdf.length).append(" bytes\n");
+   audit.append("SNAPSHOT_FIXTURE; P06; duas linhas de teste; total=3420; pdf=").append(pdf.length).append(" bytes\n");
   } finally {
    Files.write(new File(ctx.getFilesDir(),"moreira-snapshot-auditoria.txt").toPath(),audit.toString().getBytes(StandardCharsets.UTF_8));
    System.out.println(audit);

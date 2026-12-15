@@ -1,4 +1,4 @@
-name: Moreira César - QA snapshot oficial
+name: Moreira César - QA PDF com dados controlados
 on:
   workflow_dispatch:
   push:
@@ -65,7 +65,7 @@ jobs:
             adb shell -T 'run-as br.com.pontopedagio.qa tar -xf - -C files/tiles' < /tmp/ponto-native-tiles.tar
             adb shell -T 'run-as br.com.pontopedagio.qa sh -c "cat > files/valhalla-test.json"' < /tmp/valhalla-test.json
             mkdir -p qa-dist
-            adb shell am instrument -w -r -e class br.com.pontopedagio.app.MoreiraSnapshotPdfTest br.com.pontopedagio.qa.test/androidx.test.runner.AndroidJUnitRunner | tee qa-dist/snapshot-result.txt
+            adb shell am instrument -w -r -e class br.com.pontopedagio.core.MoreiraSnapshotPdfTest br.com.pontopedagio.qa.test/androidx.test.runner.AndroidJUnitRunner | tee qa-dist/snapshot-result.txt
             adb exec-out run-as br.com.pontopedagio.qa cat files/moreira-snapshot-auditoria.txt > qa-dist/moreira-snapshot-auditoria.txt
             cat qa-dist/moreira-snapshot-auditoria.txt
             grep -F 'OK (1 test)' qa-dist/snapshot-result.txt
