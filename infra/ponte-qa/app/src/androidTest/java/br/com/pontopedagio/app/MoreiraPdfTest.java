@@ -26,7 +26,8 @@ public class MoreiraPdfTest {
   byte[] bytes=Files.readAllBytes(new File(dir,name).toPath());
   var hex=new StringBuilder();for(byte b:java.security.MessageDigest.getInstance("SHA-256").digest(bytes))hex.append(String.format(Locale.ROOT,"%02x",b&255));String hash=hex.toString();
   if(!source.equals(entry.getString("url"))||bytes.length!=entry.getInt("bytes")||!hash.equals(entry.getString("sha256")))throw new IOException("Captura alterada: "+name);
-  return new String(bytes,StandardCharsets.UTF_8);
+  String contentType=entry.optString("content_type","").toLowerCase(Locale.ROOT);
+  return new String(bytes,contentType.contains("iso-8859-1")?StandardCharsets.ISO_8859_1:StandardCharsets.UTF_8);
  }
  @Test public void reconstructedRoundTrip() throws Exception{
   var ctx=InstrumentationRegistry.getInstrumentation().getTargetContext();
