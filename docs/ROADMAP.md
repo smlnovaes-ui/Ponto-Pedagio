@@ -129,3 +129,9 @@ Não iniciar funcionalidades a partir de requisitos não confirmados. Validar sa
 - [ ] Executar provas reais, converter dados CNEFE, medir cobertura e desempenho, integrar ao APK principal e homologar no S26. Manter servidor opcional até aprovação.
 
 - [ ] Ponte Rio–Niterói — QA isolado utilizando código do aplicativo, roteamento nativo, cruzamento e fontes ao vivo, auditoria e PDF; homologação antes de ampliar rotas. Sem alteração da versão estável.
+
+## QA Moreira César — 15/12/2026 (branch experimental)
+- Meta: identificar uma cobrança por sentido na BR-116, P06, tarifa integral na data do atendimento QA (03/12/2026), total de referência R$ 34,20, sem fixar a tarifa no motor operacional.
+- Adicionado suporte ao arquivo JSON independente publicado pela ANTT, com validação de schema, campos e fallback CSV/Datastore/CKAN. Fonte: https://dados.antt.gov.br/dataset/praca-de-pedagio/resource/d400debd-8058-4971-9625-8b614b08cf9c
+- Núcleo JVM: suíte core/test.sh aprovada; 33 verificações no catálogo nacional. Android com dados controlados: https://github.com/smlnovaes-ui/Ponto-Pedagio/actions/runs/49567561095 — aprovado (PDF e proximidade de cada rota; linhas de teste injetadas, não certifica travessias). O valor é extraído do fixture, não fixado no leitor. Restaurado acesso restrito ao método de aceitação de reconstrução.
+- Android ao vivo: https://github.com/smlnovaes-ui/Ponto-Pedagio/actions/runs/49567561122 — compilou, porém os 4 caminhos de aquisição não retornaram dados aceitos pelo leitor; nenhuma emissão auditada. Próximo: diagnosticar Content-Type, tamanho, estrutura e status HTTP sem assumir que toda resposta JSON inválida seja HTML. Captura integral verificável, cruzamento do trace por sentido e validação das tarifas permanecem pendentes. Poços = cobertura incompleta; BH em espera. Main/0.0.68 preservados.
