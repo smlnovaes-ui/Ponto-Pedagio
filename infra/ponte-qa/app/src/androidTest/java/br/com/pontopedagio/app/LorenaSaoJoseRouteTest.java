@@ -71,10 +71,10 @@ public final class LorenaSaoJoseRouteTest {
         File manifestFile = new File(dir, "manifest.json");
         File jsonFile = new File(dir, "catalog.json");
         if (manifestFile.isFile() && jsonFile.isFile()) {
-            var manifest = new JSONObject(Files.readString(manifestFile.toPath(), StandardCharsets.UTF_8));
+            var manifest = new JSONObject(new String(Files.readAllBytes(manifestFile.toPath()), StandardCharsets.UTF_8));
             if (manifest.optBoolean("complete", false)) {
                 return NationalPlazaCatalog.parseOfficialJson(
-                        Files.readString(jsonFile.toPath(), StandardCharsets.UTF_8),
+                        new String(Files.readAllBytes(jsonFile.toPath()), StandardCharsets.UTF_8),
                         Instant.parse(manifest.getString("captured_at")));
             }
         }
