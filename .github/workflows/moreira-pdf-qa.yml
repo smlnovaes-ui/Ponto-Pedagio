@@ -101,10 +101,7 @@ jobs:
             adb shell -T 'run-as br.com.pontopedagio.qa tar -xf - -C files/tiles' < /tmp/ponto-native-tiles.tar
             adb shell -T 'run-as br.com.pontopedagio.qa sh -c "cat > files/valhalla-test.json"' < /tmp/valhalla-test.json
             mkdir -p qa-dist
-            if [ "${{ matrix.source }}" = capture ]; then
-              adb shell run-as br.com.pontopedagio.qa mkdir -p files/official-capture
-              tar -C qa-dist/official-capture -cf - . | adb shell -T 'run-as br.com.pontopedagio.qa tar -xf - -C files/official-capture'
-            fi
+            if [ "${{ matrix.source }}" = capture ]; then adb shell run-as br.com.pontopedagio.qa mkdir -p files/official-capture && tar -C qa-dist/official-capture -cf - . | adb shell -T 'run-as br.com.pontopedagio.qa tar -xf - -C files/official-capture'; fi
             adb shell am instrument -e sourceMode ${{ matrix.source }} -w -r -e class br.com.pontopedagio.app.MoreiraPdfTest br.com.pontopedagio.qa.test/androidx.test.runner.AndroidJUnitRunner | tee qa-dist/native-result.txt
             adb exec-out run-as br.com.pontopedagio.qa cat files/moreira-auditoria.txt > qa-dist/moreira-auditoria.txt
             cat qa-dist/moreira-auditoria.txt
