@@ -107,6 +107,9 @@ jobs:
             adb shell am instrument -e sourceMode ${{ matrix.source }} -w -r -e class br.com.pontopedagio.app.MoreiraPdfTest br.com.pontopedagio.qa.test/androidx.test.runner.AndroidJUnitRunner | tee qa-dist/native-result.txt
             for mode in partial complete none; do adb exec-out run-as br.com.pontopedagio.qa cat files/moreira-$mode-auditoria.txt > qa-dist/moreira-$mode-auditoria.txt || true; done
             grep -F 'OK (3 tests)' qa-dist/native-result.txt
+            adb shell am instrument -w -r -e class br.com.pontopedagio.app.LorenaSaoJoseRouteTest br.com.pontopedagio.qa.test/androidx.test.runner.AndroidJUnitRunner | tee qa-dist/route-result.txt
+            grep -F 'OK (1 test)' qa-dist/route-result.txt
+            adb exec-out run-as br.com.pontopedagio.qa cat files/lorena-sjc-route.txt > qa-dist/lorena-sjc-route.txt
             for mode in partial complete none; do adb exec-out run-as br.com.pontopedagio.qa cat files/moreira-$mode.pdf > qa-dist/moreira-$mode.pdf; done
       - name: Verify the three PDFs and offline blocks
         run: |
@@ -123,6 +126,9 @@ jobs:
           grep -F 'Percurso reconstruído' qa-dist/moreira-partial.txt
           grep -F 'Percurso reconstruído' qa-dist/moreira-none.txt
           if grep -F 'Percurso reconstruído' qa-dist/moreira-complete.txt; then exit 1; fi
+          grep -F 'ROUTE QA PASS Lorena-SJC ida=BR-116/P06 volta=BR-116/P06' qa-dist/lorena-sjc-route.txt
+          grep -F 'IDA praça=' qa-dist/lorena-sjc-route.txt
+          grep -F 'VOLTA praça=' qa-dist/lorena-sjc-route.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
