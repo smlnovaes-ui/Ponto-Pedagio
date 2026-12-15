@@ -492,7 +492,8 @@ public final class MainActivity extends Activity {
   new Thread(()->{
    br.com.pontopedagio.core.RouteWorkflow.RoundTrip result;
    try{
-    var selectedOrigin=addressSelections.get(Nexus.Field.ORIGIN),selectedDestination=addressSelections.get(Nexus.Field.DESTINATION);
+    br.com.pontopedagio.core.AddressSuggestion selectedOrigin=addressSelections.get(Nexus.Field.ORIGIN);
+    br.com.pontopedagio.core.AddressSuggestion selectedDestination=addressSelections.get(Nexus.Field.DESTINATION);
     if(selectedOrigin!=null&&selectedDestination!=null){
      var ida=br.com.pontopedagio.core.RouteWorkflow.researchPoints(request.revision(),selectedOrigin.point(),selectedDestination.point(),providers.router(),null,br.com.pontopedagio.core.RoutingClient::https);
      var volta=request.returnsDriving()?br.com.pontopedagio.core.RouteWorkflow.researchPoints(request.revision(),selectedDestination.point(),selectedOrigin.point(),providers.router(),null,br.com.pontopedagio.core.RoutingClient::https):new br.com.pontopedagio.core.RouteWorkflow.Outcome(request.revision(),br.com.pontopedagio.core.RouteWorkflow.Status.ROUTE_PENDING,List.of(),"Retorno dirigindo não confirmado");
