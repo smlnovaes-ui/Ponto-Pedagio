@@ -1,0 +1,158 @@
+package br.com.pontopedagio.app;
+
+import androidx.test.platform.app.InstrumentationRegistry;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import br.com.pontopedagio.core.*;
+import org.json.JSONObject;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.time.Instant;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+import static org.junit.Assert.*;
+
+/**
+ * Stage-one Android QA: two public locations -> local route -> one physical toll plaza.
+ * This test deliberately stops before tariff approval and PDF emission.
+ */
+@RunWith(AndroidJUnit4.class)
+public final class LorenaSaoJoseRouteTest {
+    private static final String ROUTE_FILE = "lorena-sjc-route.txt";
+
+    private static Intake input() {
+        var i = new Intake();
+        i.answer(Nexus.Field.APPOINTMENT,
+                "Empresa: QA Ponto Pedágio\n" +
+                "CIA: QA\n" +
+                "Ass: QA-ROTA-SJC\n" +
+                "Data: 03/12/2026\n" +
+                "Aceite: 08:00\n" +
+                "Origem: Lorena - SP\n" +
+                "Destino: São José dos Campos - SP");
+        i.answer(Nexus.Field.REVIEW, "Confirmar dados");
+
+        // Exercise the real questionnaire instead of constructing an artificial route state.
+        for (int n = 0; n < 20; n++) {
+            var question = i.next().question();
+            if (question == null) break;
+            String answer = switch (question.field()) {
+                case DOCUMENT -> "Não tenho";
+                case DATE -> "2026-12-03";
+                case VEHICLE -> "Carro QA ABC1D23";
+                case CATEGORY -> MoreiraRoundTrip.CATEGORY;
+                case RETURN -> "Dirigindo";
+                case DEPARTURE -> "08:30";
+                case ROUTE -> "Não lembro";
+                case RETURN_ROUTE -> "Sim";
+                case RETURN_TIME -> "19:00";
+                case STAY -> "30";
+                default -> null;
+            };
+            if (answer == null) break;
+            if (question.field() == Nexus.Field.ROUTE) i.unknown(question.field());
+            else i.answer(question.field(), answer);
+        }
+        assertEquals("Não tenho", i.value(Nexus.Field.DOCUMENT));
+        assertEquals("Dirigindo", i.value(Nexus.Field.RETURN));
+        assertTrue("O caso não corresponde aos dois locais do teste", MoreiraRoundTrip.supports(i));
+        return i;
+    }
+
+    private static NationalPlazaCatalog.Catalog catalog(File files) throws Exception {
+        File dir = new File(files, "official-capture");
+        File manifestFile = new File(dir, "manifest.json");
+        File jsonFile = new File(dir, "catalog.json");
+        if (manifestFile.isFile() && jsonFile.isFile()) {
+            var manifest = new JSONObject(Files.readString(manifestFile.toPath(), StandardCharsets.UTF_8));
+            if (manifest.optBoolean("complete", false)) {
+                return NationalPlazaCatalog.parseOfficialJson(
+                        Files.readString(jsonFile.toPath(), StandardCharsets.UTF_8),
+                        Instant.parse(manifest.getString("captured_at")));
+            }
+        }
+        return NationalPlazaCatalog.fetch();
+    }
+
+    private static String physicalIdentity(NationalPlazaCatalog.Plaza p) {
+        return p.road() + "|" + p.uf() + "|" + p.kmMeters() + "|" +
+                NationalPlazaCatalog.norm(p.municipality()) + "|" +
+                NationalPlazaCatalog.norm(p.concession());
+    }
+
+    private static void assertOnlyMoreira(OpenRouting.Geometry route,
+                                          NationalPlazaCatalog.Catalog catalog,
+                                          String label,
+                                          StringBuilder report) {
+        assertTrue(label + " sem praça candidata", route.distanceMeters() > 80_000);
+        var candidates = RouteCorridor.discover(route, catalog, MoreiraRoundTrip.DAY, 150);
+        assertFalse(label + " não encontrou praça no corredor", candidates.isEmpty());
+
+        Set<String> physical = new LinkedHashSet<>();
+        for (var candidate : candidates) {
+            var p = candidate.plaza();
+            physical.add(physicalIdentity(p));
+            report.append(label).append(" praça=").append(p.name())
+                    .append(" rodovia=").append(p.road())
+                    .append(" km=").append(p.kmMeters())
+                    .append(" município=").append(p.municipality())
+                    .append(" sentido=").append(p.direction())
+                    .append(" concessionária=").append(p.concession()).append('\n');
+            assertTrue(label + " praça diferente de Moreira César",
+                    NationalPlazaCatalog.norm(p.name()).contains("moreira_cesar"));
+            assertEquals(label + " rodovia incorreta", "BR-116", p.road());
+            assertEquals(label + " UF incorreta", "SP", p.uf());
+            assertEquals(label + " km incorreto", 86_900, p.kmMeters());
+            assertEquals(label + " município incorreto", "pindamonhangaba",
+                    NationalPlazaCatalog.norm(p.municipality()));
+            assertEquals(label + " concessionária incorreta", "riosp",
+                    NationalPlazaCatalog.norm(p.concession()));
+        }
+        assertEquals(label + " encontrou mais de uma praça física", 1, physical.size());
+    }
+
+    @Test
+    public void twoLocationsFindMoreiraInBothDirections() throws Exception {
+        var context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        var report = new StringBuilder("QA rota Lorena-São José dos Campos; sem tarifa e sem PDF.\n");
+        var intake = input();
+        var request = intake.beginRouteResearch();
+
+        try (var local = new MoreiraAndroid(context)) {
+            var trip = local.routes(request);
+            assertTrue("A rota de ida não foi aceita", intake.acceptRoundTrip(request, trip));
+            assertEquals(RouteWorkflow.Status.ROUTE_CANDIDATES, trip.outbound().status());
+            assertEquals(RouteWorkflow.Status.ROUTE_CANDIDATES, trip.inbound().status());
+            assertFalse("Ida sem alternativa", trip.outbound().alternatives().isEmpty());
+            assertFalse("Volta sem alternativa", trip.inbound().alternatives().isEmpty());
+
+            var ida = trip.outbound().alternatives().get(0);
+            var volta = trip.inbound().alternatives().get(0);
+            assertTrue("Distância de ida incompatível", ida.distanceMeters() > 80_000 && ida.distanceMeters() < 140_000);
+            assertTrue("Distância de volta incompatível", volta.distanceMeters() > 80_000 && volta.distanceMeters() < 140_000);
+            assertTrue("Duração de ida inválida", ida.durationSeconds() > 0);
+            assertTrue("Duração de volta inválida", volta.durationSeconds() > 0);
+
+            var catalog = catalog(context.getFilesDir());
+            assertOnlyMoreira(ida, catalog, "IDA", report);
+            assertOnlyMoreira(volta, catalog, "VOLTA", report);
+
+            intake.chooseRouteHypothesis(0);
+            intake.chooseReturnHypothesis(0);
+            assertFalse("O teste de rota não pode emitir PDF", intake.metrics().pdfGenerated());
+            report.append("ROUTE QA PASS Lorena-SJC ida=BR-116/P06 volta=BR-116/P06 " )
+                    .append("distancia_ida_km=").append(String.format(Locale.ROOT, "%.1f", ida.distanceMeters() / 1000.0))
+                    .append(" distancia_volta_km=").append(String.format(Locale.ROOT, "%.1f", volta.distanceMeters() / 1000.0))
+                    .append(" pdf=nao_emitido\n");
+        }
+
+        Files.writeString(new File(context.getFilesDir(), ROUTE_FILE).toPath(), report.toString(), StandardCharsets.UTF_8);
+        System.out.println(report);
+    }
+}
