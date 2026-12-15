@@ -15,6 +15,11 @@ import static org.junit.Assert.*;
 @RunWith(AndroidJUnit4.class)
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
 public class MoreiraPdfTest {
+ private static void shell(android.app.UiAutomation ui,String cmd)throws IOException{
+  try(var in=new android.os.ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand(cmd))){
+   var buf=new byte[128];while(in.read(buf)!=-1){}
+  }
+ }
  private static void blocked(Intake i){try{i.reportPreview();fail("emissão sem auditoria");}catch(IllegalStateException expected){}}
  private static final Map<String,String> CAPTURE_FILES=Map.of(
   MoreiraRoundTrip.TABLE,"table.html",MoreiraRoundTrip.GEO,"geo.html",MoreiraRoundTrip.NOTICE,"notice.html",MoreiraRoundTrip.OPERATOR,"operator.html",MoreiraRoundTrip.ACT,"act.html");
@@ -106,6 +111,22 @@ public class MoreiraPdfTest {
     try{MoreiraAndroid.approve(i,preview,false);fail("Aprovação offline");}catch(IllegalStateException expected){}
     var approved=MoreiraAndroid.approve(i,preview,MoreiraAndroid.online(ctx));
     try{MoreiraAndroid.issue(i,approved,false);fail("PDF emitido offline");}catch(IllegalStateException expected){}
+    if(count==0&&"true".equals(InstrumentationRegistry.getArguments().getString("realOffline"))){
+     var ui=InstrumentationRegistry.getInstrumentation().getUiAutomation();
+     try{
+      shell(ui,"cmd connectivity airplane-mode enable");shell(ui,"svc wifi disable");shell(ui,"svc data disable");
+      long until=android.os.SystemClock.elapsedRealtime()+20000L;
+      while(MoreiraAndroid.online(ctx)&&android.os.SystemClock.elapsedRealtime()<until)android.os.SystemClock.sleep(250);
+      assertFalse("Emulador ainda tem rede validada após desligar rádio e Wi-Fi",MoreiraAndroid.online(ctx));
+      try{MoreiraAndroid.issue(i,approved,MoreiraAndroid.online(ctx));fail("PDF emitido com a rede realmente desligada");}
+      catch(IllegalStateException expected){log.append("rede_android_desligada=PDF_BLOQUEADO\n");}
+     }finally{
+      shell(ui,"cmd connectivity airplane-mode disable");shell(ui,"svc wifi enable");shell(ui,"svc data enable");
+      long until=android.os.SystemClock.elapsedRealtime()+40000L;
+      while(!MoreiraAndroid.online(ctx)&&android.os.SystemClock.elapsedRealtime()<until)android.os.SystemClock.sleep(500);
+     }
+    }
+
     var pdf=MoreiraAndroid.issue(i,approved,MoreiraAndroid.online(ctx));assertTrue(pdf.length>1000);
     Files.write(new File(ctx.getFilesDir(),"moreira-"+suffix+".pdf").toPath(),pdf);
     log.append("QA PASS "+suffix+" extrato="+count+" reconstruídas="+(2-count)+" total=3420 offline=bloqueado\n");

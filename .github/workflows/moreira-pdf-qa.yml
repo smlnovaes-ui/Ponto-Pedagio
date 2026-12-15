@@ -66,6 +66,20 @@ jobs:
           unzip -l infra/ponte-qa/app/build/outputs/apk/debug/app-debug.apk | grep 'lib/arm64-v8a/'
           unzip -l infra/ponte-qa/app/build/outputs/apk/debug/app-debug.apk | grep 'lib/x86_64/'
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 infra/ponte-qa/app/build/outputs/apk/debug/app-debug.apk
+      - name: Build isolated APK only for the emulator
+        if: github.ref == 'refs/heads/qa/ponto-rota-piloto'
+        working-directory: infra/ponte-qa
+        env:
+          PONTO_SIDE_BY_SIDE: '1'
+        run: |
+          mkdir -p /tmp/ponto-original-qa /tmp/ponto-pilot-qa
+          cp app/build/outputs/apk/debug/app-debug.apk /tmp/ponto-original-qa/
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk /tmp/ponto-original-qa/
+          gradle --no-daemon --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest
+          cp app/build/outputs/apk/debug/app-debug.apk /tmp/ponto-pilot-qa/
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk /tmp/ponto-pilot-qa/
+          cp /tmp/ponto-original-qa/app-debug.apk app/build/outputs/apk/debug/
+          cp /tmp/ponto-original-qa/app-debug-androidTest.apk app/build/outputs/apk/androidTest/debug/
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -104,10 +118,11 @@ jobs:
             adb shell -T 'run-as br.com.pontopedagio.qa sh -c "cat > files/valhalla-test.json"' < /tmp/valhalla-test.json
             mkdir -p qa-dist
             if [ "${{ matrix.source }}" = capture ]; then adb shell run-as br.com.pontopedagio.qa mkdir -p files/official-capture && tar -C qa-dist/official-capture -cf - . | adb shell -T 'run-as br.com.pontopedagio.qa tar -xf - -C files/official-capture'; fi
-            adb shell am instrument -e sourceMode ${{ matrix.source }} -w -r -e class br.com.pontopedagio.app.MoreiraPdfTest br.com.pontopedagio.qa.test/androidx.test.runner.AndroidJUnitRunner | tee qa-dist/native-result.txt
+            adb shell am instrument -e realOffline true -e sourceMode ${{ matrix.source }} -w -r -e class br.com.pontopedagio.app.MoreiraPdfTest br.com.pontopedagio.qa.test/androidx.test.runner.AndroidJUnitRunner | tee qa-dist/native-result.txt
             for mode in partial complete none; do adb exec-out run-as br.com.pontopedagio.qa cat files/moreira-$mode-auditoria.txt > qa-dist/moreira-$mode-auditoria.txt || true; done
             grep -F 'OK (3 tests)' qa-dist/native-result.txt
             for mode in partial complete none; do adb exec-out run-as br.com.pontopedagio.qa cat files/moreira-$mode.pdf > qa-dist/moreira-$mode.pdf; done
+            if [ -d /tmp/ponto-pilot-qa ]; then bash infra/ponte-qa/side_by_side_emulator.sh; fi
       - name: Verify the three PDFs and offline blocks
         run: |
           sudo apt-get install -y poppler-utils
@@ -122,15 +137,8 @@ jobs:
           done
           grep -F 'Percurso reconstruído' qa-dist/moreira-partial.txt
           grep -F 'Percurso reconstruído' qa-dist/moreira-none.txt
+          grep -F 'rede_android_desligada=PDF_BLOQUEADO' qa-dist/moreira-none-auditoria.txt
           if grep -F 'Percurso reconstruído' qa-dist/moreira-complete.txt; then exit 1; fi
-      - name: Verify the separate pilot package (no installable release)
-        if: github.ref == 'refs/heads/qa/ponto-rota-piloto'
-        working-directory: infra/ponte-qa
-        env:
-          PONTO_SIDE_BY_SIDE: '1'
-        run: |
-          gradle --no-daemon --stacktrace :app:processDebugMainManifest
-          grep -R -F 'package="br.com.pontopedagio.piloto"' app/build/intermediates/merged_manifest/debug/
       - uses: actions/upload-artifact@v4
         if: always()
         with:
