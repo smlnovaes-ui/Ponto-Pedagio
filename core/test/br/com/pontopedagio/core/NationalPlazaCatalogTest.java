@@ -29,6 +29,8 @@ public class NationalPlazaCatalogTest{
   String direct="{\"Resultado\":["+record+"]}";
   var jsonCat=parse(directJsonCsv(direct),Instant.EPOCH);check(jsonCat.plazas().size()==1);check(jsonCat.plazas().get(0).kmMeters()==86900);
   check(parse(directJsonCsv("["+record.replace("municipio","municipal")+"]"),Instant.EPOCH).plazas().size()==1);
+  check(parse(directJsonCsv("{\"Praças de Pedágio\":["+record+"]}"),Instant.EPOCH).plazas().size()==1);
+  reject(()->directJsonCsv("{\"Resultado\":["+record+"],\"Outra lista\":[]}"));
   reject(()->directJsonCsv("<html>erro</html>"));
   reject(()->directJsonCsv("{\"Resultado\":[]}"));
   reject(()->directJsonCsv("["+record.replace("municipio","campo_ausente")+"]"));

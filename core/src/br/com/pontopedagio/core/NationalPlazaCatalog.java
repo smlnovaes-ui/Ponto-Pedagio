@@ -93,7 +93,8 @@ public final class NationalPlazaCatalog {
   Object root;try{root=new RoutingClient.Json(json.replaceFirst("^\\uFEFF","")).read();}catch(IllegalArgumentException ex){throw new IllegalArgumentException("JSON oficial malformado; caracteres="+json.length(),ex);}
   Object value=root;
   if(root instanceof Map<?,?> m){
-   var arrays=m.entrySet().stream().filter(e->Set.of("resultado","result","records","data").contains(norm(String.valueOf(e.getKey())))&&e.getValue() instanceof List<?>).toList();
+   // The independent export may use a dataset-specific label. Require exactly one array and validate every record below.
+   var arrays=m.entrySet().stream().filter(e->e.getValue() instanceof List<?>).toList();
    if(arrays.size()!=1)throw new IllegalArgumentException("Envelope JSON ANTT incompatível");
    value=arrays.get(0).getValue();
   }
