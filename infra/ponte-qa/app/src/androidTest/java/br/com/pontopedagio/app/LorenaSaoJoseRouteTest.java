@@ -151,6 +151,12 @@ public final class LorenaSaoJoseRouteTest {
 
             intake.chooseRouteHypothesis(0);
             intake.chooseReturnHypothesis(0);
+            var tariff = local.research(intake, new Extractor.Statement("", List.of(), List.of()),
+                    catalog, MoreiraRoundTrip::https);
+            assertEquals("A tarifa deve aparecer nos dois sentidos", 2, tariff.rows().size());
+            assertTrue("P06 sem tarifa oficial validada",
+                    tariff.rows().stream().allMatch(row -> row.gate().officialCents() == 1710));
+            report.append("TARIFA QA PASS P06 Moreira César ida=R$17,10 volta=R$17,10; PDF não emitido.\n");
             assertFalse("O teste de rota não pode emitir PDF", intake.metrics().pdfGenerated());
             report.append("ROUTE QA PASS Lorena-SJC ida=BR-116/P06 volta=BR-116/P06 " )
                     .append("distancia_ida_km=").append(String.format(Locale.ROOT, "%.1f", ida.distanceMeters() / 1000.0))
