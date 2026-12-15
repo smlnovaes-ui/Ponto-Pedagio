@@ -20,7 +20,7 @@ public class MoreiraPdfTest {
  private static final Map<String,String> CAPTURE_FILES=Map.of(
   MoreiraRoundTrip.TABLE,"table.html",MoreiraRoundTrip.GEO,"geo.html",MoreiraRoundTrip.NOTICE,"notice.html",MoreiraRoundTrip.OPERATOR,"operator.html",MoreiraRoundTrip.ACT,"act.html");
  private static String capture(File dir,String name,String source)throws Exception{
-  var manifest=new org.json.JSONObject(Files.readString(new File(dir,"manifest.json").toPath()));
+  var manifest=new org.json.JSONObject(new String(Files.readAllBytes(new File(dir,"manifest.json").toPath()),StandardCharsets.UTF_8));
   if(!manifest.getBoolean("complete"))throw new IOException("Captura oficial incompleta");
   var entry=manifest.getJSONObject("documents").getJSONObject(name);
   byte[] bytes=Files.readAllBytes(new File(dir,name).toPath());
@@ -42,7 +42,7 @@ public class MoreiraPdfTest {
     if(answer==null)break;i.answer(q.field(),answer);
    }
    assertEquals("Não tenho",i.value(Nexus.Field.DOCUMENT));assertTrue(i.selectedPassages().isEmpty());blocked(i);
-   NationalPlazaCatalog.Catalog cat=null;if(captured){String raw=capture(dir,"catalog.json",NationalPlazaCatalog.DIRECT_JSON_URL);var manifest=new org.json.JSONObject(Files.readString(new File(dir,"manifest.json").toPath()));cat=NationalPlazaCatalog.parseOfficialJson(raw,Instant.parse(manifest.getString("captured_at")));log.append("Captura real do runner; não representa consulta ao vivo pelo Android.\n");}IOException catalogError=null;for(int attempt=0;attempt<3&&cat==null;attempt++){try{cat=NationalPlazaCatalog.fetch();}catch(IOException ex){catalogError=ex;log.append("ANTT tentativa ").append(attempt+1).append(": ").append(ex).append('\n');if(attempt<2)Thread.sleep(5000);}}if(cat==null)throw catalogError;log.append("ANTT: ").append(cat.plazas().size()).append(" praças\n");
+   NationalPlazaCatalog.Catalog cat=null;if(captured){String raw=capture(dir,"catalog.json",NationalPlazaCatalog.DIRECT_JSON_URL);var manifest=new org.json.JSONObject(new String(Files.readAllBytes(new File(dir,"manifest.json").toPath()),StandardCharsets.UTF_8));cat=NationalPlazaCatalog.parseOfficialJson(raw,Instant.parse(manifest.getString("captured_at")));log.append("Captura real do runner; não representa consulta ao vivo pelo Android.\n");}IOException catalogError=null;for(int attempt=0;attempt<3&&cat==null;attempt++){try{cat=NationalPlazaCatalog.fetch();}catch(IOException ex){catalogError=ex;log.append("ANTT tentativa ").append(attempt+1).append(": ").append(ex).append('\n');if(attempt<2)Thread.sleep(5000);}}if(cat==null)throw catalogError;log.append("ANTT: ").append(cat.plazas().size()).append(" praças\n");
    try(var engine=new Valhalla(new File(ctx.getFilesDir(),"valhalla-test.json").getAbsolutePath())){
     var req=i.beginRouteResearch();
     var trip=LocalRoutingBridge.trip(req.revision(),point("Lorena",MoreiraRoundTrip.LORENA),point("São José dos Campos",MoreiraRoundTrip.SJC),engine::routeRaw,req.returnsDriving());
