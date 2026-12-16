@@ -1,0 +1,285 @@
+package br.com.pontopedagio.core;
+
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Catálogo nacional normalizado de praças, cobrança e tarifas.
+ *
+ * A posição física vem da ANTT quando disponível; as tarifas podem vir de
+ * fontes oficiais estaduais/operadoras ou de uma fonte auxiliar nacional.
+ * Cada linha conserva a fonte e a data de coleta para auditoria.
+ */
+public final class NationalTollCatalog {
+ private NationalTollCatalog(){}
+
+ public enum SourceKind {
+  OFFICIAL_ANTT, OFFICIAL_STATE, OFFICIAL_OPERATOR, AUXILIARY, USER
+ }
+
+ public record Toll(
+  String id,
+  String name,
+  String concession,
+  String road,
+  String uf,
+  String municipality,
+  int kmMeters,
+  String regulator,
+  String direction,
+  String type,
+  String status,
+  Map<String,BigDecimal> tariffs,
+  LocalDate validFrom,
+  LocalDate validTo,
+  SourceKind sourceKind,
+  String sourceUrl,
+  Instant retrievedAt
+ ){
+  public Toll{
+   id=blank(id)?identityOf(name,road,uf,kmMeters,municipality):id.strip();
+   name=clean(name);concession=clean(concession);road=clean(road);
+   uf=clean(uf).toUpperCase(Locale.ROOT);municipality=clean(municipality);
+   regulator=clean(regulator);direction=clean(direction);type=clean(type);
+   status=clean(status);sourceUrl=clean(sourceUrl);
+   tariffs=tariffs==null?Map.of():Map.copyOf(tariffs);
+   sourceKind=sourceKind==null?SourceKind.AUXILIARY:sourceKind;
+   retrievedAt=retrievedAt==null?Instant.EPOCH:retrievedAt;
+   if(kmMeters<0)throw new IllegalArgumentException("KM inválido");
+  }
+  public boolean hasTariff(){return !tariffs.isEmpty();}
+  public BigDecimal carTariff(){
+   for(String key:List.of("categoria_1","categoria_1_automovel","1","carro","automovel"))
+    if(tariffs.containsKey(key))return tariffs.get(key);
+   return tariffs.values().stream().findFirst().orElse(null);
+  }
+ }
+
+ public record Catalog(
+  List<Toll> tolls,
+  Instant retrievedAt,
+  int rejected,
+  Set<String> coveredUfs
+ ){
+  public Catalog{
+   tolls=List.copyOf(tolls);
+   retrievedAt=retrievedAt==null?Instant.EPOCH:retrievedAt;
+   coveredUfs=Set.copyOf(coveredUfs==null?Set.of():coveredUfs);
+   if(rejected<0)throw new IllegalArgumentException("rejeitados inválidos");
+  }
+  public long withTariff(){return tolls.stream().filter(Toll::hasTariff).count();}
+  public boolean nationalCoverage(){return coveredUfs.containsAll(ALL_UFS);}
+ }
+
+ public record ParseResult(Catalog catalog,int rawRows,int rejected){
+  public ParseResult{
+   Objects.requireNonNull(catalog);
+   if(rawRows<0||rejected<0)throw new IllegalArgumentException("contagem inválida");
+  }
+ }
+
+ public static final Set<String> ALL_UFS=Set.of(
+  "AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG",
+  "PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"
+ );
+
+ private static final Pattern KM=Pattern.compile("(?i)(?:km\\s*)?([0-9]{1,4}(?:[.,][0-9]{1,3})?)");
+ private static final Pattern KM_PLUS=Pattern.compile("(?i)([0-9]{1,4})\\s*[+]\\s*([0-9]{1,3})");
+
+ public static ParseResult parsePedagioInfo(String raw,Instant retrievedAt,String sourceUrl){
+  Objects.requireNonNull(raw);Objects.requireNonNull(retrievedAt);
+  if(raw.length()>16_000_000)throw new IllegalArgumentException("resposta extensa");
+  Object root=new RoutingClient.Json(raw).read();
+  List<?> records=records(root);
+  if(records.isEmpty())throw new IllegalArgumentException("API sem registros");
+  Map<String,Builder> grouped=new LinkedHashMap<>();
+  int rejected=0;
+  for(Object value:records){
+   if(!(value instanceof Map<?,?> map)){rejected++;continue;}
+   Map<String,Object> row=normalizeMap(map);
+   try{
+    String name=first(row,"praca","praca_de_pedagio","nome","nome_da_praca","plaza");
+    String road=road(first(row,"rodovia","road","br","estrada"));
+    String uf=first(row,"uf","estado","state").toUpperCase(Locale.ROOT);
+    String municipality=first(row,"municipio","municipal","cidade","city");
+    int km=readKm(first(row,"km_m","km","quilometro","quilometragem","localizacao_raw","localizacao"));
+    if(name.isBlank()||road.isBlank()||!ALL_UFS.contains(uf)||km<0)throw new IllegalArgumentException("identidade incompleta");
+    String key=identityOf(name,road,uf,km,municipality);
+    Builder builder=grouped.computeIfAbsent(key,k->new Builder(name,road,uf,municipality,km));
+    builder.concession=first(row,"concessionaria","concession","grupo_controlador","operadora");
+    builder.regulator=first(row,"orgao_regulador","regulador","esfera");
+    builder.direction=first(row,"sentido","direcao","direction");
+    builder.type=first(row,"tipo","tipo_de_cobranca","forma_de_cobranca","modalidade");
+    if(builder.type.isBlank())builder.type=containsFreeFlow(builder.name)?"Free Flow":"Praça física";
+    builder.status=first(row,"situacao","status");
+    if(builder.status.isBlank())builder.status="Ativa";
+    builder.sourceUrl=first(row,"fonte_url","source_url","fonte","url");
+    if(builder.sourceUrl.isBlank())builder.sourceUrl=sourceUrl;
+    builder.kind=sourceUrl.contains("pedagio.info")?SourceKind.AUXILIARY:SourceKind.OFFICIAL_OPERATOR;
+    builder.validFrom=readDate(first(row,"vigencia","data_referencia","valid_from","inicio_vigencia"));
+    builder.validTo=readDate(first(row,"fim_vigencia","valid_to"));
+    String category=category(row);
+    BigDecimal value=readMoney(first(row,"valor_rs","valor","tarifa","preco","price"));
+    boolean exempt=truthy(first(row,"isento","exempt"));
+    if(!category.isBlank()&&value!=null&&!exempt)builder.tariffs.put(category,value);
+   }catch(RuntimeException ex){rejected++;}
+  }
+  List<Toll> out=grouped.values().stream().map(Builder::build).toList();
+  Set<String> ufs=new LinkedHashSet<>();out.forEach(t->ufs.add(t.uf()));
+  return new ParseResult(new Catalog(out,retrievedAt,rejected,ufs),records.size(),rejected);
+ }
+
+ public static Catalog fromAntt(NationalPlazaCatalog.Catalog source,String sourceUrl){
+  Objects.requireNonNull(source);
+  List<Toll> rows=new ArrayList<>();
+  for(var p:source.plazas()){
+   rows.add(new Toll(
+    identityOf(p.name(),p.road(),p.uf(),p.kmMeters(),p.municipality()),
+    p.name(),p.concession(),p.road(),p.uf(),p.municipality(),p.kmMeters(),
+    "ANTT",p.direction(),"Praça física",p.status().name(),Map.of(),
+    null,p.deactivation(),SourceKind.OFFICIAL_ANTT,sourceUrl,source.retrievedAt()));
+  }
+  Set<String> ufs=new LinkedHashSet<>();rows.forEach(t->ufs.add(t.uf()));
+  return new Catalog(rows,source.retrievedAt(),source.rejected(),ufs);
+ }
+
+ public static Catalog merge(Collection<Catalog> catalogs,Instant retrievedAt){
+  Map<String,Toll> merged=new LinkedHashMap<>();
+  int rejected=0;
+  for(Catalog catalog:catalogs)if(catalog!=null){
+   rejected+=catalog.rejected();
+   for(Toll incoming:catalog.tolls()){
+    String key=identity(incoming);
+    Toll existing=merged.get(key);
+    if(existing==null){merged.put(key,incoming);continue;}
+    Map<String,BigDecimal> tariffs=new LinkedHashMap<>(existing.tariffs());
+    tariffs.putAll(incoming.tariffs());
+    boolean incomingRicher=incoming.hasTariff()&&!existing.hasTariff();
+    Toll base=incomingRicher?incoming:existing;
+    String sources=joinSources(existing.sourceUrl(),incoming.sourceUrl());
+    SourceKind kind=incomingRicher?incoming.sourceKind():existing.sourceKind();
+    merged.put(key,new Toll(base.id(),prefer(base.name(),existing.name()),prefer(base.concession(),existing.concession()),
+     prefer(base.road(),existing.road()),prefer(base.uf(),existing.uf()),prefer(base.municipality(),existing.municipality()),
+     base.kmMeters(),prefer(base.regulator(),existing.regulator()),prefer(base.direction(),existing.direction()),
+     prefer(base.type(),existing.type()),prefer(base.status(),existing.status()),tariffs,
+     base.validFrom()!=null?base.validFrom():existing.validFrom(),base.validTo()!=null?base.validTo():existing.validTo(),
+     kind,sources,retrievedAt));
+   }
+  }
+  Set<String> ufs=new LinkedHashSet<>();merged.values().forEach(t->ufs.add(t.uf()));
+  return new Catalog(new ArrayList<>(merged.values()),retrievedAt,rejected,ufs);
+ }
+
+ public static String identity(Toll toll){return identityOf(toll.name(),toll.road(),toll.uf(),toll.kmMeters(),toll.municipality());}
+
+ public static String encode(Catalog catalog){
+  StringBuilder out=new StringBuilder("PONTO_PEDAGIO_CATALOGO_V1\\n");
+  out.append(catalog.retrievedAt()).append('\\n');
+  for(Toll t:catalog.tolls()){
+   String[] fields={t.id(),t.name(),t.concession(),t.road(),t.uf(),t.municipality(),Integer.toString(t.kmMeters()),
+    t.regulator(),t.direction(),t.type(),t.status(),tariffs(t.tariffs()),
+    t.validFrom()==null?"":t.validFrom().toString(),t.validTo()==null?"":t.validTo().toString(),
+    t.sourceKind().name(),t.sourceUrl(),t.retrievedAt().toString()};
+   for(int i=0;i<fields.length;i++){if(i>0)out.append('\\t');out.append(b64(fields[i]));}
+   out.append('\\n');
+  }
+  return out.toString();
+ }
+
+ public static Catalog decode(String encoded){
+  String[] lines=encoded.split("\\n",-1);
+  if(lines.length<2||!lines[0].equals("PONTO_PEDAGIO_CATALOGO_V1"))throw new IllegalArgumentException("snapshot desconhecido");
+  Instant retrieved=Instant.parse(lines[1].strip());
+  List<Toll> rows=new ArrayList<>();int rejected=0;
+  for(int i=2;i<lines.length;i++){
+   if(lines[i].isBlank())continue;
+   try{
+    String[] f=lines[i].split("\\t",-1);if(f.length!=17)throw new IllegalArgumentException("linha");
+    String[] v=new String[f.length];for(int j=0;j<f.length;j++)v[j]=unb64(f[j]);
+    rows.add(new Toll(v[0],v[1],v[2],v[3],v[4],v[5],Integer.parseInt(v[6]),v[7],v[8],v[9],v[10],
+     parseTariffs(v[11]),date(v[12]),date(v[13]),SourceKind.valueOf(v[14]),v[15],Instant.parse(v[16])));
+   }catch(RuntimeException ex){rejected++;}
+  }
+  Set<String> ufs=new LinkedHashSet<>();rows.forEach(t->ufs.add(t.uf()));
+  return new Catalog(rows,retrieved,rejected,ufs);
+ }
+
+ private static final class Builder{
+  final String name,road,uf,municipality;final int km;
+  String concession="",regulator="",direction="",type="",status="",sourceUrl="";SourceKind kind=SourceKind.AUXILIARY;
+  Map<String,BigDecimal> tariffs=new LinkedHashMap<>();LocalDate validFrom,validTo;
+  Builder(String n,String r,String u,String m,int k){name=n;road=r;uf=u;municipality=m;km=k;}
+  Toll build(){return new Toll(identityOf(name,road,uf,km,municipality),name,concession,road,uf,municipality,km,regulator,direction,type,status,tariffs,validFrom,validTo,kind,sourceUrl,Instant.now());}
+ }
+
+ private static List<?> records(Object root){
+  if(root instanceof List<?> list)return list;
+  if(!(root instanceof Map<?,?> map))return List.of();
+  for(String key:List.of("results","tarifas","records","items","rows","data")){
+   Object value=map.get(key);if(value instanceof List<?> list)return list;
+   List<?> nested=records(value);if(!nested.isEmpty())return nested;
+  }
+  Object result=map.get("result");List<?> nested=records(result);if(!nested.isEmpty())return nested;
+  for(Object value:map.values()){nested=records(value);if(!nested.isEmpty())return nested;}
+  return List.of();
+ }
+
+ private static Map<String,Object> normalizeMap(Map<?,?> map){
+  Map<String,Object> out=new LinkedHashMap<>();
+  for(var e:map.entrySet())if(e.getKey()!=null)out.put(NationalPlazaCatalog.norm(String.valueOf(e.getKey())),e.getValue());
+  return out;
+ }
+ private static String first(Map<String,Object> row,String... keys){
+  for(String key:keys){Object value=row.get(NationalPlazaCatalog.norm(key));if(value!=null&&!String.valueOf(value).strip().isBlank())return String.valueOf(value).strip();}
+  return "";
+ }
+ private static String road(String value){
+  if(value.isBlank())return "";
+  try{return NationalPlazaCatalog.normalizeRoad(value);}catch(RuntimeException ex){
+   String normalized=value.toUpperCase(Locale.ROOT).replaceAll("\\s+","").replaceAll("([A-Z]{2})([0-9]{1,3})","$1-$2");
+   try{return NationalPlazaCatalog.normalizeRoad(normalized);}catch(RuntimeException ignored){return "";}
+  }
+ }
+ private static int readKm(String value){
+  if(value==null||value.isBlank())return -1;
+  Matcher plus=KM_PLUS.matcher(value);if(plus.find())return Integer.parseInt(plus.group(1))*1000+Integer.parseInt(plus.group(2));
+  Matcher m=KM.matcher(value);if(!m.find())return -1;
+  return new BigDecimal(m.group(1).replace(',','.')).movePointRight(3).intValue();
+ }
+ private static BigDecimal readMoney(String value){
+  if(value==null||value.isBlank())return null;
+  String s=value.replaceAll("[^0-9,.-]","");if(s.isBlank())return null;
+  if(s.contains(",")&&s.contains("."))s=s.replace(".","").replace(',','.');
+  else if(s.contains(","))s=s.replace(',','.');
+  try{return new BigDecimal(s).setScale(2,java.math.RoundingMode.HALF_UP);}catch(RuntimeException ex){return null;}
+ }
+ private static String category(Map<String,Object> row){
+  String value=first(row,"categoria_num","categoria","category","classe");
+  if(value.isBlank())return "";
+  String digits=value.replaceAll("[^0-9]","");
+  return digits.isBlank()?NationalPlazaCatalog.norm(value):"categoria_"+digits;
+ }
+ private static LocalDate readDate(String value){
+  if(value==null||value.isBlank())return null;
+  String v=value.strip();if(v.length()>=10&&v.substring(0,10).matches("[0-9]{4}-[0-9]{2}-[0-9]{2}"))try{return LocalDate.parse(v.substring(0,10));}catch(RuntimeException ignored){}
+  try{return LocalDate.parse(v,DateTimeFormatter.ofPattern("dd/MM/uuuu"));}catch(RuntimeException ignored){return null;}
+ }
+ private static boolean truthy(String value){return Set.of("1","true","sim","yes","isento").contains(NationalPlazaCatalog.norm(value));}
+ private static boolean containsFreeFlow(String value){String n=NationalPlazaCatalog.norm(value);return n.contains("free_flow")||n.contains("fluxo_livre");}
+ private static String tariffs(Map<String,BigDecimal> values){var out=new StringBuilder();for(var e:values.entrySet()){if(out.length()>0)out.append(',');out.append(e.getKey()).append('=').append(e.getValue().toPlainString());}return out.toString();}
+ private static Map<String,BigDecimal> parseTariffs(String value){var out=new LinkedHashMap<String,BigDecimal>();for(String part:value.split(",")){int ix=part.indexOf('=');if(ix<=0)continue;try{out.put(part.substring(0,ix),new BigDecimal(part.substring(ix+1)));}catch(RuntimeException ignored){}}return out;}
+ private static String b64(String value){return Base64.getEncoder().encodeToString(value.getBytes(StandardCharsets.UTF_8));}
+ private static String unb64(String value){return new String(Base64.getDecoder().decode(value),StandardCharsets.UTF_8);}
+ private static String identityOf(String name,String road,String uf,int km,String municipality){return NationalPlazaCatalog.norm(road)+"|"+uf+"|"+km+"|"+NationalPlazaCatalog.norm(name)+"|"+NationalPlazaCatalog.norm(municipality);}
+ private static String joinSources(String a,String b){if(a.equals(b)||b.isBlank())return a;if(a.isBlank())return b;return a+" | "+b;}
+ private static String prefer(String a,String b){return a==null||a.isBlank()?b:a;}
+ private static String clean(String v){return v==null?"":v.strip();}
+ private static boolean blank(String v){return v==null||v.isBlank();}
+ private static LocalDate date(String v){return v.isBlank()?null:LocalDate.parse(v);}
+}
