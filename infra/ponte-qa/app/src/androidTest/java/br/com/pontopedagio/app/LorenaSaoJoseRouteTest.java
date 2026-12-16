@@ -60,6 +60,10 @@ public final class LorenaSaoJoseRouteTest {
             if (question.field() == Nexus.Field.ROUTE) i.unknown(question.field());
             else i.answer(question.field(), answer);
         }
+        // The deliberately unknown route answer may end the questionnaire before the clock fields.
+        // The route test still has a fixed synthetic schedule for tariff matching.
+        i.answer(Nexus.Field.DEPARTURE, "08:30");
+        i.answer(Nexus.Field.RETURN_TIME, "19:00");
         assertEquals("Não tenho", i.value(Nexus.Field.DOCUMENT));
         assertEquals("Dirigindo", i.value(Nexus.Field.RETURN));
         assertTrue("O caso não corresponde aos dois locais do teste", MoreiraRoundTrip.supports(i));
