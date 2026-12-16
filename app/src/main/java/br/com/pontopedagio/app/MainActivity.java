@@ -492,11 +492,13 @@ public final class MainActivity extends Activity {
   var progress=new android.app.ProgressDialog(this);progress.setMessage("Investigando praças e fontes oficiais…");progress.setCancelable(false);progress.show();
   new Thread(()->{String message;try{
    var snapshot=br.com.pontopedagio.core.PlazaCache.load(getFilesDir().toPath().resolve("antt-plazas.csv"),java.time.Instant.now(),br.com.pontopedagio.core.NationalPlazaCatalog::fetchText);
-   var result=br.com.pontopedagio.core.RouteInvestigation.investigate(ida.get(),volta.orElse(null),day,snapshot.catalog(),br.com.pontopedagio.core.StatementInvestigation.PUBLIC,br.com.pontopedagio.core.SourceDiscovery::fetchTariff);
+   var national=new NationalCatalogRepository(this).load();
+   var routeCatalog=national.tolls().isEmpty()?snapshot.catalog():br.com.pontopedagio.core.NationalTollCatalog.toPlazaCatalog(national);
+   var result=br.com.pontopedagio.core.RouteInvestigation.investigate(ida.get(),volta.orElse(null),day,routeCatalog,br.com.pontopedagio.core.StatementInvestigation.PUBLIC,br.com.pontopedagio.core.SourceDiscovery::fetchTariff);
    StringBuilder out=new StringBuilder("Candidatos geográficos, não passagens confirmadas.\n");
    for(var leg:result.legs()){out.append("\n").append(leg.label()).append(": ").append(leg.plazas().size()).append(" candidatas\n");for(var p:leg.plazas()){if(out.length()>12000)break;out.append(p.plaza().name()).append(" — ").append(p.plaza().road()).append("/").append(p.plaza().uf()).append(" km ").append(p.plaza().kmMeters()/1000.0).append("\n");}}
    if(!records.isEmpty()){
-    var hints=br.com.pontopedagio.core.RouteStatementHints.inspect(records,result.legs(),snapshot.catalog());
+    var hints=br.com.pontopedagio.core.RouteStatementHints.inspect(records,result.legs(),routeCatalog);
     long candidates=hints.hints().stream().filter(h->h.status()==br.com.pontopedagio.core.RouteStatementHints.Status.CORRIDOR_CANDIDATE).count();
     out.append("\nExtrato: ").append(candidates).append(" de ").append(records.size()).append(" registros com posição candidata única no corredor. Sequência ").append(hints.sequenceCompatible()?"compatível":"pendente").append(". Nenhuma associação alterada.\n");
    }
