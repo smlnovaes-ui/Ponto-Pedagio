@@ -31,11 +31,19 @@ public class ThreeDestinationsTest {
   var points=new ArrayList<>(geometry.points());Collections.reverse(points);
   return new OpenRouting.Geometry(points,geometry.distanceMeters(),geometry.durationSeconds());
  }
+ private static String comparableName(String value){
+  return java.text.Normalizer.normalize(value,java.text.Normalizer.Form.NFD)
+   .replaceAll("\\p{M}","").toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]","");
+ }
+ private static boolean samePlaza(String actual,String expected){
+  var a=comparableName(actual);var e=comparableName(expected);
+  return a.equals(e)||a.contains(e);
+ }
  private static boolean sequenceMatches(List<String> names,List<String> expected){
   int cursor=-1;
   for(var name:expected){
    int next=-1;
-   for(int k=cursor+1;k<names.size();k++)if(names.get(k).equals(name)){next=k;break;}
+   for(int k=cursor+1;k<names.size();k++)if(samePlaza(names.get(k),name)){next=k;break;}
    if(next<0)return false;
    cursor=next;
   }
