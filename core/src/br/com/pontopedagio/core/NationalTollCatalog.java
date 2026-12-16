@@ -125,9 +125,9 @@ public final class NationalTollCatalog {
     builder.validFrom=readDate(first(row,"vigencia","data_referencia","valid_from","inicio_vigencia"));
     builder.validTo=readDate(first(row,"fim_vigencia","valid_to"));
     String category=category(row);
-    BigDecimal value=readMoney(first(row,"valor_rs","valor","tarifa","preco","price"));
+    BigDecimal tariffValue=readMoney(first(row,"valor_rs","valor","tarifa","preco","price"));
     boolean exempt=truthy(first(row,"isento","exempt"));
-    if(!category.isBlank()&&value!=null&&!exempt)builder.tariffs.put(category,value);
+    if(!category.isBlank()&&tariffValue!=null&&!exempt)builder.tariffs.put(category,tariffValue);
    }catch(RuntimeException ex){rejected++;}
   }
   List<Toll> out=grouped.values().stream().map(Builder::build).toList();
