@@ -27,7 +27,7 @@ public class RegionalPlazaCatalogTest {
    "Caldas","dupla","ambos",NationalPlazaCatalog.Status.ACTIVE,null,2026,
    "-21.947222","-46.343889",now);
   ok(RegionalPlazaCatalog.merge(new NationalPlazaCatalog.Catalog(List.of(duplicate),0,now)).plazas().size()==31);
-  var federalJacarei=new NationalPlazaCatalog.Plaza("ANTT","Jacareí","BR-116","SP",165100,
+  var federalJacarei=new NationalPlazaCatalog.Plaza("RIOSP","Jacareí","BR-116","SP",165100,
    "Jacareí","dupla","ambos",NationalPlazaCatalog.Status.ACTIVE,null,2026,
    "-23.40","-46.20",now);
   var corrected=RegionalPlazaCatalog.merge(new NationalPlazaCatalog.Catalog(List.of(federalJacarei),0,now));
