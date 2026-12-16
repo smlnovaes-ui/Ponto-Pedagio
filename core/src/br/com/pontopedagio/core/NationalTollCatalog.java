@@ -243,7 +243,11 @@ public final class NationalTollCatalog {
   if(value.isBlank())return "";
   try{return NationalPlazaCatalog.normalizeRoad(value);}catch(RuntimeException ex){
    String normalized=value.toUpperCase(Locale.ROOT).replaceAll("\\s+","").replaceAll("([A-Z]{2})([0-9]{1,3})","$1-$2");
-   try{return NationalPlazaCatalog.normalizeRoad(normalized);}catch(RuntimeException ignored){return "";}
+   try{return NationalPlazaCatalog.normalizeRoad(normalized);}catch(RuntimeException ignored){
+    Matcher code=Pattern.compile("(?i)([A-Z]{2})[- ]?([0-9]{1,3})").matcher(value);
+    if(code.find())try{return NationalPlazaCatalog.normalizeRoad(code.group(1)+"-"+code.group(2));}catch(RuntimeException ignoredAgain){}
+    return "";
+   }
   }
  }
  private static int readKm(String value){
