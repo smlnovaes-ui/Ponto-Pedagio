@@ -42,7 +42,7 @@ jobs:
           python-version: '3.12'
       - run: sudo apt-get update && sudo apt-get install -y zstd
       - run: python -m pip install pyvalhalla==3.9.1
-      - run: python infra/mobile-pilot/prepare_tiles.py /tmp/ponto-native-tiles SP MG RJ ES
+      - run: python infra/mobile-pilot/prepare_tiles.py /tmp/ponto-native-tiles SP MG RJ ES PR SC RS
       - name: Prepare full engine configuration
         run: |
           python - <<'PY'
