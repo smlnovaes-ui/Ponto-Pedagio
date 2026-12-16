@@ -5,6 +5,7 @@ import androidx.work.Constraints;
 import androidx.work.ExistingPeriodicWorkPolicy;
 import androidx.work.NetworkType;
 import androidx.work.PeriodicWorkRequest;
+import androidx.work.OneTimeWorkRequest;
 import androidx.work.WorkManager;
 import java.util.concurrent.TimeUnit;
 
@@ -15,7 +16,12 @@ public final class NationalCatalogScheduler {
   Constraints constraints=new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build();
   PeriodicWorkRequest work=new PeriodicWorkRequest.Builder(NationalCatalogRefreshWorker.class,30,TimeUnit.DAYS)
    .setConstraints(constraints).build();
-  WorkManager.getInstance(context.getApplicationContext()).enqueueUniquePeriodicWork(
-   "ponto-pedagio-national-catalog",ExistingPeriodicWorkPolicy.KEEP,work);
+  android.content.Context app=context.getApplicationContext();
+  WorkManager manager=WorkManager.getInstance(app);
+  manager.enqueueUniquePeriodicWork("ponto-pedagio-national-catalog",ExistingPeriodicWorkPolicy.KEEP,work);
+  if(new NationalCatalogRepository(app).shouldRefresh()){
+   OneTimeWorkRequest initial=new OneTimeWorkRequest.Builder(NationalCatalogRefreshWorker.class).setConstraints(constraints).build();
+   manager.enqueueUniqueWork("ponto-pedagio-national-catalog-initial",androidx.work.ExistingWorkPolicy.KEEP,initial);
+  }
  }
 }
