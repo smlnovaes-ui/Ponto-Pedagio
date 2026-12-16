@@ -147,11 +147,19 @@ public final class NationalPlazaCatalog {
  interface Download {String get(String url)throws java.io.IOException;}
  static String fetchValidated(Download transport)throws java.io.IOException{
   var errors=new ArrayList<String>();
-  for(String url:List.of(URL,DATASTORE_URL,JSON_URL))try{
-   String raw=transport.get(url);var cat=looksJson(raw)?parseJson(raw,Instant.now()):parse(raw,Instant.now());
-   if(cat.plazas().isEmpty()||cat.rejected()>cat.plazas().size()/10)throw new IllegalArgumentException("Base incompleta: "+cat.plazas().size()+" válidas; "+cat.rejected()+" rejeitadas");
-   return raw;
-  }catch(java.io.IOException|RuntimeException e){String kind=url.equals(URL)?"CSV":url.equals(DATASTORE_URL)?"Datastore":"JSON";errors.add(kind+": "+e.getClass().getSimpleName()+" "+e.getMessage());}
+  for(String url:List.of(URL,DATASTORE_URL,JSON_URL)){
+   String raw="";
+   try{
+    raw=transport.get(url);var cat=looksJson(raw)?parseJson(raw,Instant.now()):parse(raw,Instant.now());
+    if(cat.plazas().isEmpty()||cat.rejected()>cat.plazas().size()/10)throw new IllegalArgumentException("Base incompleta: "+cat.plazas().size()+" válidas; "+cat.rejected()+" rejeitadas");
+    return raw;
+   }catch(java.io.IOException|RuntimeException e){
+    String kind=url.equals(URL)?"CSV":url.equals(DATASTORE_URL)?"Datastore":"JSON";
+    String sample=raw.replaceAll("\\s+"," ");
+    if(sample.length()>80)sample=sample.substring(0,80);
+    errors.add(kind+": "+e.getClass().getSimpleName()+" "+e.getMessage()+" len="+raw.length()+" prefix="+sample);
+   }
+  }
   throw new java.io.IOException("ANTT sem representação válida: "+String.join("; ",errors));
  }
  private static boolean looksJson(String raw){
