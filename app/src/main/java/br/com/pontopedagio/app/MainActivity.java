@@ -46,6 +46,7 @@ public final class MainActivity extends Activity {
  private AssociationLedger ledger(){return new AssociationLedger(new java.io.File(getFilesDir(),"association-v1.txt").toPath());}
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
+  NationalCatalogScheduler.ensure(this);
   boolean incoming=(Intent.ACTION_SEND.equals(getIntent().getAction())||Intent.ACTION_SEND_MULTIPLE.equals(getIntent().getAction()))&&state==null;
   try{String requested=state==null?null:state.getString("draftId");if(requested==null&&!incoming)requested=store().active().orElse(null);
    if(requested!=null){draftId=requested;restoreDraft(store().load(draftId));}
@@ -100,7 +101,19 @@ public final class MainActivity extends Activity {
  private void label(String s,int size,int color){TextView v=new TextView(this);v.setText(s);v.setTextSize(size);v.setTextColor(color);v.setPadding(0,dp(6),0,dp(6));root.addView(v);}
  private android.graphics.drawable.GradientDrawable rounded(int color,int stroke){var bg=new android.graphics.drawable.GradientDrawable();bg.setColor(color);bg.setCornerRadius(dp(12));if(stroke!=0)bg.setStroke(dp(1),stroke);return bg;}
  private void button(String s,Runnable action){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextSize(15);b.setMinHeight(dp(50));b.setPadding(dp(14),dp(10),dp(14),dp(10));boolean primary=s.startsWith("Confirmar")||s.equals("Continuar")||s.startsWith("Aprovar")||s.startsWith("Compartilhar")||s.equals("Importar extrato");b.setTextColor(primary?Color.WHITE:navy);b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22000000),rounded(primary?navy:Color.WHITE,primary?0:0xffd5dfe9),null));b.setStateListAnimator(null);b.setOnClickListener(v->action.run());var p=new LinearLayout.LayoutParams(-1,-2);p.setMargins(0,dp(5),0,dp(5));root.addView(b,p);}
- private void menu(){String[] options={"Atendimentos salvos","Histórico de PDFs","Novo atendimento","Diagnóstico dos especialistas","Memória de aliases públicos","Serviços de mapas (configuração técnica)"};new AlertDialog.Builder(this).setTitle("Ponto Pedágio").setItems(options,(d,w)->{switch(w){case 0->draftMenu();case 1->historyMenu();case 2->{persist();resetDraft();draftId=java.util.UUID.randomUUID().toString();show();}case 3->specialistDiagnostic();case 4->learningMenu();case 5->routeSettings();}}).setNegativeButton("Fechar",null).show();}
+ private void nationalCatalogMenu(){
+  var catalog=new NationalCatalogRepository(this).load();
+  String message=catalog.tolls().isEmpty()?"Nenhuma base local foi instalada ainda.":("Registros locais: "+catalog.tolls().size()+"\\nCom tarifa: "+catalog.withTariff()+"\\nUFs cobertas: "+catalog.coveredUfs().size()+"/27\\nÚltima coleta: "+catalog.retrievedAt()+"\\n\\nA base é usada depois para qualquer origem e destino; ela não fica presa às rotas de teste.");
+  new AlertDialog.Builder(this).setTitle("Base nacional de pedágios").setMessage(message).setPositiveButton("Atualizar agora",(d,w)->refreshNationalCatalog()).setNegativeButton("Fechar",null).show();
+ }
+ private void refreshNationalCatalog(){
+  var progress=new android.app.ProgressDialog(this);progress.setMessage("Baixando e validando a base nacional…");progress.setCancelable(false);progress.show();
+  new Thread(()->{
+   var report=new NationalCatalogRepository(this).refresh();
+   runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();new AlertDialog.Builder(this).setTitle(report.accepted()?"Base nacional atualizada":"Atualização não aplicada").setMessage(report.message()+"\\n\\nNovas: "+report.added()+" | Alteradas: "+report.changed()+" | Removidas: "+report.removed()).setPositiveButton("OK",null).show();});
+  }).start();
+ }
+ private void menu(){String[] options={"Atendimentos salvos","Histórico de PDFs","Novo atendimento","Diagnóstico dos especialistas","Memória de aliases públicos","Serviços de mapas (configuração técnica)","Base nacional de pedágios"};new AlertDialog.Builder(this).setTitle("Ponto Pedágio").setItems(options,(d,w)->{switch(w){case 0->draftMenu();case 1->historyMenu();case 2->{persist();resetDraft();draftId=java.util.UUID.randomUUID().toString();show();}case 3->specialistDiagnostic();case 4->learningMenu();case 5->routeSettings();case 6->nationalCatalogMenu();}}).setNegativeButton("Fechar",null).show();}
  private void documentOptions(String kind){var options=new ArrayList<String>();if(!documents.isEmpty())options.add("Usar documentos recebidos");options.add("Selecionar PDF ou foto");options.add("Colar texto");new AlertDialog.Builder(this).setTitle("Importar extrato").setItems(options.toArray(new String[0]),(d,w)->{switch(options.get(w)){case "Usar documentos recebidos"->answer(Nexus.Field.DOCUMENT,kind);case "Selecionar PDF ou foto"->pick(kind);default->pasteStatement(kind);}}).setNegativeButton("Cancelar",null).show();}
  private void answer(Nexus.Field f,String v){try{intake.answer(f,v);if(f==Nexus.Field.APPOINTMENT){var parsed=Extractor.appointment(v);adaptive().appointment(parsed);observeQuality(br.com.pontopedagio.core.SpecialistKnowledge.Capability.EXTRACT_TRACE,br.com.pontopedagio.core.QualityEvaluator.appointment(parsed));}fields.add(f.name());answers.add(v);pendingField="";pendingValue="";show();}catch(RuntimeException ex){Toast.makeText(this,"Resposta inválida. Confira o formato.",Toast.LENGTH_LONG).show();}}
  private void unknown(Nexus.Field f){intake.unknown(f);fields.add(f.name());answers.add("~unknown");pendingField="";pendingValue="";show();}
