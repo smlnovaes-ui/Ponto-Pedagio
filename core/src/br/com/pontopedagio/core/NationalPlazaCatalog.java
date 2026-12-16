@@ -10,6 +10,7 @@ public final class NationalPlazaCatalog {
  private NationalPlazaCatalog(){}
  public static final String URL="https://dados.antt.gov.br/dataset/a7e1e12d-f8e8-40cd-bc1f-57973a4a4a6d/resource/9aa29243-c54c-4084-bc3d-c44a75c9bd7e/download/dados-dos-praas-de-pedgio.csv";
  public static final String DATASTORE_URL="https://dados.antt.gov.br/pt_BR/datastore/dump/9aa29243-c54c-4084-bc3d-c44a75c9bd7e?bom=True";
+ public static final String JSON_URL="https://dados.antt.gov.br/dataset/a7e1e12d-f8e8-40cd-bc1f-57973a4a4a6d/resource/d400debd-8058-4971-9625-8b614b08cf9c/download/dados-dos-praas-de-pedgio.json";
  public enum Status { ACTIVE, INACTIVE, UNKNOWN }
  public record Plaza(String concession,String name,String road,String uf,int kmMeters,String municipality,String lane,String direction,Status status,LocalDate deactivation,Integer referenceYear,String latitude,String longitude,Instant retrievedAt){
   public String source(){return URL;}
@@ -52,7 +53,7 @@ public final class NationalPlazaCatalog {
    try{
     if(r.size()!=rows.get(0).size())throw new IllegalArgumentException("Colunas");
     java.util.function.Function<String,String> v=k->r.get(h.get(k)).strip();
-    String concession=v.apply("concessionaria"),name=v.apply("praca_de_pedagio"),road=normalizeRoad(v.apply("rodovia")),uf=v.apply("uf").toUpperCase(Locale.ROOT),city=v.apply("municipio");
+    String concession=v.apply("concessionaria"),name=v.apply("praca_de_pedagio"),uf=v.apply("uf").toUpperCase(Locale.ROOT),road=normalizeRoadValue(v.apply("rodovia"),uf),city=v.apply("municipio");
     new Query(road,uf,null,null);if(uf.isBlank()||concession.isBlank()||name.isBlank()||city.isBlank())throw new IllegalArgumentException("Identidade");
     int km=new BigDecimal(v.apply("km_m").replace(',','.')).movePointRight(3).intValueExact();if(km<0)throw new IllegalArgumentException("KM");
     Status status=switch(norm(v.apply("situacao"))){case "ativo","ativa"->Status.ACTIVE;case "inativo","inativa","desativado","desativada"->Status.INACTIVE;default->Status.UNKNOWN;};
@@ -63,6 +64,58 @@ public final class NationalPlazaCatalog {
    }catch(RuntimeException ex){rejected++;}
   }
   return new Catalog(result,rejected,retrievedAt);
+ }
+ private static String normalizeRoadValue(String raw,String uf){
+  try{return normalizeRoad(raw);}catch(IllegalArgumentException first){
+   String digits=raw.strip().replaceAll("[^0-9]","");
+   if(raw.strip().matches("[0-9]{1,3}")&&!uf.isBlank())return normalizeRoad(uf+"-"+digits);
+   throw first;
+  }
+ }
+ static Catalog parseJson(String text,Instant retrievedAt){
+  Objects.requireNonNull(retrievedAt);if(text.length()>12_000_000)throw new IllegalArgumentException("Base extensa");
+  var rows=jsonRecords(text);if(rows.isEmpty())throw new IllegalArgumentException("Estrutura ANTT JSON desconhecida");
+  var csv=new StringBuilder(String.join(";",REQUIRED)).append('\n');
+  for(var row:rows){
+   for(int i=0;i<REQUIRED.size();i++){
+    if(i>0)csv.append(';');String key=REQUIRED.get(i),value=row.getOrDefault(key,"");
+    if(key.equals("municipio")&&value.isBlank())value=row.getOrDefault("municipal","");
+    csv.append('"').append(value.replace("\"","\"\"")).append('"');
+   }
+   csv.append('\n');
+  }
+  return parse(csv.toString(),retrievedAt);
+ }
+ private static List<Map<String,String>> jsonRecords(String text){
+  var out=new ArrayList<Map<String,String>>();text=text.replaceFirst("^\\uFEFF","");
+  for(int i=0;i<text.length();i++)if(text.charAt(i)=='{'){
+   int start=i,depth=1;boolean quote=false,escape=false;
+   for(i++;i<text.length()&&depth>0;i++){
+    char ch=text.charAt(i);
+    if(quote){if(escape)escape=false;else if(ch=='\\')escape=true;else if(ch=='\"')quote=false;continue;}
+    if(ch=='\"'){quote=true;continue;}if(ch=='{')depth++;else if(ch=='}')depth--;
+   }
+   if(depth!=0)throw new IllegalArgumentException("JSON incompleto");
+   var row=jsonObject(text.substring(start,i));if(row.containsKey("rodovia")&&row.containsKey("praca_de_pedagio"))out.add(row);
+   i--;
+  }
+  return out;
+ }
+ private static Map<String,String> jsonObject(String object){
+  var out=new LinkedHashMap<String,String>();int i=object.indexOf('{')+1;
+  while(i<object.length()-1){
+   while(i<object.length()-1&&(Character.isWhitespace(object.charAt(i))||object.charAt(i)==','))i++;if(i>=object.length()-1)break;
+   if(object.charAt(i)!='\"')break;int end=jsonStringEnd(object,i);String key=norm(jsonString(object.substring(i,end+1)));i=end+1;
+   while(i<object.length()&&object.charAt(i)!=':')i++;if(i>=object.length())break;i++;while(i<object.length()&&Character.isWhitespace(object.charAt(i)))i++;
+   String value;if(i<object.length()&&object.charAt(i)=='\"'){end=jsonStringEnd(object,i);value=jsonString(object.substring(i,end+1));i=end+1;}
+   else{int start=i;while(i<object.length()&&object.charAt(i)!=','&&object.charAt(i)!='}')i++;value=object.substring(start,i).strip();if(value.equals("null"))value="";}
+   out.put(key,value);
+  }
+  return out;
+ }
+ private static int jsonStringEnd(String text,int start){boolean escape=false;for(int i=start+1;i<text.length();i++){char ch=text.charAt(i);if(escape)escape=false;else if(ch=='\\')escape=true;else if(ch=='\"')return i;}throw new IllegalArgumentException("JSON string incompleta");}
+ private static String jsonString(String text){
+  StringBuilder out=new StringBuilder();for(int i=1;i<text.length()-1;i++){char ch=text.charAt(i);if(ch!='\\'){out.append(ch);continue;}if(++i>=text.length()-1)throw new IllegalArgumentException("JSON escape inválido");ch=text.charAt(i);switch(ch){case 'n'->out.append('\n');case 'r'->out.append('\r');case 't'->out.append('\t');case 'b'->out.append('\b');case 'f'->out.append('\f');case '"','\\','/'->out.append(ch);case 'u'->{if(i+4>=text.length()-1)throw new IllegalArgumentException("JSON unicode inválido");out.append((char)Integer.parseInt(text.substring(i+1,i+5),16));i+=4;}default->throw new IllegalArgumentException("JSON escape inválido");}}return out.toString();
  }
  private static LocalDate readDate(String value){
   if(value.isBlank())return null;
@@ -80,11 +133,11 @@ public final class NationalPlazaCatalog {
  interface Download {String get(String url)throws java.io.IOException;}
  static String fetchValidated(Download transport)throws java.io.IOException{
   var errors=new ArrayList<String>();
-  for(String url:List.of(URL,DATASTORE_URL))try{
-   String raw=transport.get(url);var cat=parse(raw,Instant.now());
+  for(String url:List.of(URL,DATASTORE_URL,JSON_URL))try{
+   String raw=transport.get(url);var cat=raw.stripLeading().startsWith("[")||raw.stripLeading().startsWith("{")?parseJson(raw,Instant.now()):parse(raw,Instant.now());
    if(cat.plazas().isEmpty()||cat.rejected()>cat.plazas().size()/10)throw new IllegalArgumentException("Base incompleta: "+cat.plazas().size()+" válidas; "+cat.rejected()+" rejeitadas");
    return raw;
-  }catch(java.io.IOException|RuntimeException e){errors.add((url.equals(URL)?"CSV":"Datastore")+": "+e.getClass().getSimpleName()+" "+e.getMessage());}
+  }catch(java.io.IOException|RuntimeException e){String kind=url.equals(URL)?"CSV":url.equals(DATASTORE_URL)?"Datastore":"JSON";errors.add(kind+": "+e.getClass().getSimpleName()+" "+e.getMessage());}
   throw new java.io.IOException("ANTT sem representação válida: "+String.join("; ",errors));
  }
  private static String download(String url)throws java.io.IOException{
