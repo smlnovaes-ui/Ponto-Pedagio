@@ -101,4 +101,41 @@ public class ThreeDestinationsTest {
   System.out.println(report);
   assertTrue(failures.toString(),failures.isEmpty());
  }
+
+ @Test public void universalGuaratinguetaOsascoRoundTrip() throws Exception {
+  var ctx=InstrumentationRegistry.getInstrumentation().getTargetContext();
+  var i=new Intake();
+  i.answer(Nexus.Field.APPOINTMENT,"Empresa: QA Ponto Pedágio\nCIA: QA\nAss: QA-GUARA-OSASCO\nData: 30/11/2026\nAceite: 11:46\nVeículo: Teste QA\nOrigem: coordenada pública Guaratinguetá\nDestino: coordenada pública Osasco");
+  i.answer(Nexus.Field.REVIEW,"Confirmar dados");
+  i.answer(Nexus.Field.DOCUMENT,"Não tenho");
+  i.answer(Nexus.Field.DATE,"2026-11-30");
+  i.answer(Nexus.Field.VEHICLE,"Carro QA");
+  i.answer(Nexus.Field.CATEGORY,"Passeio (2 eixos)");
+  i.answer(Nexus.Field.RETURN,"Dirigindo");
+  blocked(i);
+
+  var origin=point("Guaratinguetá","SP",-22.8092638,-45.1927257);
+  var destination=point("Osasco","SP",-23.5501009,-46.8173580);
+  var request=i.beginRouteResearch();
+  try(var engine=new Valhalla(new File(ctx.getFilesDir(),"valhalla-test.json").getAbsolutePath())){
+   var trip=LocalRoutingBridge.trip(request.revision(),origin,destination,engine::routeRaw,true);
+   assertTrue("ida e volta não foram aceitas",i.acceptRoundTrip(request,trip));
+   assertEquals(RouteWorkflow.Status.ROUTE_CANDIDATES,trip.outbound().status());
+   assertEquals(RouteWorkflow.Status.ROUTE_CANDIDATES,trip.inbound().status());
+   assertFalse("a volta não foi recalculada",trip.outbound().alternatives().get(0).points().equals(trip.inbound().alternatives().get(0).points()));
+   for(var leg:List.of(trip.outbound(),trip.inbound())){
+    assertFalse("rota sem geometria",leg.alternatives().isEmpty());
+    for(var geometry:leg.alternatives()){
+     double km=geometry.distanceMeters()/1000;
+     assertTrue("distância fora do corredor Guaratinguetá–Osasco: "+km,km>=170&&km<=240);
+     var catalog=NationalPlazaCatalog.fetch();
+     assertFalse("nenhuma praça candidata encontrada no corredor",RouteCorridor.discover(geometry,catalog,LocalDate.of(2026,11,30),150).isEmpty());
+    }
+   }
+   i.chooseRouteHypothesis(0);i.chooseReturnHypothesis(0);
+   assertTrue(i.chosenRouteHypothesis().isPresent());
+   assertTrue(i.chosenReturnHypothesis().isPresent());
+   blocked(i);
+  }
+ }
 }
