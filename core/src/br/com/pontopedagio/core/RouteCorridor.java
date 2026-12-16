@@ -45,6 +45,12 @@ public final class RouteCorridor {
   for(var road:ordered.stream().flatMap(Collection::stream).map(c->c.plaza().road()+"|"+c.plaza().uf()).distinct().toList()){
    var km=ordered.stream().filter(g->g.stream().anyMatch(c->(c.plaza().road()+"|"+c.plaza().uf()).equals(road))).map(g->g.get(0).plaza().kmMeters()).toList();
    int trend=0;for(int i=1;i<km.size();i++){int d=Integer.compare(km.get(i),km.get(i-1));if(d==0)continue;if(trend==0)trend=d;else if(trend!=d){trend=0;break;}}
+   if(trend==0){
+    for(var group:ordered){
+     var sample=group.get(0).plaza();if(!(sample.road()+"|"+sample.uf()).equals(road))continue;
+     var inferred=inferDirectionFromCatalog(geometry,sample,catalog);if(inferred.isPresent()){trend=inferred.get()==Cartografo.Direction.CRESCENTE?1:-1;break;}
+    }
+   }
    if(trend!=0)expected.put(road,trend>0?Cartografo.Direction.CRESCENTE:Cartografo.Direction.DECRESCENTE);
   }
   var result=new ArrayList<Candidate>();
@@ -67,5 +73,39 @@ public final class RouteCorridor {
    double lat=Double.parseDouble(p.latitude().replace(',','.')),lon=Double.parseDouble(p.longitude().replace(',','.'));
    return p.road()+"|"+p.uf()+"|"+p.kmMeters()+"|"+String.format(Locale.ROOT,"%.5f|%.5f",lat,lon);
   }catch(RuntimeException e){return p.road()+"|"+p.uf()+"|"+p.kmMeters()+"|"+NationalPlazaCatalog.norm(p.name());}
+ }
+
+ private static Optional<Cartografo.Direction> inferDirectionFromCatalog(OpenRouting.Geometry geometry,NationalPlazaCatalog.Plaza sample,NationalPlazaCatalog.Catalog catalog){
+  var base=GeoRouteMatcher.coordinate(sample);if(base.isEmpty())return Optional.empty();
+  var anchors=new LinkedHashMap<String,NationalPlazaCatalog.Plaza>();
+  for(var p:catalog.plazas()){
+   if(!p.road().equals(sample.road())||!p.uf().equals(sample.uf())||p.status()!=NationalPlazaCatalog.Status.ACTIVE||GeoRouteMatcher.coordinate(p).isEmpty())continue;
+   anchors.putIfAbsent(siteKey(p),p);
+  }
+  var points=new ArrayList<>(anchors.values());if(points.size()<3)return Optional.empty();
+  points.sort(Comparator.comparingDouble(p->distance(base.get(),GeoRouteMatcher.coordinate(p).get())));
+  double[] tangent=routeTangent(geometry,base.get());if(tangent==null)return Optional.empty();
+  int limit=Math.min(12,points.size());double bestAlignment=0;int sign=0;
+  for(int i=0;i<limit;i++)for(int j=i+1;j<limit;j++){
+   var p=points.get(i);var q=points.get(j);if(p.kmMeters()==q.kmMeters())continue;
+   var low=p.kmMeters()<q.kmMeters()?p:q;var high=low==p?q:p;
+   var a=GeoRouteMatcher.coordinate(low).get();var b=GeoRouteMatcher.coordinate(high).get();double dx=GeoRouteMatcher.x(a,b),dy=GeoRouteMatcher.y(a,b),norm=Math.hypot(dx,dy),dot=tangent[0]*dx+tangent[1]*dy;
+   if(norm==0||dot==0)continue;double alignment=Math.abs(dot)/(Math.hypot(tangent[0],tangent[1])*norm);
+   if(alignment>bestAlignment){bestAlignment=alignment;sign=dot>0?1:-1;}
+  }
+  if(bestAlignment<0.35||sign==0)return Optional.empty();
+  return Optional.of(sign>0?Cartografo.Direction.CRESCENTE:Cartografo.Direction.DECRESCENTE);
+ }
+
+ private static double distance(GeoRouteMatcher.Coordinate a,GeoRouteMatcher.Coordinate b){return Math.hypot(GeoRouteMatcher.x(a,b),GeoRouteMatcher.y(a,b));}
+
+ private static double[] routeTangent(OpenRouting.Geometry geometry,GeoRouteMatcher.Coordinate target){
+  double best=Double.POSITIVE_INFINITY;double[] tangent=null;var points=geometry.points();
+  for(int i=1;i<points.size();i++){
+   var a=points.get(i-1);var b=points.get(i);double dx=GeoRouteMatcher.x(a,b),dy=GeoRouteMatcher.y(a,b),len=Math.hypot(dx,dy);if(len==0)continue;
+   double px=GeoRouteMatcher.x(a,target),py=GeoRouteMatcher.y(a,target),t=Math.max(0,Math.min(1,(px*dx+py*dy)/(len*len))),off=Math.hypot(px-t*dx,py-t*dy);
+   if(off<best){best=off;tangent=new double[]{dx,dy};}
+  }
+  return tangent;
  }
 }

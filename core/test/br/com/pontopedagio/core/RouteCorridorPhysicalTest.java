@@ -21,6 +21,11 @@ public class RouteCorridorPhysicalTest{
   ok(out.size()==2);ok(out.stream().allMatch(c->NationalPlazaCatalog.norm(c.plaza().direction()).equals("crescente")));
   var back=RouteCorridor.discoverPhysical(reverse,catalog,LocalDate.of(2026,12,16),80);
   ok(back.size()==2);ok(back.stream().allMatch(c->NationalPlazaCatalog.norm(c.plaza().direction()).equals("decrescente")));
+  var anchorLow=plaza("Âncora baixa",9000,"Crescente","-46.03000");
+  var anchorHigh=plaza("Âncora alta",12000,"Crescente","-45.97000");
+  var single=new NationalPlazaCatalog.Catalog(List.of(p1,p1Reverse,anchorLow,anchorHigh),0,Instant.EPOCH);
+  ok(RouteCorridor.discoverPhysical(forward,single,LocalDate.of(2026,12,16),80).size()==1);
+  ok(RouteCorridor.discoverPhysical(reverse,single,LocalDate.of(2026,12,16),80).stream().allMatch(c->NationalPlazaCatalog.norm(c.plaza().direction()).equals("decrescente")));
   System.out.println(n+" verificações de sentido e deduplicação física aprovadas");
  }
 }
