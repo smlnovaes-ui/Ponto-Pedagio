@@ -21,6 +21,8 @@ public class NationalPlazaCatalogTest{
   check(parse(header+data,Instant.EPOCH).plazas().get(0).source().equals(URL));
   var alternate=header.replace("Município","municipal")+data.replace("01/03/2026","2026-03-01 00:00:00");
   check(parse(alternate,Instant.EPOCH).plazas().size()==4);
+  var json="[{\"concessionaria\":\"Operadora A\",\"praca_de_pedagio\":\"P1\\\" Norte\",\"ano_do_pnv_snv\":\"2026\",\"rodovia\":\"BR-116\",\"uf\":\"RJ\",\"km_m\":\"317.5\",\"municipio\":\"Cidade A\",\"tipo_de_pista\":\"Principal\",\"sentido\":\"Crescente/Decrescente\",\"situacao\":\"Ativo\",\"data_da_inativacao\":\"\",\"latitude\":\"-22.1\",\"longitude\":\"-43.1\"}]";
+  check(parseJson(json,Instant.EPOCH).plazas().get(0).name().equals("P1\" Norte"));
   var calls=new ArrayList<String>();
   String fallback=fetchValidated(url->{calls.add(url);return url.equals(URL)?"<html>invalid</html>":alternate;});
   check(fallback.equals(alternate));check(calls.equals(List.of(URL,DATASTORE_URL)));
