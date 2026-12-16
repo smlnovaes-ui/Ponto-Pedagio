@@ -64,7 +64,8 @@ public final class RouteCorridor {
  }
 
  private static boolean charges(String raw,Cartografo.Direction direction){
-  String value=NationalPlazaCatalog.norm(raw);boolean both=value.contains("crescente")&&value.contains("decrescente");
+  String value=NationalPlazaCatalog.norm(raw).replace('_',' ').replaceAll("\\s+"," ").strip();
+  boolean both=Set.of("ambos","both","crescente decrescente","decrescente crescente","crescente e decrescente","decrescente e crescente").contains(value);
   return both||value.equals(direction==Cartografo.Direction.CRESCENTE?"crescente":"decrescente");
  }
 
