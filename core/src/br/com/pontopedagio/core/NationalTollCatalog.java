@@ -249,6 +249,8 @@ public final class NationalTollCatalog {
  private static int readKm(String value){
   if(value==null||value.isBlank())return -1;
   Matcher plus=KM_PLUS.matcher(value);if(plus.find())return Integer.parseInt(plus.group(1))*1000+Integer.parseInt(plus.group(2));
+  Matcher explicit=Pattern.compile("(?i)km\\\\s*([0-9]{1,4}(?:[.,][0-9]{1,3})?)").matcher(value);
+  if(explicit.find())return new BigDecimal(explicit.group(1).replace(',','.')).movePointRight(3).intValue();
   Matcher m=KM.matcher(value);if(!m.find())return -1;
   return new BigDecimal(m.group(1).replace(',','.')).movePointRight(3).intValue();
  }
@@ -260,9 +262,12 @@ public final class NationalTollCatalog {
   try{return new BigDecimal(s).setScale(2,java.math.RoundingMode.HALF_UP);}catch(RuntimeException ex){return null;}
  }
  private static String category(Map<String,Object> row){
+  Object numeric=row.get(NationalPlazaCatalog.norm("categoria_num"));
+  if(numeric instanceof Number n)return "categoria_"+Integer.toString(n.intValue());
   String value=first(row,"categoria_num","categoria","category","classe");
   if(value.isBlank())return "";
   String digits=value.replaceAll("[^0-9]","");
+  if(digits.endsWith("0")&&value.contains("."))digits=digits.substring(0,digits.length()-1);
   return digits.isBlank()?NationalPlazaCatalog.norm(value):"categoria_"+digits;
  }
  private static LocalDate readDate(String value){
