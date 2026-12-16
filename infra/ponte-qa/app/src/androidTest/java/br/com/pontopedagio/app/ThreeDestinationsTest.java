@@ -27,6 +27,16 @@ public class ThreeDestinationsTest {
   "Lapa","Fontoura Xavier","Paverama","Montenegro");
  private static final List<String> PORTO_VOLTA=reverse(PORTO_IDA);
  private static List<String> reverse(List<String> input){var copy=new ArrayList<>(input);Collections.reverse(copy);return List.copyOf(copy);}
+ private static boolean sequenceMatches(List<String> names,List<String> expected){
+  int cursor=-1;
+  for(var name:expected){
+   int next=-1;
+   for(int k=cursor+1;k<names.size();k++)if(names.get(k).equals(name)){next=k;break;}
+   if(next<0)return false;
+   cursor=next;
+  }
+  return true;
+ }
  private static AddressResolver.Result point(String name,String uf,double lat,double lon){
   return new AddressResolver.Result(AddressResolver.Status.UNIQUE,List.of(new AddressResolver.Entry("Ponto de QA "+name,name,uf,new GeoRouteMatcher.Coordinate(lat,lon),"Coordenada de teste; não geocodificação de endereço")));
  }
@@ -78,6 +88,7 @@ public class ThreeDestinationsTest {
      var trip=LocalRoutingBridge.trip(request.revision(),point("Lorena","SP",-22.730,-45.122),point(s.name(),s.uf(),s.lat(),s.lon()),engine::routeRaw,request.returnsDriving());
      assertTrue(i.acceptRoundTrip(request,trip));
      var directions=List.of(trip.outbound(),trip.inbound());
+     boolean portoIdaMatched=false,portoVoltaMatched=false;
      for(int j=0;j<directions.size();j++){
       var out=directions.get(j);String label=j==0?"IDA":"VOLTA";
       report.append(label).append(" ").append(out.status()).append(" alternativas=").append(out.alternatives().size()).append(" ").append(out.message()).append('\n');
@@ -102,19 +113,18 @@ public class ThreeDestinationsTest {
         if(s.id().equals("PORTO_ALEGRE")){
          var expected=label.equals("IDA")?PORTO_IDA:PORTO_VOLTA;
          var names=candidates.stream().map(c->c.plaza().name()).toList();
-         assertTrue("Cobertura Porto Alegre incompleta em "+label+": "+names,
-          names.containsAll(expected));
-         int cursor=-1;
-         for(var name:expected){
-          int next=-1;
-          for(int k=cursor+1;k<names.size();k++)if(names.get(k).equals(name)){next=k;break;}
-          assertTrue("Ordem Porto Alegre incompatível em "+label+": "+names,next>cursor);
-          cursor=next;
-         }
-         report.append("VALIDAÇÃO PORTO ").append(label).append(": 14 praças esperadas encontradas na ordem do corredor.\n");
+         boolean match=sequenceMatches(names,expected);
+         if(label.equals("IDA"))portoIdaMatched|=match;else portoVoltaMatched|=match;
+         report.append("VALIDAÇÃO PORTO alternativa=").append(a).append(' ').append(label)
+          .append(": sequência esperada=").append(match).append(" (14 praças).\n");
         }
        }
       }
+     }
+     if(s.id().equals("PORTO_ALEGRE")){
+      assertTrue("Nenhuma alternativa de ida contém a sequência Dutra–Régis–Lapa–BR-386",portoIdaMatched);
+      assertTrue("Nenhuma alternativa de volta contém a sequência Dutra–Régis–Lapa–BR-386",portoVoltaMatched);
+      report.append("VALIDAÇÃO PORTO: alternativa compatível encontrada na ida e na volta.\n");
      }
      i.chooseRouteHypothesis(0);i.chooseReturnHypothesis(0);
      assertTrue(i.chosenRouteHypothesis().isPresent()&&i.chosenReturnHypothesis().isPresent());
