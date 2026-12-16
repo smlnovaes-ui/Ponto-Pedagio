@@ -87,18 +87,21 @@ public final class NationalPlazaCatalog {
   return parse(csv.toString(),retrievedAt);
  }
  private static List<Map<String,String>> jsonRecords(String text){
-  var out=new ArrayList<Map<String,String>>();text=text.replaceFirst("^\\uFEFF","");
-  for(int i=0;i<text.length();i++)if(text.charAt(i)=='{'){
-   int start=i,depth=1;boolean quote=false,escape=false;
-   for(i++;i<text.length()&&depth>0;i++){
-    char ch=text.charAt(i);
-    if(quote){if(escape)escape=false;else if(ch=='\\')escape=true;else if(ch=='\"')quote=false;continue;}
-    if(ch=='\"'){quote=true;continue;}if(ch=='{')depth++;else if(ch=='}')depth--;
+  text=text.replaceFirst("^\\uFEFF","");
+  Object root=new RoutingClient.Json(text).read();
+  Object value=root;
+  if(root instanceof Map<?,?> m)value=m.get("praca-de-pedagio");
+  if(!(value instanceof List<?> records))throw new IllegalArgumentException("Estrutura ANTT JSON desconhecida");
+  var out=new ArrayList<Map<String,String>>();
+  for(Object record:records){
+   if(!(record instanceof Map<?,?> map))continue;
+   var row=new LinkedHashMap<String,String>();
+   for(var entry:map.entrySet()){
+    if(!(entry.getKey() instanceof String key))continue;
+    Object raw=entry.getValue();
+    row.put(norm(key),raw==null?"":String.valueOf(raw));
    }
-   if(depth!=0)throw new IllegalArgumentException("JSON incompleto");
-   var row=jsonObject(text.substring(start,i));if(row.containsKey("rodovia")&&row.containsKey("praca_de_pedagio"))out.add(row);
-   // Recomece logo após a abertura para também visitar os objetos internos do wrapper.
-   i=start;
+   if(row.containsKey("rodovia")&&row.containsKey("praca_de_pedagio"))out.add(row);
   }
   return out;
  }
