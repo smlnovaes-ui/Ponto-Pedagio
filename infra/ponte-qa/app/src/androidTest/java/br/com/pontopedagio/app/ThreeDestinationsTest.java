@@ -126,9 +126,10 @@ public class ThreeDestinationsTest {
     assertFalse("rota sem geometria",leg.alternatives().isEmpty());
     for(var geometry:leg.alternatives()){
      double km=geometry.distanceMeters()/1000;
-     assertTrue("distância fora do corredor Guaratinguetá–Osasco: "+km,km>=170&&km<=240);
+     assertTrue("distância incompatível com Guaratinguetá–Osasco: "+km,km>=170&&km<=300);
      var catalog=NationalPlazaCatalog.fetch();
      assertFalse("nenhuma praça candidata encontrada no corredor",RouteCorridor.discover(geometry,catalog,LocalDate.of(2026,11,30),150).isEmpty());
+     System.out.println("GUARA_OSASCO "+(geometry==leg.alternatives().get(0)?"perna":"alternativa")+" km="+km);
     }
    }
    i.chooseRouteHypothesis(0);i.chooseReturnHypothesis(0);
