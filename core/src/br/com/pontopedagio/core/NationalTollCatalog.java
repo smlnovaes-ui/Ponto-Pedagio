@@ -249,7 +249,7 @@ public final class NationalTollCatalog {
  private static int readKm(String value){
   if(value==null||value.isBlank())return -1;
   Matcher plus=KM_PLUS.matcher(value);if(plus.find())return Integer.parseInt(plus.group(1))*1000+Integer.parseInt(plus.group(2));
-  Matcher explicit=Pattern.compile("(?i)km\\\\s*([0-9]{1,4}(?:[.,][0-9]{1,3})?)").matcher(value);
+  Matcher explicit=Pattern.compile("(?i)km\\s*([0-9]{1,4}(?:[.,][0-9]{1,3})?)").matcher(value);
   if(explicit.find())return new BigDecimal(explicit.group(1).replace(',','.')).movePointRight(3).intValue();
   Matcher m=KM.matcher(value);if(!m.find())return -1;
   return new BigDecimal(m.group(1).replace(',','.')).movePointRight(3).intValue();
