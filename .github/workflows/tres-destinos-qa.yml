@@ -74,12 +74,14 @@ jobs:
             adb shell -T 'run-as br.com.pontopedagio.qa tar -xf - -C files/tiles' < /tmp/ponto-native-tiles.tar
             adb shell -T 'run-as br.com.pontopedagio.qa sh -c "cat > files/valhalla-test.json"' < /tmp/valhalla-test.json
             mkdir -p qa-dist
-            for destination in POCOS PORTO_ALEGRE; do
-              adb shell am instrument -w -r -e destination "$destination" -e class br.com.pontopedagio.app.ThreeDestinationsTest br.com.pontopedagio.qa.test/androidx.test.runner.AndroidJUnitRunner | tee "qa-dist/native-result-$destination.txt"
-              adb exec-out run-as br.com.pontopedagio.qa cat files/tres-destinos.txt > "qa-dist/tres-destinos-$destination.txt"
-              cat "qa-dist/tres-destinos-$destination.txt"
-              grep -F 'OK (1 test)' "qa-dist/native-result-$destination.txt"
-            done
+            adb shell am instrument -w -r -e destination POCOS -e class br.com.pontopedagio.app.ThreeDestinationsTest br.com.pontopedagio.qa.test/androidx.test.runner.AndroidJUnitRunner | tee qa-dist/native-result-POCOS.txt
+            adb exec-out run-as br.com.pontopedagio.qa cat files/tres-destinos.txt > qa-dist/tres-destinos-POCOS.txt
+            cat qa-dist/tres-destinos-POCOS.txt
+            grep -F 'OK (1 test)' qa-dist/native-result-POCOS.txt
+            adb shell am instrument -w -r -e destination PORTO_ALEGRE -e class br.com.pontopedagio.app.ThreeDestinationsTest br.com.pontopedagio.qa.test/androidx.test.runner.AndroidJUnitRunner | tee qa-dist/native-result-PORTO_ALEGRE.txt
+            adb exec-out run-as br.com.pontopedagio.qa cat files/tres-destinos.txt > qa-dist/tres-destinos-PORTO_ALEGRE.txt
+            cat qa-dist/tres-destinos-PORTO_ALEGRE.txt
+            grep -F 'OK (1 test)' qa-dist/native-result-PORTO_ALEGRE.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
