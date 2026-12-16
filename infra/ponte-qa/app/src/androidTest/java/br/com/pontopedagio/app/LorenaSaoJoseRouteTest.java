@@ -63,9 +63,9 @@ public final class LorenaSaoJoseRouteTest {
             if (question.field() == Nexus.Field.ROUTE) i.unknown(question.field());
             else i.answer(question.field(), answer);
         }
-        // Without an extract, departure is derived from acceptance plus preview: 15:30 + 40 min = 16:10.
+        // Without an extract, departure is derived from acceptance plus preview: 15:30 + 1 h = 16:30.
         // Return time remains an explicit questionnaire answer.
-        assertEquals("~16:10", i.value(Nexus.Field.DEPARTURE));
+        assertEquals("~16:30", i.value(Nexus.Field.DEPARTURE));
         assertEquals("19:00", i.value(Nexus.Field.RETURN_TIME));
         assertEquals("Não tenho", i.value(Nexus.Field.DOCUMENT));
         assertEquals("Dirigindo", i.value(Nexus.Field.RETURN));
@@ -166,7 +166,7 @@ public final class LorenaSaoJoseRouteTest {
             assertEquals("A tarifa deve aparecer nos dois sentidos", 2, tariff.rows().size());
             assertTrue("P06 sem tarifa oficial validada",
                     tariff.rows().stream().allMatch(row -> row.gate().officialCents() == 1710));
-            report.append("HORARIO QA PASS aceite=15:30 previa=40 min saida=16:10\n");
+            report.append("HORARIO QA PASS aceite=15:30 previa=40 min saida=16:30 regra=aceite+1h\n");
             report.append("TARIFA QA PASS P06 Moreira César ida=R$17,10 volta=R$17,10; PDF não emitido.\n");
             assertFalse("O teste de rota não pode emitir PDF", intake.metrics().pdfGenerated());
             report.append("ROUTE QA PASS Lorena-SJC ida=BR-116/P06 volta=BR-116/P06 " )
