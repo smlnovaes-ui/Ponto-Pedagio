@@ -176,6 +176,20 @@ public final class NationalTollCatalog {
   return new Catalog(new ArrayList<>(merged.values()),retrievedAt,rejected,ufs);
  }
 
+ public static NationalPlazaCatalog.Catalog toPlazaCatalog(Catalog catalog){
+  List<NationalPlazaCatalog.Plaza> rows=new ArrayList<>();
+  for(Toll t:catalog.tolls()){
+   NationalPlazaCatalog.Status status=switch(NationalPlazaCatalog.norm(t.status())){
+    case "ativo","ativa","active"->NationalPlazaCatalog.Status.ACTIVE;
+    case "inativo","inativa","inactive","desativado","desativada"->NationalPlazaCatalog.Status.INACTIVE;
+    default->NationalPlazaCatalog.Status.UNKNOWN;
+   };
+   rows.add(new NationalPlazaCatalog.Plaza(t.concession(),t.name(),t.road(),t.uf(),t.kmMeters(),t.municipality(),
+    t.type(),t.direction(),status,t.validTo(),null,"","",t.retrievedAt()));
+  }
+  return new NationalPlazaCatalog.Catalog(rows,catalog.rejected(),catalog.retrievedAt());
+ }
+
  public static String identity(Toll toll){return identityOf(toll.name(),toll.road(),toll.uf(),toll.kmMeters(),toll.municipality());}
 
  public static String encode(Catalog catalog){
