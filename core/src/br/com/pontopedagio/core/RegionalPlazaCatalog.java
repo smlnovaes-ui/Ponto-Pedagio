@@ -136,7 +136,7 @@ public final class RegionalPlazaCatalog {
     // the reviewed concession record so corridor matching uses its official
     // location rather than silently retaining a stale federal point.
     var current=out.get(index);
-    if(!RegionalPlazaCatalog.isRegional(current.concession()))out.set(index,p);
+    if(current.source().equals(NationalPlazaCatalog.URL)||current.source().equals(NationalPlazaCatalog.DATASTORE_URL))out.set(index,p);
    }
   }
   return new NationalPlazaCatalog.Catalog(out,national.rejected(),national.retrievedAt());
