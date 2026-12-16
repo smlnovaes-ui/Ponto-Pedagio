@@ -30,13 +30,16 @@ public final class LorenaSaoJoseRouteTest {
     private static Intake input() {
         var i = new Intake();
         i.answer(Nexus.Field.APPOINTMENT,
-                "Empresa: QA Ponto Pedágio\n" +
-                "CIA: QA\n" +
-                "Ass: QA-ROTA-SJC\n" +
+                "Panda Guinchos\n" +
+                "CIA: 4\n" +
+                "Ass: 53785899/2\n" +
                 "Data: 03/12/2026\n" +
-                "Aceite: 08:00\n" +
-                "Origem: Lorena - SP\n" +
-                "Destino: São José dos Campos - SP");
+                "Aceite: 15:30\n" +
+                "Prévia: 40 min\n" +
+                "Veículo: Celta\n" +
+                "Placa: FPI\n" +
+                "Origem: Avenida Tiradentes, 1007, Ponte Nova, Lorena - SP\n" +
+                "Destino: Rua das Chácaras, 615, Jardim Oriente, São José dos Campos - SP");
         i.answer(Nexus.Field.REVIEW, "Confirmar dados");
 
         // Exercise the real questionnaire instead of constructing an artificial route state.
@@ -46,7 +49,7 @@ public final class LorenaSaoJoseRouteTest {
             String answer = switch (question.field()) {
                 case DOCUMENT -> "Não tenho";
                 case DATE -> "2026-12-03";
-                case VEHICLE -> "Carro QA ABC1D23";
+                case VEHICLE -> "Celta FPI";
                 case CATEGORY -> MoreiraRoundTrip.CATEGORY;
                 case RETURN -> "Dirigindo";
                 case DEPARTURE -> "08:30";
@@ -60,10 +63,10 @@ public final class LorenaSaoJoseRouteTest {
             if (question.field() == Nexus.Field.ROUTE) i.unknown(question.field());
             else i.answer(question.field(), answer);
         }
-        // The deliberately unknown route answer may end the questionnaire before the clock fields.
-        // The route test still has a fixed synthetic schedule for tariff matching.
-        i.answer(Nexus.Field.DEPARTURE, "08:30");
-        i.answer(Nexus.Field.RETURN_TIME, "19:00");
+        // Without an extract, departure is derived from acceptance plus preview: 15:30 + 40 min = 16:10.
+        // Return time remains an explicit questionnaire answer.
+        assertEquals("~16:10", i.value(Nexus.Field.DEPARTURE));
+        assertEquals("19:00", i.value(Nexus.Field.RETURN_TIME));
         assertEquals("Não tenho", i.value(Nexus.Field.DOCUMENT));
         assertEquals("Dirigindo", i.value(Nexus.Field.RETURN));
         assertTrue("O caso não corresponde aos dois locais do teste", MoreiraRoundTrip.supports(i));
@@ -163,6 +166,7 @@ public final class LorenaSaoJoseRouteTest {
             assertEquals("A tarifa deve aparecer nos dois sentidos", 2, tariff.rows().size());
             assertTrue("P06 sem tarifa oficial validada",
                     tariff.rows().stream().allMatch(row -> row.gate().officialCents() == 1710));
+            report.append("HORARIO QA PASS aceite=15:30 previa=40 min saida=16:10\n");
             report.append("TARIFA QA PASS P06 Moreira César ida=R$17,10 volta=R$17,10; PDF não emitido.\n");
             assertFalse("O teste de rota não pode emitir PDF", intake.metrics().pdfGenerated());
             report.append("ROUTE QA PASS Lorena-SJC ida=BR-116/P06 volta=BR-116/P06 " )
