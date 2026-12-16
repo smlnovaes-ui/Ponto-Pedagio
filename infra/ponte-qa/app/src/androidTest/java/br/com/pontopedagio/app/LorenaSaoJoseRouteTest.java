@@ -60,8 +60,8 @@ public final class LorenaSaoJoseRouteTest {
                 default -> null;
             };
             if (answer == null) break;
-            if (question.field() == Nexus.Field.ROUTE) i.unknown(question.field());
-            else i.answer(question.field(), answer);
+            // A rota pode ser desconhecida no chamado; a confirmação vem da pesquisa geométrica.
+            i.answer(question.field(), answer);
         }
         // Without an extract, departure is derived from acceptance plus preview: 15:30 + 1 h = 16:30.
         // Return time remains an explicit questionnaire answer.

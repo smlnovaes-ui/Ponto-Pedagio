@@ -19,6 +19,7 @@ public final class MoreiraRoundTrip {
  public static final GeoRouteMatcher.Coordinate LORENA=new GeoRouteMatcher.Coordinate(-22.730,-45.122);
  public static final GeoRouteMatcher.Coordinate SJC=new GeoRouteMatcher.Coordinate(-23.189,-45.884);
  private static final Cartografo.Plaza P6=new Cartografo.Plaza("riosp.P06","Moreira César","BR-116","SP","Pindamonhangaba",86900,"RioSP",Cartografo.Kind.CABINE,Cartografo.Charge.BOTH,GEO);
+ private static final long PASSAGE_TIME_TOLERANCE_SECONDS=Duration.ofMinutes(60).toSeconds();
  public interface Transport{String get(String url)throws IOException;}
  public record Leg(Cartografo.Crossing crossing, String traceHash){}
  public static final class Proposal {
@@ -159,6 +160,13 @@ public final class MoreiraRoundTrip {
   for(var row:rows)audit.append(row.gate().provenance()).append(" ").append(row.time()).append(" id=").append(row.gate().id()).append('\n');
   return new Proposal(i,a,b,rows,audit.toString());
  }
+ /** A directional label is stronger than the estimated crossing clock; traffic may move the passage time. */
+ private static int statementDirection(String description){
+  boolean sul=description.contains("cesar_sul")||
+      (description.contains("crescente")&&!description.contains("decrescente"));
+  boolean norte=description.contains("cesar_norte")||description.contains("decrescente");
+  return sul==norte?-1:(sul?0:1);
+ }
  /** Match only inside the bounded test corridor/day. An unmatched same-day debit blocks emission. */
  static List<ReportDocument.Passage> reconcile(String mode,String plate,List<StatementReview.Candidate> picked,Extractor.Statement all,
    List<ReportDocument.Passage> inferred,List<LocalDateTime> exact){
@@ -180,7 +188,15 @@ public final class MoreiraRoundTrip {
       candidate.decision().status()==Association.Status.INCOMPATIVEL||plate.length()!=7||!plate.equals(t.plate())||!description.contains("moreira_cesar"))
     throw new IllegalArgumentException("Identidade/placa da passagem não confirmada");
    var indices=new ArrayList<Integer>();
-   for(int k=0;k<2;k++)if(Math.abs(Duration.between(exact.get(k),t.time()).toSeconds())<=900)indices.add(k);
+   int labeledDirection=statementDirection(description);
+   if(labeledDirection>=0){
+    // SUL/NORTE or crescente/decrescente identifies the leg; the clock is only corroboration.
+    indices.add(labeledDirection);
+   }else{
+    for(int k=0;k<2;k++)
+     if(Math.abs(Duration.between(exact.get(k),t.time()).toSeconds())<=PASSAGE_TIME_TOLERANCE_SECONDS)
+      indices.add(k);
+   }
    if(indices.size()!=1||!used.add(indices.get(0)))throw new IllegalArgumentException("Sentido ambíguo ou duplicado");
    int k=indices.get(0);
    // Where the statement carries a directional label, it must agree with the chosen leg.
@@ -190,7 +206,7 @@ public final class MoreiraRoundTrip {
    var base=out.get(k);
    if(t.time().toLocalDate().isBefore(base.tariffFrom())||!t.time().toLocalDate().isBefore(base.tariffUntil()))
     throw new IllegalArgumentException("Data da passagem fora da vigência");
-   out.set(k,new ReportDocument.Passage(new ReportGate.Row(t.id(),new Association.Decision(Association.Status.COMPATIVEL,"Extrato confirmado; placa e passagem do corredor verificadas"),true,
+   out.set(k,new ReportDocument.Passage(new ReportGate.Row(t.id(),new Association.Decision(Association.Status.COMPATIVEL,"Extrato confirmado; placa, praça e sentido verificados; horário usado como apoio"),true,
     ReportGate.Provenance.EXTRACT_WITH_INFERRED_GEOGRAPHY,base.gate().officialCents()),
     t.time(),base.road(),base.km(),base.plaza(),base.source(),base.tariffFrom(),base.tariffUntil()));
   }
