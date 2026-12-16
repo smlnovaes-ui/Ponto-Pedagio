@@ -54,7 +54,7 @@ public class RoutePlazaTest {
   var destination=point("Osasco","SP",-23.5501009,-46.8173580);
   var snapshot=new File(ctx.getFilesDir(),"antt-catalog.json");
   assertTrue("snapshot oficial ANTT ausente",snapshot.isFile());
-  var rawCatalog=Files.readString(snapshot.toPath(),StandardCharsets.UTF_8);
+  var rawCatalog=new String(Files.readAllBytes(snapshot.toPath()),StandardCharsets.UTF_8);
   var catalog=NationalPlazaCatalog.parseOfficialSnapshot(rawCatalog,Instant.now());
   assertFalse("catálogo ANTT vazio",catalog.plazas().isEmpty());
 
