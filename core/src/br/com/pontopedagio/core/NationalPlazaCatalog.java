@@ -90,7 +90,14 @@ public final class NationalPlazaCatalog {
   text=text.replaceFirst("^\\uFEFF","");
   Object root=new RoutingClient.Json(text).read();
   Object value=root;
-  if(root instanceof Map<?,?> m)value=m.get("praca-de-pedagio");
+  if(root instanceof Map<?,?> m){
+   value=m.get("praca-de-pedagio");
+   // Algumas respostas CKAN podem alterar o nome do invólucro, mas
+   // continuam entregando a lista de registros como único valor de array.
+   if(!(value instanceof List<?>)){
+    for(Object candidate:m.values())if(candidate instanceof List<?>){value=candidate;break;}
+   }
+  }
   if(!(value instanceof List<?> records))throw new IllegalArgumentException("Estrutura ANTT JSON desconhecida");
   var out=new ArrayList<Map<String,String>>();
   for(Object record:records){
@@ -130,8 +137,8 @@ public final class NationalPlazaCatalog {
   return catalog.plazas().stream().filter(p->p.road().equals(q.road())&&(q.uf().isEmpty()||p.uf().equals(q.uf()))&&(q.fromMeters()==null||p.kmMeters()>=q.fromMeters())&&(q.toMeters()==null||p.kmMeters()<=q.toMeters())).sorted(Comparator.comparing(Plaza::uf).thenComparingInt(Plaza::kmMeters).thenComparing(Plaza::concession)).collect(java.util.stream.Collectors.toUnmodifiableList());
  }
  public static Catalog fetch()throws java.io.IOException{
-  String raw=fetchText();String leading=raw.stripLeading();
-  return leading.startsWith("[")||leading.startsWith("{")?parseJson(raw,Instant.now()):parse(raw,Instant.now());
+  String raw=fetchText();
+  return looksJson(raw)?parseJson(raw,Instant.now()):parse(raw,Instant.now());
  }
  public static String fetchText()throws java.io.IOException{
   // Both URLs are official representations of the same CKAN resource.
@@ -141,11 +148,14 @@ public final class NationalPlazaCatalog {
  static String fetchValidated(Download transport)throws java.io.IOException{
   var errors=new ArrayList<String>();
   for(String url:List.of(URL,DATASTORE_URL,JSON_URL))try{
-   String raw=transport.get(url);var cat=raw.stripLeading().startsWith("[")||raw.stripLeading().startsWith("{")?parseJson(raw,Instant.now()):parse(raw,Instant.now());
+   String raw=transport.get(url);var cat=looksJson(raw)?parseJson(raw,Instant.now()):parse(raw,Instant.now());
    if(cat.plazas().isEmpty()||cat.rejected()>cat.plazas().size()/10)throw new IllegalArgumentException("Base incompleta: "+cat.plazas().size()+" válidas; "+cat.rejected()+" rejeitadas");
    return raw;
   }catch(java.io.IOException|RuntimeException e){String kind=url.equals(URL)?"CSV":url.equals(DATASTORE_URL)?"Datastore":"JSON";errors.add(kind+": "+e.getClass().getSimpleName()+" "+e.getMessage());}
   throw new java.io.IOException("ANTT sem representação válida: "+String.join("; ",errors));
+ }
+ private static boolean looksJson(String raw){
+  return raw.replaceFirst("^\\uFEFF","").stripLeading().startsWith("[")||raw.replaceFirst("^\\uFEFF","").stripLeading().startsWith("{");
  }
  private static String download(String url)throws java.io.IOException{
   var c=(javax.net.ssl.HttpsURLConnection)new java.net.URL(url).openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(15000);c.setRequestProperty("Accept","text/csv, application/octet-stream");c.setRequestProperty("User-Agent","PontoPedagio/0.0.21");
