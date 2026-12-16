@@ -4,8 +4,10 @@ import java.util.*;
 /** OSRM wire contract. No public demo host is selected by default. Geometry alone is not road identity. */
 public final class OpenRouting {
  private OpenRouting(){}
- public record Geometry(List<GeoRouteMatcher.Coordinate> points,double distanceMeters,double durationSeconds){
-  public Geometry{points=List.copyOf(points);if(points.size()<2||points.size()>100000||!Double.isFinite(distanceMeters)||distanceMeters<=0||!Double.isFinite(durationSeconds)||durationSeconds<=0)throw new IllegalArgumentException("Rota inválida");}
+ public record Geometry(List<GeoRouteMatcher.Coordinate> points,double distanceMeters,double durationSeconds,List<RouteRoadHints.Step> steps){
+  public Geometry(List<GeoRouteMatcher.Coordinate> points,double distanceMeters,double durationSeconds){this(points,distanceMeters,durationSeconds,List.of());}
+  public Geometry{points=List.copyOf(points);steps=List.copyOf(steps);if(points.size()<2||points.size()>100000||!Double.isFinite(distanceMeters)||distanceMeters<=0||!Double.isFinite(durationSeconds)||durationSeconds<=0)throw new IllegalArgumentException("Rota inválida");}
+  public List<String> roads(){var out=new LinkedHashSet<String>();for(var step:steps)out.addAll(step.roads());return List.copyOf(out);}
  }
  public static URI request(URI endpoint,GeoRouteMatcher.Coordinate origin,GeoRouteMatcher.Coordinate destination){
   if(endpoint==null||!"https".equals(endpoint.getScheme())||endpoint.getHost()==null||endpoint.getUserInfo()!=null||endpoint.getQuery()!=null||endpoint.getFragment()!=null)throw new IllegalArgumentException("Servidor HTTPS autorizado necessário");

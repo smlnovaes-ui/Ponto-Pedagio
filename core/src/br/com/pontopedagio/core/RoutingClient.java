@@ -26,13 +26,16 @@ public final class RoutingClient {
    Object root=new Json(text).read();if(!(root instanceof Map<?,?> m))throw new IllegalArgumentException();
    if("NoRoute".equals(m.get("code")))return new Result(Status.NO_ROUTE,List.of(),"Sem rota retornada; não comprova ausência de pedágio");
    if(!"Ok".equals(m.get("code"))||!(m.get("routes") instanceof List<?> rs)||rs.isEmpty()||rs.size()>10)throw new IllegalArgumentException();
-   var out=new ArrayList<OpenRouting.Geometry>();long points=0;
+   List<List<RouteRoadHints.Step>> hints;
+   try{hints=RouteRoadHints.parse(text);}catch(RuntimeException ignored){hints=List.of();}
+   var out=new ArrayList<OpenRouting.Geometry>();long points=0;int routeIndex=0;
    for(var r:rs){
     if(!(r instanceof Map<?,?> route)||!(route.get("geometry") instanceof String line)||!(route.get("distance") instanceof Number distance)||!(route.get("duration") instanceof Number duration))throw new IllegalArgumentException();
-    var geometry=new OpenRouting.Geometry(OpenRouting.decode(line),distance.doubleValue(),duration.doubleValue());
+    var steps=routeIndex<hints.size()?hints.get(routeIndex):List.<RouteRoadHints.Step>of();
+    var geometry=new OpenRouting.Geometry(OpenRouting.decode(line),distance.doubleValue(),duration.doubleValue(),steps);
     points+=geometry.points().size();if(points>200000)throw new IllegalArgumentException();
     if(offset(origin,geometry.points().get(0))>1000||offset(destination,geometry.points().get(geometry.points().size()-1))>1000)throw new IllegalArgumentException();
-    out.add(geometry);
+    out.add(geometry);routeIndex++;
    }
    return new Result(Status.CANDIDATES,out,"Geometria candidata; rodovia, UF, sentido, vigência e cobertura exigem validação");
   }catch(RuntimeException e){return new Result(Status.INVALID,List.of(),"Resposta inválida ou geometria incompatível");}

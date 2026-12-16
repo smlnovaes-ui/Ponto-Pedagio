@@ -81,7 +81,7 @@ jobs:
             grep -F "DESTINO Osasco - SP" qa-dist/rota-pracas.txt
             grep -F "IDA COUNT" qa-dist/rota-pracas.txt
             grep -F "VOLTA COUNT" qa-dist/rota-pracas.txt
-            grep -F "STATUS ROUTE_PLAZA_CANDIDATES_100" qa-dist/rota-pracas.txt
+            grep -F "STATUS ROUTE_PLAZA_PHYSICAL_100" qa-dist/rota-pracas.txt
             grep -E 'OK \([0-9]+ tests?\)' qa-dist/native-result.txt
       - uses: actions/upload-artifact@v4
         if: always()

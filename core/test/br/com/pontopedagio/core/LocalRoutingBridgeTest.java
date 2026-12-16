@@ -10,6 +10,10 @@ public class LocalRoutingBridgeTest{
   ok(req.contains("\"costing\":\"auto\"")&&req.contains("\"shape_format\":\"polyline6\"")&&req.contains("\"alternates\":2"));
   var response="{\"code\":\"Ok\",\"routes\":[{\"geometry\":\""+escape(encode(-22000000,-45000000,0,10000))+"\",\"distance\":1030,\"duration\":80}]}";
   ok(LocalRoutingBridge.search(a,b,q->response).status()==RoutingClient.Status.CANDIDATES);
+  var stepResponse="{\"code\":\"Ok\",\"routes\":[{\"geometry\":\""+escape(encode(-22000000,-45000000,0,10000))+"\",\"distance\":1030,\"duration\":80,\"legs\":[{\"steps\":[{\"geometry\":\""+escape(encode(-22000000,-45000000,0,10000))+"\",\"duration\":80,\"name\":\"Rodovia Presidente Dutra\",\"ref\":\"BR-116\"}]}]}]}";
+  var stepResult=LocalRoutingBridge.search(a,b,q->stepResponse);
+  ok(stepResult.routes().get(0).roads().equals(List.of("BR-116")));
+  ok(stepResult.routes().get(0).steps().size()==1);
   ok(LocalRoutingBridge.search(b,a,q->response).status()==RoutingClient.Status.INVALID);
   ok(LocalRoutingBridge.search(a,b,q->{throw new java.io.IOException();}).status()==RoutingClient.Status.UNAVAILABLE);
   ok(LocalRoutingBridge.search(a,b,q->{throw new UnsatisfiedLinkError();}).status()==RoutingClient.Status.UNAVAILABLE);

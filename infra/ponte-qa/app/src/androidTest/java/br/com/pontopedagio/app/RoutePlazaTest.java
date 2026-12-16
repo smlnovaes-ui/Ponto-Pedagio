@@ -64,13 +64,21 @@ public class RoutePlazaTest {
    var trip=LocalRoutingBridge.trip(1,origin,destination,engine::routeRaw,true);
    assertEquals(RouteWorkflow.Status.ROUTE_CANDIDATES,trip.outbound().status());
    assertEquals(RouteWorkflow.Status.ROUTE_CANDIDATES,trip.inbound().status());
-   var ida=RouteCorridor.discover(trip.outbound().alternatives().get(0),catalog,DATE,150);
-   var volta=RouteCorridor.discover(trip.inbound().alternatives().get(0),catalog,DATE,150);
+   var idaGeometry=trip.outbound().alternatives().get(0);
+   var voltaGeometry=trip.inbound().alternatives().get(0);
+   assertFalse("a ida não trouxe rodovias dos passos",idaGeometry.roads().isEmpty());
+   assertFalse("a volta não trouxe rodovias dos passos",voltaGeometry.roads().isEmpty());
+   report.append("IDA RODOVIAS ").append(String.join(", ",idaGeometry.roads())).append('\n');
+   report.append("VOLTA RODOVIAS ").append(String.join(", ",voltaGeometry.roads())).append('\n');
+   report.append("TOOL_EVIDENCE ARGOS | Valhalla local | chamadas=2 | ida_pontos=").append(idaGeometry.points().size()).append(" | volta_pontos=").append(voltaGeometry.points().size()).append('\n');
+   report.append("TOOL_EVIDENCE ATLAS | NationalPlazaCatalog.fetch | fonte=").append(NationalPlazaCatalog.URL).append(" | leitor=RoutingClient.Json+CSV | registros=").append(catalog.plazas().size()).append('\n');
+   var ida=RouteCorridor.discoverPhysical(idaGeometry,catalog,DATE,150);
+   var volta=RouteCorridor.discoverPhysical(voltaGeometry,catalog,DATE,150);
    int idaCount=writeLeg(report,"IDA",ida);
    int voltaCount=writeLeg(report,"VOLTA",volta);
    assertTrue("nenhuma praça encontrada na ida",idaCount>0);
    assertTrue("nenhuma praça encontrada na volta",voltaCount>0);
-   report.append("STATUS ROUTE_PLAZA_CANDIDATES_100\n");
+   report.append("STATUS ROUTE_PLAZA_PHYSICAL_100\n");
   }
 
   Files.write(new File(ctx.getFilesDir(),"rota-pracas.txt").toPath(),

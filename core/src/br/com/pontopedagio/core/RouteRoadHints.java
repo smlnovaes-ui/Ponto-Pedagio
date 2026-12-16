@@ -16,8 +16,9 @@ public final class RouteRoadHints {
      String name=s.get("name") instanceof String v?v:"";String ref=s.get("ref") instanceof String v?v:"";
      if(d==0)continue;var geom=OpenRouting.decode(line);points+=geom.size();if(points>200000)throw new IllegalArgumentException("Geometria extensa");
      // References can contain spaces instead of hyphens; normalize only explicit road codes.
-     var roads=new LinkedHashSet<String>();var m=java.util.regex.Pattern.compile("(?i)\\b([A-Z]{2})[- ]?([0-9]{1,3})\\b").matcher(ref);
-     while(m.find())roads.add(NationalPlazaCatalog.normalizeRoad(m.group(1)+"-"+m.group(2)));
+     var roads=new LinkedHashSet<String>();
+     var roadCode=java.util.regex.Pattern.compile("(?i)\\b([A-Z]{2})[- ]?([0-9]{1,3})\\b");
+     for(String label:List.of(ref,name)){var m=roadCode.matcher(label);while(m.find())roads.add(NationalPlazaCatalog.normalizeRoad(m.group(1)+"-"+m.group(2)));}
      steps.add(new Step(roads,name,geom,d));
     }
    }out.add(List.copyOf(steps));
