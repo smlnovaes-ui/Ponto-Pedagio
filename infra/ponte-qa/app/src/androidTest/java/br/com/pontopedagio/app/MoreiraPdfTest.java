@@ -52,7 +52,7 @@ public class MoreiraPdfTest {
    }
    assertEquals(mode,i.value(Nexus.Field.DOCUMENT));assertEquals("Dirigindo",i.value(Nexus.Field.RETURN));blocked(i);
    // Synthetic debits, deliberately different from the integral official tariff.
-   String ida="03/12/2026 08:56 CARRO ABC1D23 PEDAGIO MOREIRA CÉSAR SUL 16,25";
+   String ida="03/12/2026 09:56 CARRO ABC1D23 PEDAGIO MOREIRA CÉSAR SUL 16,25";
    String volta="03/12/2026 11:39 CARRO ABC1D23 PEDAGIO MOREIRA CÉSAR NORTE 16,25";
    var full=ImportReview.parse(ida+"\n"+volta);
    var statement=ImportReview.parse(count==2?ida+"\n"+volta:count==1?ida:"");
