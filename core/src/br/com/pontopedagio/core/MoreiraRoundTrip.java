@@ -190,8 +190,9 @@ public final class MoreiraRoundTrip {
    var indices=new ArrayList<Integer>();
    int labeledDirection=statementDirection(description);
    if(labeledDirection>=0){
-    // SUL/NORTE or crescente/decrescente identifies the leg; the clock is only corroboration.
-    indices.add(labeledDirection);
+    // The label chooses the leg; the broad clock window still blocks unrelated passages.
+    if(Math.abs(Duration.between(exact.get(labeledDirection),t.time()).toSeconds())<=PASSAGE_TIME_TOLERANCE_SECONDS)
+     indices.add(labeledDirection);
    }else{
     for(int k=0;k<2;k++)
      if(Math.abs(Duration.between(exact.get(k),t.time()).toSeconds())<=PASSAGE_TIME_TOLERANCE_SECONDS)
