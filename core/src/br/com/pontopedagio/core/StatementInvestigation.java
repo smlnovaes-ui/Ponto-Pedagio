@@ -38,11 +38,22 @@ public final class StatementInvestigation {
   var names=new LinkedHashMap<String,String>();for(String name:concessions)names.putIfAbsent(NationalPlazaCatalog.norm(name),name);
   if(names.isEmpty())return List.of();
   var out=new ArrayList<Discovery>();SourceDiscovery.Page directory;
-  try{directory=provider.directory();}catch(IOException|RuntimeException e){for(String name:names.values())out.add(new Discovery(name,Status.UNAVAILABLE,List.of(),"Diretório indisponível; tentar novamente"));return List.copyOf(out);}
+  try{directory=provider.directory();}catch(IOException|RuntimeException e){
+   for(String name:names.values()){
+    if(RegionalPlazaCatalog.isRegional(name))out.add(new Discovery(name,Status.DISCOVERED,RegionalPlazaCatalog.officialLinks(),"Fontes estaduais e da concessionária identificadas; diretório federal indisponível"));
+    else out.add(new Discovery(name,Status.UNAVAILABLE,List.of(),"Diretório indisponível; tentar novamente"));
+   }
+   return List.copyOf(out);
+  }
   var cache=new HashMap<URI,Discovery>();int requests=0;
   var ordered=new ArrayList<>(names.values());
   if(memory!=null)ordered.sort(Comparator.comparingInt((String name)->{try{var l=SourceDiscovery.concessions(directory,name);return l.size()==1?memory.sourceRank(l.get(0).url()):0;}catch(RuntimeException ex){return 0;}}).reversed());
   for(String name:ordered){
+   if(RegionalPlazaCatalog.isRegional(name)){
+    var regional=RegionalPlazaCatalog.officialLinks();
+    out.add(new Discovery(name,Status.DISCOVERED,regional,"Fontes estaduais e da concessionária identificadas; tarifa e vigência ainda não validadas"));
+    continue;
+   }
    List<SourceDiscovery.Link> links;
    try{links=SourceDiscovery.concessions(directory,name);}catch(RuntimeException e){out.add(new Discovery(name,Status.UNAVAILABLE,List.of(),"Formato do diretório não reconhecido"));continue;}
    if(links.isEmpty()){out.add(new Discovery(name,Status.NOT_FOUND,List.of(),"Sem correspondência federal; investigar alias, histórico ou jurisdição"));continue;}

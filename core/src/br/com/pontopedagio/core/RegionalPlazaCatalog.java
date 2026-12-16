@@ -69,6 +69,16 @@ public final class RegionalPlazaCatalog {
   return concession!=null&&NationalPlazaCatalog.norm(concession).equals("epr_sul_de_minas");
  }
 
+ public static List<SourceDiscovery.Link> officialLinks(){
+  var operations=java.net.URI.create(EPR_OPERATIONS);
+  return List.of(
+   new SourceDiscovery.Link("EPR Sul de Minas — localização das praças",operations,
+    SourceDiscovery.Kind.PLAZAS,operations,SourceDiscovery.ContractStatus.UNCONFIRMED),
+   new SourceDiscovery.Link("EPR Sul de Minas — tarifas",java.net.URI.create(EPR_TARIFFS),
+    SourceDiscovery.Kind.OPERATOR_LINK,operations,SourceDiscovery.ContractStatus.UNCONFIRMED)
+  );
+ }
+
  private static String key(NationalPlazaCatalog.Plaza p){
   return String.join("|",NationalPlazaCatalog.norm(p.road()),p.uf(),Integer.toString(p.kmMeters()),
    NationalPlazaCatalog.norm(p.municipality()));
