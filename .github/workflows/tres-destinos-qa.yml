@@ -22,6 +22,8 @@ jobs:
           gradle-version: '8.13'
       - uses: android-actions/setup-android@v4
       - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Build production APK with national catalog
+        run: gradle --no-daemon :app:assembleDebug
       - name: Compile isolated native dependency and instrumentation
         working-directory: infra/ponte-qa
         run: |
