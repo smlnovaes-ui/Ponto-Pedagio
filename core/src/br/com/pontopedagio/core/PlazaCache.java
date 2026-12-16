@@ -44,6 +44,12 @@ public final class PlazaCache {
    Path tmp=Files.createTempFile(parent,"plazas-",".tmp");
    try{Files.write(tmp,(now+"\n"+raw).getBytes(StandardCharsets.UTF_8));Files.move(tmp,path,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}finally{Files.deleteIfExists(tmp);}
    return new Snapshot(fresh,false,"Base atualizada");
-  }catch(IOException|RuntimeException e){if(old!=null)return new Snapshot(old,true,"Atualização indisponível; base anterior");throw new IOException("Sem base válida",e);}
+  }catch(IOException|RuntimeException e){
+   if(old!=null)return new Snapshot(old,true,"Atualização indisponível; base anterior");
+   // Keep regional route discovery useful when ANTT is temporarily
+   // unavailable. This is deliberately marked stale and is not a complete
+   // national catalog, so downstream emission remains conservative.
+   return new Snapshot(RegionalPlazaCatalog.fallback(now),true,"ANTT indisponível; catálogo regional parcial");
+  }
  }
 }

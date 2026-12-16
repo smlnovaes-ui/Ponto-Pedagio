@@ -15,6 +15,7 @@ public class RegionalPlazaCatalogTest {
   ok(merged.plazas().stream().anyMatch(p->p.name().equals("Caldas")&&p.road().equals("BR-459")));
   ok(merged.plazas().stream().anyMatch(p->p.name().equals("Poços de Caldas")&&p.road().equals("MGC-146")));
   ok(merged.plazas().stream().allMatch(p->p.source().equals(RegionalPlazaCatalog.EPR_LOCATION_SOURCE)));
+  ok(RegionalPlazaCatalog.fallback(now).plazas().size()==8);
   var duplicate=new NationalPlazaCatalog.Plaza("federal","Caldas","BR-459","MG",40550,
    "Caldas","dupla","ambos",NationalPlazaCatalog.Status.ACTIVE,null,2026,
    "-21.947222","-46.343889",now);

@@ -59,7 +59,10 @@ public class ThreeDestinationsTest {
   report.append("DESTINO_SELECIONADO ").append(selected).append('\n');
   NationalPlazaCatalog.Catalog catalog=null;
   try{catalog=RegionalPlazaCatalog.merge(NationalPlazaCatalog.fetch());report.append("Catálogo federal + regional: ").append(catalog.plazas().size()).append(" praças\n");}
-  catch(Exception e){report.append("ANTT catálogo indisponível: ").append(e).append('\n');}
+  catch(Exception e){
+   catalog=RegionalPlazaCatalog.fallback(java.time.Instant.now());
+   report.append("ANTT catálogo indisponível; usando catálogo regional de fallback: ").append(catalog.plazas().size()).append(" praças\n");
+  }
   try(var engine=new Valhalla(new File(ctx.getFilesDir(),"valhalla-test.json").getAbsolutePath())){
    for(var s:selectedCases){
     report.append("\nDESTINO ").append(s.id()).append(" ").append(s.name()).append('\n');

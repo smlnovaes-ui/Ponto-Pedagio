@@ -54,6 +54,12 @@ public final class RegionalPlazaCatalog {
   return new NationalPlazaCatalog.Catalog(out,national.rejected(),national.retrievedAt());
  }
 
+ /** Regional-only fallback used when the federal download is unavailable. */
+ public static NationalPlazaCatalog.Catalog fallback(Instant retrievedAt){
+  Objects.requireNonNull(retrievedAt);
+  return new NationalPlazaCatalog.Catalog(reviewed(retrievedAt),0,retrievedAt);
+ }
+
  public static List<NationalPlazaCatalog.Plaza> reviewed(Instant retrievedAt){
   Objects.requireNonNull(retrievedAt);
   return EPR_SUL_DE_MINAS.stream().map(row->row.asPlaza(retrievedAt)).toList();
