@@ -11,14 +11,26 @@ public final class ResearchSources {
   out.add(new Lead("ANTT — concessões federais",URI.create(SourceDiscovery.DIRECTORY),true));
   out.add(new Lead("ANTT — legislação",URI.create("https://anttlegis.antt.gov.br/"),true));
   switch(uf.strip().toUpperCase(Locale.ROOT)){
-   case "SP" -> out.add(new Lead("ARTESP — tarifas e histórico de contratos",URI.create("https://www.artesp.sp.gov.br/artesp/setor-regulado/rodovia/pedagios"),true));
+   case "SP" -> {
+    out.add(new Lead("ARTESP — tarifas e histórico de contratos",URI.create("https://www.artesp.sp.gov.br/artesp/setor-regulado/rodovia/pedagios"),true));
+    out.add(new Lead("ANTT/RioSP — localização das praças",URI.create(RegionalPlazaCatalog.RIOSP_LOCATION_SOURCE),false));
+    out.add(new Lead("ANTT/Régis Bittencourt — localização das praças",URI.create(RegionalPlazaCatalog.REGIS_LOCATION_SOURCE),false));
+   }
    case "RJ" -> out.add(new Lead("AGETRANSP — concessionárias e tarifas",URI.create("https://www.agetransp.rj.gov.br/transparencia/perguntas-frequentes"),true));
    case "MG" -> {
     out.add(new Lead("ARTEMIG — regulação de transportes",URI.create("https://artemig.mg.gov.br/"),true));
     out.add(new Lead("EPR Sul de Minas — localização das praças",URI.create(RegionalPlazaCatalog.EPR_OPERATIONS),false));
     out.add(new Lead("EPR Sul de Minas — tarifas",URI.create(RegionalPlazaCatalog.EPR_TARIFFS),true));
    }
-   case "RS" -> out.add(new Lead("AGERGS — agência reguladora",URI.create("https://agergs.rs.gov.br/"),true));
+   case "PR" -> {
+    out.add(new Lead("ANTT/Via Araucária — localização das praças",URI.create(RegionalPlazaCatalog.VIA_ARAUCARIA_LOCATION_SOURCE),false));
+    out.add(new Lead("ANTT/Via Araucária — tarifas",URI.create(RegionalPlazaCatalog.VIA_ARAUCARIA_TARIFFS),true));
+   }
+   case "RS" -> {
+    out.add(new Lead("AGERGS — agência reguladora",URI.create("https://agergs.rs.gov.br/"),true));
+    out.add(new Lead("ANTT/ViaSul — localização das praças",URI.create(RegionalPlazaCatalog.VIASUL_LOCATION_SOURCE),false));
+    out.add(new Lead("ANTT/ViaSul — tarifas",URI.create(RegionalPlazaCatalog.VIASUL_TARIFFS),true));
+   }
   }
   return List.copyOf(out);
  }

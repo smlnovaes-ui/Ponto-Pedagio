@@ -40,7 +40,7 @@ public final class StatementInvestigation {
   var out=new ArrayList<Discovery>();SourceDiscovery.Page directory;
   try{directory=provider.directory();}catch(IOException|RuntimeException e){
    for(String name:names.values()){
-    if(RegionalPlazaCatalog.isRegional(name))out.add(new Discovery(name,Status.DISCOVERED,RegionalPlazaCatalog.officialLinks(),"Fontes estaduais e da concessionária identificadas; diretório federal indisponível"));
+    if(RegionalPlazaCatalog.isRegional(name))out.add(new Discovery(name,Status.DISCOVERED,RegionalPlazaCatalog.officialLinks(name),"Fonte oficial da concessionária identificada; diretório federal indisponível"));
     else out.add(new Discovery(name,Status.UNAVAILABLE,List.of(),"Diretório indisponível; tentar novamente"));
    }
    return List.copyOf(out);
@@ -50,8 +50,8 @@ public final class StatementInvestigation {
   if(memory!=null)ordered.sort(Comparator.comparingInt((String name)->{try{var l=SourceDiscovery.concessions(directory,name);return l.size()==1?memory.sourceRank(l.get(0).url()):0;}catch(RuntimeException ex){return 0;}}).reversed());
   for(String name:ordered){
    if(RegionalPlazaCatalog.isRegional(name)){
-    var regional=RegionalPlazaCatalog.officialLinks();
-    out.add(new Discovery(name,Status.DISCOVERED,regional,"Fontes estaduais e da concessionária identificadas; tarifa e vigência ainda não validadas"));
+    var regional=RegionalPlazaCatalog.officialLinks(name);
+    out.add(new Discovery(name,Status.DISCOVERED,regional,"Fonte oficial da concessionária identificada; tarifa e vigência ainda não validadas"));
     continue;
    }
    List<SourceDiscovery.Link> links;

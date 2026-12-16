@@ -19,7 +19,14 @@ public class ThreeDestinationsTest {
  private static final List<Scenario> CASES=List.of(
   new Scenario("SJC","São José dos Campos","SP",-23.189,-45.884,80,180),
   new Scenario("POCOS","Poços de Caldas","MG",-21.788,-46.563,150,350),
-  new Scenario("BH","Belo Horizonte","MG",-19.924,-43.935,300,650));
+  new Scenario("BH","Belo Horizonte","MG",-19.924,-43.935,300,650),
+  new Scenario("PORTO_ALEGRE","Porto Alegre","RS",-30.0346,-51.2177,1200,1600));
+ private static final List<String> PORTO_IDA=List.of(
+  "Moreira César","Jacareí","Guararema","Arujá","São Lourenço da Serra",
+  "Miracatu","Juquiá","Cajati","Barra do Turvo","Campina Grande do Sul",
+  "Lapa","Fontoura Xavier","Paverama","Montenegro");
+ private static final List<String> PORTO_VOLTA=reverse(PORTO_IDA);
+ private static List<String> reverse(List<String> input){var copy=new ArrayList<>(input);Collections.reverse(copy);return List.copyOf(copy);}
  private static AddressResolver.Result point(String name,String uf,double lat,double lon){
   return new AddressResolver.Result(AddressResolver.Status.UNIQUE,List.of(new AddressResolver.Entry("Ponto de QA "+name,name,uf,new GeoRouteMatcher.Coordinate(lat,lon),"Coordenada de teste; não geocodificação de endereço")));
  }
@@ -81,7 +88,7 @@ public class ThreeDestinationsTest {
        assertTrue("distância incompatível",km>=s.minKm()&&km<=s.maxKm());
        if(catalog!=null){
         var candidates=RouteCorridor.discover(g,catalog,DATE,150);
-        report.append("CANDIDATOS ANTT (não confirmados) ").append(candidates.size()).append('\n');
+        report.append("CANDIDATOS DO CATÁLOGO (não confirmados) ").append(candidates.size()).append('\n');
         for(var c:candidates){
          var p=c.plaza();concessions.add(p.concession());
          report.append(p.name()).append(" | ").append(p.road()).append(" | ").append(p.kmMeters()).append(" | ").append(p.municipality()).append(" | ").append(p.direction()).append(" | ").append(p.concession()).append(" | offset=").append(c.offset()).append('\n');
@@ -91,6 +98,20 @@ public class ThreeDestinationsTest {
          assertTrue("BR-459 sem cobertura regional completa: "+names,
           names.containsAll(java.util.Set.of("Caldas","Senador José Bento","Santa Rita do Sapucaí")));
          report.append("VALIDAÇÃO POCOS: Caldas + Senador José Bento + Santa Rita do Sapucaí encontrados no corredor BR-459.\n");
+        }
+        if(s.id().equals("PORTO_ALEGRE")){
+         var expected=label.equals("IDA")?PORTO_IDA:PORTO_VOLTA;
+         var names=candidates.stream().map(c->c.plaza().name()).toList();
+         assertTrue("Cobertura Porto Alegre incompleta em "+label+": "+names,
+          names.containsAll(expected));
+         int cursor=-1;
+         for(var name:expected){
+          int next=-1;
+          for(int k=cursor+1;k<names.size();k++)if(names.get(k).equals(name)){next=k;break;}
+          assertTrue("Ordem Porto Alegre incompatível em "+label+": "+names,next>cursor);
+          cursor=next;
+         }
+         report.append("VALIDAÇÃO PORTO ").append(label).append(": 14 praças esperadas encontradas na ordem do corredor.\n");
         }
        }
       }

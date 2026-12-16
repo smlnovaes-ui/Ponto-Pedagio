@@ -1,4 +1,4 @@
-name: Lorena–Poços de Caldas - QA isolado Android
+name: Lorena–rotas de pedágio - QA isolado Android
 on:
   workflow_dispatch:
   push:
@@ -74,13 +74,15 @@ jobs:
             adb shell -T 'run-as br.com.pontopedagio.qa tar -xf - -C files/tiles' < /tmp/ponto-native-tiles.tar
             adb shell -T 'run-as br.com.pontopedagio.qa sh -c "cat > files/valhalla-test.json"' < /tmp/valhalla-test.json
             mkdir -p qa-dist
-            adb shell am instrument -w -r -e destination POCOS -e class br.com.pontopedagio.app.ThreeDestinationsTest br.com.pontopedagio.qa.test/androidx.test.runner.AndroidJUnitRunner | tee qa-dist/native-result.txt
-            adb exec-out run-as br.com.pontopedagio.qa cat files/tres-destinos.txt > qa-dist/tres-destinos.txt
-            cat qa-dist/tres-destinos.txt
-            grep -F 'OK (1 test)' qa-dist/native-result.txt
+            for destination in POCOS PORTO_ALEGRE; do
+              adb shell am instrument -w -r -e destination "$destination" -e class br.com.pontopedagio.app.ThreeDestinationsTest br.com.pontopedagio.qa.test/androidx.test.runner.AndroidJUnitRunner | tee "qa-dist/native-result-$destination.txt"
+              adb exec-out run-as br.com.pontopedagio.qa cat files/tres-destinos.txt > "qa-dist/tres-destinos-$destination.txt"
+              cat "qa-dist/tres-destinos-$destination.txt"
+              grep -F 'OK (1 test)' "qa-dist/native-result-$destination.txt"
+            done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Lorena-Pocos-QA-evidencias
+          name: Lorena-Rotas-QA-evidencias
           path: qa-dist
           retention-days: 7
