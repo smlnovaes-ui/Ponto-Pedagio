@@ -16,7 +16,9 @@ android {
  sourceSets {
   main {
    manifest.srcFile '../../../app/src/main/AndroidManifest.xml'
-   java.srcDirs = ['../../../app/src/main/java','../../../core/src']
+   // This QA module exercises the core and Valhalla route contract only.
+   // Do not pull the production document/OCR stack into the routing test.
+   java.srcDirs = ['../../../core/src']
    res.srcDirs = ['../../../app/src/main/res']
   }
  }
@@ -25,8 +27,6 @@ android {
 dependencies {
  implementation 'io.github.rallista:valhalla-mobile:0.6.4'
  implementation 'androidx.core:core:1.13.1'
- implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
- implementation 'com.google.mlkit:text-recognition:16.0.1'
  coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'
  androidTestImplementation 'androidx.test:runner:1.6.2'
  androidTestImplementation 'androidx.test.ext:junit:1.2.1'
