@@ -97,7 +97,8 @@ public final class NationalPlazaCatalog {
    }
    if(depth!=0)throw new IllegalArgumentException("JSON incompleto");
    var row=jsonObject(text.substring(start,i));if(row.containsKey("rodovia")&&row.containsKey("praca_de_pedagio"))out.add(row);
-   i--;
+   // Recomece logo após a abertura para também visitar os objetos internos do wrapper.
+   i=start;
   }
   return out;
  }
@@ -125,7 +126,10 @@ public final class NationalPlazaCatalog {
  public static List<Plaza> find(Catalog catalog,Query q){
   return catalog.plazas().stream().filter(p->p.road().equals(q.road())&&(q.uf().isEmpty()||p.uf().equals(q.uf()))&&(q.fromMeters()==null||p.kmMeters()>=q.fromMeters())&&(q.toMeters()==null||p.kmMeters()<=q.toMeters())).sorted(Comparator.comparing(Plaza::uf).thenComparingInt(Plaza::kmMeters).thenComparing(Plaza::concession)).collect(java.util.stream.Collectors.toUnmodifiableList());
  }
- public static Catalog fetch()throws java.io.IOException{return parse(fetchText(),Instant.now());}
+ public static Catalog fetch()throws java.io.IOException{
+  String raw=fetchText();String leading=raw.stripLeading();
+  return leading.startsWith("[")||leading.startsWith("{")?parseJson(raw,Instant.now()):parse(raw,Instant.now());
+ }
  public static String fetchText()throws java.io.IOException{
   // Both URLs are official representations of the same CKAN resource.
   return fetchValidated(NationalPlazaCatalog::download);
