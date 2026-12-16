@@ -10,6 +10,7 @@ public final class NationalPlazaCatalog {
  private NationalPlazaCatalog(){}
  public static final String URL="https://dados.antt.gov.br/dataset/a7e1e12d-f8e8-40cd-bc1f-57973a4a4a6d/resource/9aa29243-c54c-4084-bc3d-c44a75c9bd7e/download/dados-dos-praas-de-pedgio.csv";
  public static final String DATASTORE_URL="https://dados.antt.gov.br/pt_BR/datastore/dump/9aa29243-c54c-4084-bc3d-c44a75c9bd7e?bom=True";
+ public static final String DATASTORE_API_URL="https://dados.antt.gov.br/api/3/action/datastore_search?resource_id=9aa29243-c54c-4084-bc3d-c44a75c9bd7e&limit=1000";
  public static final String JSON_URL="https://dados.antt.gov.br/dataset/a7e1e12d-f8e8-40cd-bc1f-57973a4a4a6d/resource/d400debd-8058-4971-9625-8b614b08cf9c/download/dados-dos-praas-de-pedgio.json";
  public enum Status { ACTIVE, INACTIVE, UNKNOWN }
  public record Plaza(String concession,String name,String road,String uf,int kmMeters,String municipality,String lane,String direction,Status status,LocalDate deactivation,Integer referenceYear,String latitude,String longitude,Instant retrievedAt){
@@ -89,15 +90,7 @@ public final class NationalPlazaCatalog {
  private static List<Map<String,String>> jsonRecords(String text){
   text=text.replaceFirst("^\\uFEFF","");
   Object root=new RoutingClient.Json(text).read();
-  Object value=root;
-  if(root instanceof Map<?,?> m){
-   value=m.get("praca-de-pedagio");
-   // Algumas respostas CKAN podem alterar o nome do invólucro, mas
-   // continuam entregando a lista de registros como único valor de array.
-   if(!(value instanceof List<?>)){
-    for(Object candidate:m.values())if(candidate instanceof List<?>){value=candidate;break;}
-   }
-  }
+  Object value=unwrapJsonRecords(root);
   if(!(value instanceof List<?> records))throw new IllegalArgumentException("Estrutura ANTT JSON desconhecida");
   var out=new ArrayList<Map<String,String>>();
   for(Object record:records){
@@ -111,6 +104,20 @@ public final class NationalPlazaCatalog {
    if(row.containsKey("rodovia")&&row.containsKey("praca_de_pedagio"))out.add(row);
   }
   return out;
+ }
+ private static Object unwrapJsonRecords(Object value){
+  if(value instanceof List<?>)return value;
+  if(!(value instanceof Map<?,?> map))return null;
+  for(String key:List.of("praca-de-pedagio","records")){
+   Object direct=map.get(key);if(direct instanceof List<?>)return direct;
+  }
+  for(String key:List.of("result","data")){
+   Object nested=map.get(key);Object records=unwrapJsonRecords(nested);if(records instanceof List<?>)return records;
+  }
+  // Algumas respostas CKAN alteram o nome do invólucro, mas ainda
+  // entregam a lista em algum nível do objeto.
+  for(Object nested:map.values()){Object records=unwrapJsonRecords(nested);if(records instanceof List<?>)return records;}
+  return null;
  }
  private static Map<String,String> jsonObject(String object){
   var out=new LinkedHashMap<String,String>();int i=object.indexOf('{')+1;
@@ -151,14 +158,14 @@ public final class NationalPlazaCatalog {
  interface Download {String get(String url)throws java.io.IOException;}
  static String fetchValidated(Download transport)throws java.io.IOException{
   var errors=new ArrayList<String>();
-  for(String url:List.of(URL,DATASTORE_URL,JSON_URL)){
+  for(String url:List.of(URL,DATASTORE_URL,DATASTORE_API_URL,JSON_URL)){
    String raw="";
    try{
     raw=transport.get(url);var cat=looksJson(raw)?parseJson(raw,Instant.now()):parse(raw,Instant.now());
     if(cat.plazas().isEmpty()||cat.rejected()>cat.plazas().size()/10)throw new IllegalArgumentException("Base incompleta: "+cat.plazas().size()+" válidas; "+cat.rejected()+" rejeitadas");
     return raw;
    }catch(java.io.IOException|RuntimeException e){
-    String kind=url.equals(URL)?"CSV":url.equals(DATASTORE_URL)?"Datastore":"JSON";
+    String kind=url.equals(URL)?"CSV":url.equals(DATASTORE_URL)?"Datastore":url.equals(DATASTORE_API_URL)?"Datastore API":"JSON";
     String sample=raw.replaceAll("\\s+"," ");
     if(sample.length()>80)sample=sample.substring(0,80);
     errors.add(kind+": "+e.getClass().getSimpleName()+" "+e.getMessage()+" len="+raw.length()+" prefix="+sample);

@@ -28,6 +28,8 @@ public class NationalPlazaCatalogTest{
   check(parseJson(wrappedJson,Instant.EPOCH).plazas().size()==1);
   var alternateWrapper="{\"records\":"+json+"}";
   check(parseJson(alternateWrapper,Instant.EPOCH).plazas().size()==1);
+  var ckanWrapper="{\"success\":true,\"result\":{\"records\":"+json+"}}";
+  check(parseJson(ckanWrapper,Instant.EPOCH).plazas().size()==1);
   check(parseJson("\uFEFF"+alternateWrapper,Instant.EPOCH).plazas().size()==1);
   var calls=new ArrayList<String>();
   String fallback=fetchValidated(url->{calls.add(url);return url.equals(URL)?"<html>invalid</html>":alternate;});

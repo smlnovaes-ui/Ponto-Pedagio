@@ -46,19 +46,50 @@ jobs:
       - name: Baixar catálogo oficial ANTT no executor
         run: |
           ANTT_JSON_URL='https://dados.antt.gov.br/dataset/a7e1e12d-f8e8-40cd-bc1f-57973a4a4a6d/resource/d400debd-8058-4971-9625-8b614b08cf9c/download/dados-dos-praas-de-pedgio.json'
-          curl --fail --location --retry 3 --retry-delay 3 --connect-timeout 20 --max-time 90 \
-            -A 'PontoPedagio-QA/1.0' -H 'Accept: application/json' \
-            "$ANTT_JSON_URL" -o /tmp/antt-catalog.json
-          test -s /tmp/antt-catalog.json
-          python - <<'PY'
-          import json
+          ANTT_DATASTORE_API='https://dados.antt.gov.br/api/3/action/datastore_search?resource_id=9aa29243-c54c-4084-bc3d-c44a75c9bd7e&limit=1000'
+          : > /tmp/antt-catalog.json
+          : > /tmp/antt-catalog-source.txt
+          for endpoint in "$ANTT_JSON_URL" "$ANTT_DATASTORE_API"; do
+            echo "Tentando catálogo ANTT: $endpoint"
+            if curl --fail --location --retry 3 --retry-delay 3 --connect-timeout 20 --max-time 90 \
+              -A 'PontoPedagio-QA/1.0' -H 'Accept: application/json' \
+              "$endpoint" -o /tmp/antt-catalog.json; then
+              if ENDPOINT="$endpoint" python - <<'PY'
+          import json, os
           from pathlib import Path
           p=Path('/tmp/antt-catalog.json')
-          data=json.loads(p.read_text(encoding='utf-8-sig'))
-          rows=data.get('praca-de-pedagio',data) if isinstance(data,dict) else data
-          assert isinstance(rows,list) and len(rows)>0
-          print('ANTT snapshot:',len(rows),'records',p.stat().st_size,'bytes')
+          try:
+              data=json.loads(p.read_text(encoding='utf-8-sig'))
+          except Exception as exc:
+              print('Resposta não é JSON:', exc)
+              raise SystemExit(1)
+          def records(value):
+              if isinstance(value, list):
+                  return value
+              if not isinstance(value, dict):
+                  return []
+              for key in ('praca-de-pedagio','records'):
+                  if isinstance(value.get(key), list):
+                      return value[key]
+              for key in ('result','data'):
+                  found=records(value.get(key))
+                  if found:
+                      return found
+              return []
+          rows=records(data)
+          if not rows:
+              print('JSON sem registros de praças')
+              raise SystemExit(1)
+          print('ANTT snapshot:',len(rows),'records',p.stat().st_size,'bytes',os.environ['ENDPOINT'])
+          Path('/tmp/antt-catalog-source.txt').write_text(os.environ['ENDPOINT']+'\n',encoding='utf-8')
           PY
+              then
+                break
+              fi
+            fi
+            : > /tmp/antt-catalog.json
+          done
+          test -s /tmp/antt-catalog.json
           sha256sum /tmp/antt-catalog.json | tee /tmp/antt-catalog.sha256
       - name: Prepare route and plaza engine configuration
         run: |
@@ -91,6 +122,7 @@ jobs:
             adb shell -T 'run-as br.com.pontopedagio.qa tar -xf - -C files/tiles' < /tmp/ponto-native-tiles.tar
             adb shell -T 'run-as br.com.pontopedagio.qa sh -c "cat > files/valhalla-test.json"' < /tmp/valhalla-test.json
             adb shell -T 'run-as br.com.pontopedagio.qa sh -c "cat > files/antt-catalog.json"' < /tmp/antt-catalog.json
+            adb shell -T 'run-as br.com.pontopedagio.qa sh -c "cat > files/antt-catalog-source.txt"' < /tmp/antt-catalog-source.txt
             mkdir -p qa-dist
             adb shell am instrument -w -r -e class br.com.pontopedagio.app.RoutePlazaTest br.com.pontopedagio.qa.test/androidx.test.runner.AndroidJUnitRunner | tee qa-dist/native-result.txt
             adb exec-out run-as br.com.pontopedagio.qa cat files/rota-pracas.txt > qa-dist/rota-pracas.txt
