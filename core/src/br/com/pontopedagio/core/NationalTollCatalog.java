@@ -179,15 +179,15 @@ public final class NationalTollCatalog {
  public static String identity(Toll toll){return identityOf(toll.name(),toll.road(),toll.uf(),toll.kmMeters(),toll.municipality());}
 
  public static String encode(Catalog catalog){
-  StringBuilder out=new StringBuilder("PONTO_PEDAGIO_CATALOGO_V1\\n");
-  out.append(catalog.retrievedAt()).append('\\n');
+  StringBuilder out=new StringBuilder("PONTO_PEDAGIO_CATALOGO_V1\n");
+  out.append(catalog.retrievedAt()).append('\n');
   for(Toll t:catalog.tolls()){
    String[] fields={t.id(),t.name(),t.concession(),t.road(),t.uf(),t.municipality(),Integer.toString(t.kmMeters()),
     t.regulator(),t.direction(),t.type(),t.status(),tariffs(t.tariffs()),
     t.validFrom()==null?"":t.validFrom().toString(),t.validTo()==null?"":t.validTo().toString(),
     t.sourceKind().name(),t.sourceUrl(),t.retrievedAt().toString()};
-   for(int i=0;i<fields.length;i++){if(i>0)out.append('\\t');out.append(b64(fields[i]));}
-   out.append('\\n');
+   for(int i=0;i<fields.length;i++){if(i>0)out.append('\t');out.append(b64(fields[i]));}
+   out.append('\n');
   }
   return out.toString();
  }
