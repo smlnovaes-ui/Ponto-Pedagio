@@ -1,4 +1,4 @@
-name: Tres destinos - QA Android
+name: Lorena - três destinos - QA Android
 on:
   workflow_dispatch:
   push:
@@ -42,7 +42,7 @@ jobs:
           python-version: '3.12'
       - run: sudo apt-get update && sudo apt-get install -y zstd
       - run: python -m pip install pyvalhalla==3.9.1
-      - run: python infra/mobile-pilot/prepare_tiles.py /tmp/ponto-native-tiles SP MG RJ ES
+      - run: python infra/mobile-pilot/prepare_tiles.py /tmp/ponto-native-tiles SP MG RJ ES PR SC RS
       - name: Prepare full engine configuration
         run: |
           python - <<'PY'
@@ -77,6 +77,7 @@ jobs:
             adb shell am instrument -w -r -e class br.com.pontopedagio.app.ThreeDestinationsTest br.com.pontopedagio.qa.test/androidx.test.runner.AndroidJUnitRunner | tee qa-dist/native-result.txt
             adb exec-out run-as br.com.pontopedagio.qa cat files/tres-destinos.txt > qa-dist/tres-destinos.txt
             cat qa-dist/tres-destinos.txt
+            for destination in BH VITORIA PORTO_ALEGRE; do grep -F "DESTINO $destination" qa-dist/tres-destinos.txt; done
             grep -F 'OK (1 test)' qa-dist/native-result.txt
       - uses: actions/upload-artifact@v4
         if: always()

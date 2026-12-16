@@ -17,9 +17,9 @@ public class ThreeDestinationsTest {
  private record Scenario(String id,String name,String uf,double lat,double lon,double minKm,double maxKm){}
  private static final LocalDate DATE=LocalDate.of(2026,12,3);
  private static final List<Scenario> CASES=List.of(
-  new Scenario("SJC","São José dos Campos","SP",-23.189,-45.884,80,180),
-  new Scenario("POCOS","Poços de Caldas","MG",-21.788,-46.563,150,350),
-  new Scenario("BH","Belo Horizonte","MG",-19.924,-43.935,300,650));
+  new Scenario("BH","Belo Horizonte","MG",-19.924,-43.935,300,650),
+  new Scenario("VITORIA","Vitória","ES",-20.3155,-40.3128,500,950),
+  new Scenario("PORTO_ALEGRE","Porto Alegre","RS",-30.0346,-51.2177,900,1800));
  private static AddressResolver.Result point(String name,String uf,double lat,double lon){
   return new AddressResolver.Result(AddressResolver.Status.UNIQUE,List.of(new AddressResolver.Entry("Ponto de QA "+name,name,uf,new GeoRouteMatcher.Coordinate(lat,lon),"Coordenada de teste; não geocodificação de endereço")));
  }
