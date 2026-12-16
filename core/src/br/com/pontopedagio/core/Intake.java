@@ -164,22 +164,16 @@ public final class Intake {
  /** Estimated departure, not evidence of actual travel. Preserves midnight rollover. */
  public Optional<LocalDateTime> estimatedDeparture(){
   if(value(Field.DATE).isBlank())return Optional.empty();
-  var a=appointment();var accepted=a.field(Extractor.Field.ACCEPTED);
-  var clock=accepted.value();
-  if(accepted.status()==Extractor.Status.MISSING){
-   var header=a.field(Extractor.Field.SCHEDULED);
-   // Only the explicitly recognized PIER date/time line is an activation proxy.
-   if(header.evidence().size()==1 && header.evidence().get(0).original().strip().matches("[0-9]{2}/[0-9]{2} [0-9]{2}:[0-9]{2}")){
-    var day=LocalDate.parse(value(Field.DATE));
-    if(header.evidence().get(0).original().strip().startsWith(day.format(DateTimeFormatter.ofPattern("dd/MM"))))clock=header.value();
-   }
-  }
-  var eta=a.field(Extractor.Field.ETA).value();
-  if(clock.isEmpty()||eta.isEmpty())return Optional.empty();
-  var m=java.util.regex.Pattern.compile("(?iu)^([0-9]{1,4})\\s*(?:min\\.?|minuto(?:s)?)$").matcher(eta.get());
-  if(!m.matches())return Optional.empty();
-  int minutes=Integer.parseInt(m.group(1));if(minutes>1440)return Optional.empty();
-  return Optional.of(LocalDateTime.of(LocalDate.parse(value(Field.DATE)),LocalTime.parse(clock.get())).plusMinutes(minutes));
+  var a=appointment();
+  var clock=a.field(Extractor.Field.ACCEPTED).value();
+  // Some calls do not carry an acceptance time. An explicit scheduled time is
+  // the next valid reference; an ETA alone is a duration and cannot anchor a clock.
+  if(clock.isEmpty())clock=a.field(Extractor.Field.SCHEDULED).value();
+  if(clock.isEmpty())return Optional.empty();
+  // For reconstruction without an extract, allow time for arrival, loading and
+  // departure from the assistance point: always add one hour to the reference.
+  var day=LocalDate.parse(value(Field.DATE));
+  return Optional.of(LocalDateTime.of(day,LocalTime.parse(clock.get())).plusHours(1));
  }
  public Next next(){
   if(MoreiraRoundTrip.supports(this))session.needsReconstruction(true,true,true);
