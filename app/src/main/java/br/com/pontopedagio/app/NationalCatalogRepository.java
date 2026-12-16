@@ -6,6 +6,7 @@ import br.com.pontopedagio.core.NationalPlazaCatalog;
 import br.com.pontopedagio.core.NationalTollCatalog;
 import java.io.*;
 import java.net.*;
+import javax.net.ssl.HttpsURLConnection;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.time.*;
@@ -29,7 +30,7 @@ public final class NationalCatalogRepository {
   if(!file.isFile())return empty();
   try{
    if(file.length()>MAX_BYTES)throw new IOException("snapshot extensa");
-   String data=Files.readString(file.toPath(),StandardCharsets.UTF_8);
+   String data=new String(Files.readAllBytes(file.toPath()),StandardCharsets.UTF_8);
    return NationalTollCatalog.decode(data);
   }catch(Exception ignored){return empty();}
  }
@@ -79,7 +80,7 @@ public final class NationalCatalogRepository {
   }
   String message=result.message();
   if(!issues.isEmpty())message+=" Fontes não utilizadas: "+String.join(" | ",issues);
-  return report(true,result.catalog(),result.diff().added(),result.diff().changed(),result.diff().removed(),result.catalog().tolls().size(),result.catalog().withTariff(),message,now);
+  return report(true,result.catalog(),result.diff().added(),result.diff().changed(),result.diff().removed(),result.catalog().tolls().size(),Math.toIntExact(result.catalog().withTariff()),message,now);
  }
 
  private RefreshReport report(boolean accepted,NationalTollCatalog.Catalog c,int added,int changed,int removed,int records,int withTariff,String message,Instant now){
@@ -91,7 +92,7 @@ public final class NationalCatalogRepository {
   Path dir=context.getFilesDir().toPath();Files.createDirectories(dir);
   Path target=dir.resolve(SNAPSHOT),tmp=Files.createTempFile(dir,"national-toll-",".tmp");
   try{
-   Files.writeString(tmp,NationalTollCatalog.encode(catalog),StandardCharsets.UTF_8,StandardOpenOption.TRUNCATE_EXISTING);
+   Files.write(tmp,NationalTollCatalog.encode(catalog).getBytes(StandardCharsets.UTF_8),StandardOpenOption.TRUNCATE_EXISTING);
    try{Files.move(tmp,target,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}
    catch(AtomicMoveNotSupportedException ex){Files.move(tmp,target,StandardCopyOption.REPLACE_EXISTING);}
   }finally{Files.deleteIfExists(tmp);}
