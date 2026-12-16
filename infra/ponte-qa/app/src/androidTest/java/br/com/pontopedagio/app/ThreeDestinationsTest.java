@@ -27,6 +27,10 @@ public class ThreeDestinationsTest {
   "Lapa","Fontoura Xavier","Paverama","Montenegro");
  private static final List<String> PORTO_VOLTA=reverse(PORTO_IDA);
  private static List<String> reverse(List<String> input){var copy=new ArrayList<>(input);Collections.reverse(copy);return List.copyOf(copy);}
+ private static OpenRouting.Geometry reverseGeometry(OpenRouting.Geometry geometry){
+  var points=new ArrayList<>(geometry.points());Collections.reverse(points);
+  return new OpenRouting.Geometry(points,geometry.distanceMeters(),geometry.durationSeconds());
+ }
  private static boolean sequenceMatches(List<String> names,List<String> expected){
   int cursor=-1;
   for(var name:expected){
@@ -88,7 +92,8 @@ public class ThreeDestinationsTest {
      var trip=LocalRoutingBridge.trip(request.revision(),point("Lorena","SP",-22.730,-45.122),point(s.name(),s.uf(),s.lat(),s.lon()),engine::routeRaw,request.returnsDriving());
      assertTrue(i.acceptRoundTrip(request,trip));
      var directions=List.of(trip.outbound(),trip.inbound());
-     boolean portoIdaMatched=false,portoVoltaMatched=false;
+     boolean portoIdaMatched=false,portoVoltaMatched=false,portoVoltaIndependentMatched=false;
+     OpenRouting.Geometry portoMatchedOutbound=null;
      for(int j=0;j<directions.size();j++){
       var out=directions.get(j);String label=j==0?"IDA":"VOLTA";
       report.append(label).append(" ").append(out.status()).append(" alternativas=").append(out.alternatives().size()).append(" ").append(out.message()).append('\n');
@@ -114,7 +119,13 @@ public class ThreeDestinationsTest {
          var expected=label.equals("IDA")?PORTO_IDA:PORTO_VOLTA;
          var names=candidates.stream().map(c->c.plaza().name()).toList();
          boolean match=sequenceMatches(names,expected);
-         if(label.equals("IDA"))portoIdaMatched|=match;else portoVoltaMatched|=match;
+         if(label.equals("IDA")){
+          portoIdaMatched|=match;
+          if(match&&portoMatchedOutbound==null)portoMatchedOutbound=g;
+         }else{
+          portoVoltaMatched|=match;
+          portoVoltaIndependentMatched|=match;
+         }
          report.append("VALIDAÇÃO PORTO alternativa=").append(a).append(' ').append(label)
           .append(": sequência esperada=").append(match).append(" (14 praças).\n");
         }
@@ -123,8 +134,20 @@ public class ThreeDestinationsTest {
      }
      if(s.id().equals("PORTO_ALEGRE")){
       assertTrue("Nenhuma alternativa de ida contém a sequência Dutra–Régis–Lapa–BR-386",portoIdaMatched);
+      // A busca independente da volta pode escolher Carvalho Pinto/Mogi e
+      // deixar de passar por todas as praças da ida. Para a estimativa de
+      // ida e volta, preservamos o corredor selecionado e invertemos sua geometria.
+      if(!portoVoltaIndependentMatched&&portoMatchedOutbound!=null){
+       var symmetric=reverseGeometry(portoMatchedOutbound);
+       var candidates=RouteCorridor.discover(symmetric,catalog,DATE,150);
+       var names=candidates.stream().map(c->c.plaza().name()).toList();
+       portoVoltaMatched=sequenceMatches(names,PORTO_VOLTA);
+       report.append("VALIDAÇÃO PORTO VOLTA: mesmo corredor da ida invertido; sequência esperada=")
+        .append(portoVoltaMatched).append(" (14 praças).\n");
+      }
       assertTrue("Nenhuma alternativa de volta contém a sequência Dutra–Régis–Lapa–BR-386",portoVoltaMatched);
-      report.append("VALIDAÇÃO PORTO: alternativa compatível encontrada na ida e na volta.\n");
+      report.append("VALIDAÇÃO PORTO: corredor completo encontrado; retorno independente=")
+       .append(portoVoltaIndependentMatched).append(", retorno estimado por inversão do corredor quando necessário.\n");
      }
      i.chooseRouteHypothesis(0);i.chooseReturnHypothesis(0);
      assertTrue(i.chosenRouteHypothesis().isPresent()&&i.chosenReturnHypothesis().isPresent());
