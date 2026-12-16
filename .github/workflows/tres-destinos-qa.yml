@@ -1,4 +1,4 @@
-name: Origem e destino - rota-only - QA Android
+name: Origem, destino e praças - QA Android
 on:
   workflow_dispatch:
   push:
@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 jobs:
-  android-route-only:
+  android-route-plaza:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -43,7 +43,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y zstd
       - run: python -m pip install pyvalhalla==3.9.1
       - run: python infra/mobile-pilot/prepare_tiles.py /tmp/ponto-native-tiles SP
-      - name: Prepare route-only engine configuration
+      - name: Prepare route and plaza engine configuration
         run: |
           python - <<'PY'
           import json
@@ -74,18 +74,18 @@ jobs:
             adb shell -T 'run-as br.com.pontopedagio.qa tar -xf - -C files/tiles' < /tmp/ponto-native-tiles.tar
             adb shell -T 'run-as br.com.pontopedagio.qa sh -c "cat > files/valhalla-test.json"' < /tmp/valhalla-test.json
             mkdir -p qa-dist
-            adb shell am instrument -w -r -e class br.com.pontopedagio.app.RouteOnlyTest br.com.pontopedagio.qa.test/androidx.test.runner.AndroidJUnitRunner | tee qa-dist/native-result.txt
-            adb exec-out run-as br.com.pontopedagio.qa cat files/rota-only.txt > qa-dist/rota-only.txt
-            cat qa-dist/rota-only.txt
-            grep -F "ORIGEM Guaratinguetá - SP" qa-dist/rota-only.txt
-            grep -F "DESTINO Osasco - SP" qa-dist/rota-only.txt
-            grep -F "STATUS ROUTE_100" qa-dist/rota-only.txt
-            grep -F "IDA DISTANCIA_KM" qa-dist/rota-only.txt
-            grep -F "VOLTA DISTANCIA_KM" qa-dist/rota-only.txt
+            adb shell am instrument -w -r -e class br.com.pontopedagio.app.RoutePlazaTest br.com.pontopedagio.qa.test/androidx.test.runner.AndroidJUnitRunner | tee qa-dist/native-result.txt
+            adb exec-out run-as br.com.pontopedagio.qa cat files/rota-pracas.txt > qa-dist/rota-pracas.txt
+            cat qa-dist/rota-pracas.txt
+            grep -F "ORIGEM Guaratinguetá - SP" qa-dist/rota-pracas.txt
+            grep -F "DESTINO Osasco - SP" qa-dist/rota-pracas.txt
+            grep -F "IDA COUNT" qa-dist/rota-pracas.txt
+            grep -F "VOLTA COUNT" qa-dist/rota-pracas.txt
+            grep -F "STATUS ROUTE_PLAZA_CANDIDATES_100" qa-dist/rota-pracas.txt
             grep -E 'OK \([0-9]+ tests?\)' qa-dist/native-result.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Rota-only-evidencias
+          name: Rota-pracas-evidencias
           path: qa-dist
           retention-days: 7
