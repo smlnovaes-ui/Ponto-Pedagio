@@ -124,11 +124,20 @@ public final class RegionalPlazaCatalog {
  public static NationalPlazaCatalog.Catalog merge(NationalPlazaCatalog.Catalog national){
   Objects.requireNonNull(national);
   var out=new ArrayList<NationalPlazaCatalog.Plaza>(national.plazas());
-  var keys=new HashSet<String>();
-  for(var p:out)keys.add(key(p));
+  var indexes=new HashMap<String,Integer>();
+  for(int i=0;i<out.size();i++)indexes.putIfAbsent(key(out.get(i)),i);
   for(var row:ALL){
    var p=row.asPlaza(national.retrievedAt());
-   if(keys.add(key(p)))out.add(p);
+   var k=key(p);var index=indexes.get(k);
+   if(index==null){indexes.put(k,out.size());out.add(p);}
+   else{
+    // The federal export and the concession's location sheet can share the
+    // same road/km/municipality while carrying different coordinates. Keep
+    // the reviewed concession record so corridor matching uses its official
+    // location rather than silently retaining a stale federal point.
+    var current=out.get(index);
+    if(!RegionalPlazaCatalog.isRegional(current.concession()))out.set(index,p);
+   }
   }
   return new NationalPlazaCatalog.Catalog(out,national.rejected(),national.retrievedAt());
  }
