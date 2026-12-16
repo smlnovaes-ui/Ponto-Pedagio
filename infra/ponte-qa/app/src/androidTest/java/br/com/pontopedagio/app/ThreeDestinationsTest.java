@@ -108,7 +108,6 @@ public class ThreeDestinationsTest {
   i.answer(Nexus.Field.APPOINTMENT,"Empresa: QA Ponto Pedágio\nCIA: QA\nAss: QA-GUARA-OSASCO\nData: 30/11/2026\nAceite: 11:46\nVeículo: Teste QA\nOrigem: coordenada pública Guaratinguetá\nDestino: coordenada pública Osasco");
   i.answer(Nexus.Field.REVIEW,"Confirmar dados");
   i.answer(Nexus.Field.DOCUMENT,"Não tenho");
-  i.answer(Nexus.Field.DATE,"2026-11-30");
   i.answer(Nexus.Field.VEHICLE,"Carro QA");
   i.answer(Nexus.Field.CATEGORY,"Passeio (2 eixos)");
   i.answer(Nexus.Field.RETURN,"Dirigindo");
