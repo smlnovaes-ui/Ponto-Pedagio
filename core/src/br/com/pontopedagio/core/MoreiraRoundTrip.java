@@ -117,7 +117,12 @@ public final class MoreiraRoundTrip {
   double distance=0;for(int j=1;j<=boothIndex;j++)distance+=dist(pts.get(j-1),pts.get(j));
   return new Leg(new Cartografo.Crossing(P6,direction,(int)Math.round(distance),Duration.ofMillis(Math.round(elapsed*1000))),PonteEvidencePilot.digest(trace));
  }
- private static LocalDateTime clock(Intake i,Nexus.Field f){return LocalDateTime.of(DAY,LocalTime.parse(i.value(f)));}
+ private static LocalTime clockValue(String raw){
+  var value=raw.strip();
+  if(value.startsWith("~"))value=value.substring(1).strip();
+  return LocalTime.parse(value);
+ }
+ private static LocalDateTime clock(Intake i,Nexus.Field f){return LocalDateTime.of(DAY,clockValue(i.value(f)));}
  public static boolean supports(Intake i){
   return i.value(Nexus.Field.DATE).equals(DAY.toString())&&i.value(Nexus.Field.CATEGORY).equals(CATEGORY)&&
    StatementGeography.phrase(i.value(Nexus.Field.ORIGIN),"Lorena")&&StatementGeography.phrase(i.value(Nexus.Field.DESTINATION),"São José dos Campos");
