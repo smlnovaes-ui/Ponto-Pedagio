@@ -58,7 +58,7 @@ public class RoutePlazaTest {
   var catalog=NationalPlazaCatalog.parseOfficialSnapshot(rawCatalog,Instant.now());
   assertFalse("catálogo ANTT vazio",catalog.plazas().isEmpty());
   var sourceFile=new File(ctx.getFilesDir(),"antt-catalog-source.txt");
-  var catalogSource=sourceFile.isFile()?Files.readString(sourceFile.toPath(),StandardCharsets.UTF_8).strip():NationalPlazaCatalog.JSON_URL;
+  var catalogSource=sourceFile.isFile()?new String(Files.readAllBytes(sourceFile.toPath()),StandardCharsets.UTF_8).strip():NationalPlazaCatalog.JSON_URL;
 
   var report=new StringBuilder();
   report.append("STATUS ROUTE_PLAZA_QA\n");
