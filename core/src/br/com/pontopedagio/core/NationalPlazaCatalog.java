@@ -140,6 +140,10 @@ public final class NationalPlazaCatalog {
   String raw=fetchText();
   return looksJson(raw)?parseJson(raw,Instant.now()):parse(raw,Instant.now());
  }
+ public static Catalog parseOfficialSnapshot(String raw,Instant retrievedAt){
+  Objects.requireNonNull(raw);Objects.requireNonNull(retrievedAt);
+  return looksJson(raw)?parseJson(raw,retrievedAt):parse(raw,retrievedAt);
+ }
  public static String fetchText()throws java.io.IOException{
   // Both URLs are official representations of the same CKAN resource.
   return fetchValidated(NationalPlazaCatalog::download);

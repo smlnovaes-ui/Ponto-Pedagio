@@ -43,6 +43,23 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y zstd
       - run: python -m pip install pyvalhalla==3.9.1
       - run: python infra/mobile-pilot/prepare_tiles.py /tmp/ponto-native-tiles SP
+      - name: Baixar catálogo oficial ANTT no executor
+        run: |
+          ANTT_JSON_URL='https://dados.antt.gov.br/dataset/a7e1e12d-f8e8-40cd-bc1f-57973a4a4a6d/resource/d400debd-8058-4971-9625-8b614b08cf9c/download/dados-dos-praas-de-pedgio.json'
+          curl --fail --location --retry 3 --retry-delay 3 --connect-timeout 20 --max-time 90 \
+            -A 'PontoPedagio-QA/1.0' -H 'Accept: application/json' \
+            "$ANTT_JSON_URL" -o /tmp/antt-catalog.json
+          test -s /tmp/antt-catalog.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path('/tmp/antt-catalog.json')
+          data=json.loads(p.read_text(encoding='utf-8-sig'))
+          rows=data.get('praca-de-pedagio',data) if isinstance(data,dict) else data
+          assert isinstance(rows,list) and len(rows)>0
+          print('ANTT snapshot:',len(rows),'records',p.stat().st_size,'bytes')
+          PY
+          sha256sum /tmp/antt-catalog.json | tee /tmp/antt-catalog.sha256
       - name: Prepare route and plaza engine configuration
         run: |
           python - <<'PY'
@@ -73,6 +90,7 @@ jobs:
             adb shell run-as br.com.pontopedagio.qa mkdir -p files/tiles
             adb shell -T 'run-as br.com.pontopedagio.qa tar -xf - -C files/tiles' < /tmp/ponto-native-tiles.tar
             adb shell -T 'run-as br.com.pontopedagio.qa sh -c "cat > files/valhalla-test.json"' < /tmp/valhalla-test.json
+            adb shell -T 'run-as br.com.pontopedagio.qa sh -c "cat > files/antt-catalog.json"' < /tmp/antt-catalog.json
             mkdir -p qa-dist
             adb shell am instrument -w -r -e class br.com.pontopedagio.app.RoutePlazaTest br.com.pontopedagio.qa.test/androidx.test.runner.AndroidJUnitRunner | tee qa-dist/native-result.txt
             adb exec-out run-as br.com.pontopedagio.qa cat files/rota-pracas.txt > qa-dist/rota-pracas.txt

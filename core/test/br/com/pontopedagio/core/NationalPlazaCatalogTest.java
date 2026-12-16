@@ -23,6 +23,7 @@ public class NationalPlazaCatalogTest{
   check(parse(alternate,Instant.EPOCH).plazas().size()==4);
   var json="[{\"concessionaria\":\"Operadora A\",\"praca_de_pedagio\":\"P1\\\" Norte\",\"ano_do_pnv_snv\":\"2026\",\"rodovia\":\"BR-116\",\"uf\":\"RJ\",\"km_m\":\"317.5\",\"municipio\":\"Cidade A\",\"tipo_de_pista\":\"Principal\",\"sentido\":\"Crescente/Decrescente\",\"situacao\":\"Ativo\",\"data_da_inativacao\":\"\",\"latitude\":\"-22.1\",\"longitude\":\"-43.1\"}]";
   check(parseJson(json,Instant.EPOCH).plazas().get(0).name().equals("P1\" Norte"));
+  check(parseOfficialSnapshot(json,Instant.EPOCH).plazas().size()==1);
   var wrappedJson="{\"praca-de-pedagio\":"+json+"}";
   check(parseJson(wrappedJson,Instant.EPOCH).plazas().size()==1);
   var alternateWrapper="{\"records\":"+json+"}";

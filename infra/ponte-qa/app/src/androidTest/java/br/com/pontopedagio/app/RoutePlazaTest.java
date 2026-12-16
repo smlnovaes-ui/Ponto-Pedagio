@@ -9,6 +9,7 @@ import org.junit.runner.RunWith;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
 import static org.junit.Assert.*;
@@ -51,13 +52,18 @@ public class RoutePlazaTest {
   var ctx=InstrumentationRegistry.getInstrumentation().getTargetContext();
   var origin=point("Guaratinguetá","SP",-22.8092638,-45.1927257);
   var destination=point("Osasco","SP",-23.5501009,-46.8173580);
-  var catalog=NationalPlazaCatalog.fetch();
+  var snapshot=new File(ctx.getFilesDir(),"antt-catalog.json");
+  assertTrue("snapshot oficial ANTT ausente",snapshot.isFile());
+  var rawCatalog=Files.readString(snapshot.toPath(),StandardCharsets.UTF_8);
+  var catalog=NationalPlazaCatalog.parseOfficialSnapshot(rawCatalog,Instant.now());
   assertFalse("catálogo ANTT vazio",catalog.plazas().isEmpty());
 
   var report=new StringBuilder();
   report.append("STATUS ROUTE_PLAZA_QA\n");
   report.append("ORIGEM Guaratinguetá - SP\n");
   report.append("DESTINO Osasco - SP\n");
+  report.append("CATALOGO_FONTE ").append(NationalPlazaCatalog.JSON_URL).append('\n');
+  report.append("CATALOGO_BYTES ").append(rawCatalog.getBytes(StandardCharsets.UTF_8).length).append('\n');
   report.append("CATALOGO_ANTT ").append(catalog.plazas().size()).append('\n');
 
   try(var engine=new Valhalla(new File(ctx.getFilesDir(),"valhalla-test.json").getAbsolutePath())){
