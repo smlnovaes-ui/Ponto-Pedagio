@@ -11,8 +11,15 @@ public final class NationalPlazaCatalog {
  public static final String URL="https://dados.antt.gov.br/dataset/a7e1e12d-f8e8-40cd-bc1f-57973a4a4a6d/resource/9aa29243-c54c-4084-bc3d-c44a75c9bd7e/download/dados-dos-praas-de-pedgio.csv";
  public static final String DATASTORE_URL="https://dados.antt.gov.br/pt_BR/datastore/dump/9aa29243-c54c-4084-bc3d-c44a75c9bd7e?bom=True";
  public enum Status { ACTIVE, INACTIVE, UNKNOWN }
- public record Plaza(String concession,String name,String road,String uf,int kmMeters,String municipality,String lane,String direction,Status status,LocalDate deactivation,Integer referenceYear,String latitude,String longitude,Instant retrievedAt){
-  public String source(){return URL;}
+ public record Plaza(String concession,String name,String road,String uf,int kmMeters,String municipality,String lane,String direction,Status status,LocalDate deactivation,Integer referenceYear,String latitude,String longitude,Instant retrievedAt,String sourceUrl){
+  public Plaza(String concession,String name,String road,String uf,int kmMeters,String municipality,String lane,String direction,Status status,LocalDate deactivation,Integer referenceYear,String latitude,String longitude,Instant retrievedAt){
+   this(concession,name,road,uf,kmMeters,municipality,lane,direction,status,deactivation,referenceYear,latitude,longitude,retrievedAt,URL);
+  }
+  public Plaza{
+   sourceUrl=sourceUrl==null||sourceUrl.isBlank()?URL:sourceUrl;
+   if(!sourceUrl.startsWith("https://"))throw new IllegalArgumentException("Fonte inválida");
+  }
+  public String source(){return sourceUrl;}
  }
  public record Catalog(List<Plaza> plazas,int rejected,Instant retrievedAt){public Catalog{plazas=List.copyOf(plazas);}}
  public record Query(String road,String uf,Integer fromMeters,Integer toMeters){
@@ -20,8 +27,9 @@ public final class NationalPlazaCatalog {
  }
  public static String normalizeRoad(String s){
   String v=s.strip().toUpperCase(Locale.ROOT).replaceAll("\\s+","").replace("-","");
-  if(!v.matches("[A-Z]{2}[0-9]{1,3}"))throw new IllegalArgumentException("Informe o código da rodovia (ex.: BR-116, SP-070)");
-  return v.substring(0,2)+"-"+String.format(Locale.ROOT,"%03d",Integer.parseInt(v.substring(2)));
+  String prefix=v.replaceFirst("[0-9]+$","");
+  if(!prefix.matches("[A-Z]{2,3}")||!v.substring(prefix.length()).matches("[0-9]{1,3}"))throw new IllegalArgumentException("Informe o código da rodovia (ex.: BR-116, SP-070)");
+  return prefix+"-"+String.format(Locale.ROOT,"%03d",Integer.parseInt(v.substring(prefix.length())));
  }
  static String norm(String s){return Normalizer.normalize(s,Normalizer.Form.NFD).replaceAll("\\p{M}","").strip().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+","_").replaceAll("^_|_$","");}
  static List<List<String>> csv(String text,char delimiter){

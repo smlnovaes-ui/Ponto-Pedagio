@@ -8,6 +8,10 @@ public final class RouteCorridor {
  public record Candidate(NationalPlazaCatalog.Plaza plaza,double distanceAlong,double offset,boolean repeated,boolean historicalPending){}
  public static List<Candidate> discover(OpenRouting.Geometry geometry,NationalPlazaCatalog.Catalog catalog,LocalDate day,double tolerance){
   Objects.requireNonNull(day);
+  Objects.requireNonNull(catalog);Objects.requireNonNull(geometry);
+  // Do not let a federal-only export erase a state-concession route. The
+  // regional rows are merged and deduplicated before the spatial scan.
+  catalog=RegionalPlazaCatalog.merge(catalog);
   if(!Double.isFinite(tolerance)||tolerance<=0||tolerance>150||catalog.plazas().size()>20000||(long)catalog.plazas().size()*geometry.points().size()>20000000)throw new IllegalArgumentException("Limite de pesquisa");
   var out=new ArrayList<Candidate>();var points=geometry.points();
   for(var p:catalog.plazas()){

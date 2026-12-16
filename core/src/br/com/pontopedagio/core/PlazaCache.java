@@ -17,7 +17,10 @@ public final class PlazaCache {
  private static NationalPlazaCatalog.Catalog validate(String csv,Instant now){
   var c=NationalPlazaCatalog.parse(csv,now);
   if(c.plazas().isEmpty()||c.rejected()>c.plazas().size()/10)throw new IllegalArgumentException("Base incompleta");
-  return c;
+  // The ANTT export is not exhaustive for state/regional concessions. Keep
+  // the federal snapshot, then add reviewed regional locations before route
+  // matching so a route is not silently treated as toll-free.
+  return RegionalPlazaCatalog.merge(c);
  }
  /** Explicit import of an official CSV; local receipt time does not establish source publication time. */
  public static synchronized Snapshot importOfficial(Path path,String raw,Instant received)throws IOException{

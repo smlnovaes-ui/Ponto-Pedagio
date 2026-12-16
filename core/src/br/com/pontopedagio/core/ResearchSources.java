@@ -13,7 +13,11 @@ public final class ResearchSources {
   switch(uf.strip().toUpperCase(Locale.ROOT)){
    case "SP" -> out.add(new Lead("ARTESP — tarifas e histórico de contratos",URI.create("https://www.artesp.sp.gov.br/artesp/setor-regulado/rodovia/pedagios"),true));
    case "RJ" -> out.add(new Lead("AGETRANSP — concessionárias e tarifas",URI.create("https://www.agetransp.rj.gov.br/transparencia/perguntas-frequentes"),true));
-   case "MG" -> out.add(new Lead("ARTEMIG — regulação de transportes",URI.create("https://artemig.mg.gov.br/"),true));
+   case "MG" -> {
+    out.add(new Lead("ARTEMIG — regulação de transportes",URI.create("https://artemig.mg.gov.br/"),true));
+    out.add(new Lead("EPR Sul de Minas — localização das praças",URI.create(RegionalPlazaCatalog.EPR_OPERATIONS),false));
+    out.add(new Lead("EPR Sul de Minas — tarifas",URI.create(RegionalPlazaCatalog.EPR_TARIFFS),true));
+   }
    case "RS" -> out.add(new Lead("AGERGS — agência reguladora",URI.create("https://agergs.rs.gov.br/"),true));
   }
   return List.copyOf(out);

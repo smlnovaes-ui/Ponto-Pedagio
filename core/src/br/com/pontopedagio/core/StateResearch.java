@@ -5,7 +5,11 @@ public final class StateResearch{
  private StateResearch(){}
  public interface Transport{String get(URI uri)throws IOException;}
  public record Finding(URI source,List<URI> candidates,String status){public Finding{candidates=List.copyOf(candidates);}}
- static boolean allowed(URI u){return u!=null&&"https".equals(u.getScheme())&&u.getUserInfo()==null&&u.getPort()==-1&&u.getHost()!=null&&u.getHost().matches("(?i)(?:[a-z0-9-]+\\.)*gov\\.br");}
+ static boolean allowed(URI u){
+  if(u==null||!"https".equals(u.getScheme())||u.getUserInfo()!=null||u.getPort()!=-1||u.getHost()==null)return false;
+  String host=u.getHost().toLowerCase(Locale.ROOT);
+  return host.matches("(?:[a-z0-9-]+\\.)*gov\\.br")||host.equals("eprsuldeminas.com.br");
+ }
  public static Finding discover(URI seed,String html){
   if(!allowed(seed)||html==null||html.length()>4000000)throw new IllegalArgumentException("Fonte pública inválida");
   var links=new LinkedHashSet<URI>();var m=Pattern.compile("(?is)<a\\b[^>]*?href\\s*=\\s*['\"]([^'\"]+)['\"][^>]*>(.*?)</a\\s*>").matcher(html);

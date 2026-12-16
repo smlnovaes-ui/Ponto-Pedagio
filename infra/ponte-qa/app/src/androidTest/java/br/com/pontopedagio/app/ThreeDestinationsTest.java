@@ -58,7 +58,7 @@ public class ThreeDestinationsTest {
   assertEquals("A CI deve executar exatamente um destino",1,selectedCases.size());
   report.append("DESTINO_SELECIONADO ").append(selected).append('\n');
   NationalPlazaCatalog.Catalog catalog=null;
-  try{catalog=NationalPlazaCatalog.fetch();report.append("ANTT catálogo: ").append(catalog.plazas().size()).append(" praças\n");}
+  try{catalog=RegionalPlazaCatalog.merge(NationalPlazaCatalog.fetch());report.append("Catálogo federal + regional: ").append(catalog.plazas().size()).append(" praças\n");}
   catch(Exception e){report.append("ANTT catálogo indisponível: ").append(e).append('\n');}
   try(var engine=new Valhalla(new File(ctx.getFilesDir(),"valhalla-test.json").getAbsolutePath())){
    for(var s:selectedCases){
@@ -82,6 +82,12 @@ public class ThreeDestinationsTest {
         for(var c:candidates){
          var p=c.plaza();concessions.add(p.concession());
          report.append(p.name()).append(" | ").append(p.road()).append(" | ").append(p.kmMeters()).append(" | ").append(p.municipality()).append(" | ").append(p.direction()).append(" | ").append(p.concession()).append(" | offset=").append(c.offset()).append('\n');
+        }
+        if(s.id().equals("POCOS")&&label.equals("IDA")){
+         var names=candidates.stream().map(c->c.plaza().name()).collect(java.util.stream.Collectors.toSet());
+         assertTrue("BR-459 sem cobertura regional completa: "+names,
+          names.containsAll(java.util.Set.of("Caldas","Senador José Bento","Santa Rita do Sapucaí")));
+         report.append("VALIDAÇÃO POCOS: Caldas + Senador José Bento + Santa Rita do Sapucaí encontrados no corredor BR-459.\n");
         }
        }
       }

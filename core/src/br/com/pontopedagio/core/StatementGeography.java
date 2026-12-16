@@ -10,7 +10,7 @@ public final class StatementGeography {
  public enum Status { CANDIDATE, AMBIGUOUS, GENERIC, NOT_FOUND, CONFLICT }
  public record Hints(Set<String> roads,Set<String> states,Set<Integer> meters){public Hints{roads=Set.copyOf(roads);states=Set.copyOf(states);meters=Set.copyOf(meters);}}
  public record Result(String transactionId,Status status,List<NationalPlazaCatalog.Plaza> candidates,String reason){public Result{candidates=List.copyOf(candidates);}}
- static final Pattern ROAD=Pattern.compile("(?i)\\b([A-Z]{2})\\s*-\\s*([0-9]{1,3})\\b");
+ static final Pattern ROAD=Pattern.compile("(?i)\\b([A-Z]{2,3})\\s*-\\s*([0-9]{1,3})\\b");
  static final Pattern UF=Pattern.compile("(?i)(?:/|\\bUF\\s*[:=]?\\s*)(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)\\b");
  static final Pattern KM=Pattern.compile("(?i)\\bKM\\s*[:=]?\\s*([0-9]{1,4})(?:([+,\\.])([0-9]{1,3}))?\\b");
  public static Hints hints(String text){
