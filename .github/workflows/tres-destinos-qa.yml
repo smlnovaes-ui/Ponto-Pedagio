@@ -78,7 +78,7 @@ jobs:
             adb exec-out run-as br.com.pontopedagio.qa cat files/tres-destinos.txt > qa-dist/tres-destinos.txt
             cat qa-dist/tres-destinos.txt
             for destination in BH VITORIA PORTO_ALEGRE; do grep -F "DESTINO $destination" qa-dist/tres-destinos.txt; done
-            grep -F 'OK (1 test)' qa-dist/native-result.txt
+            grep -E 'OK \([0-9]+ tests?\)' qa-dist/native-result.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
