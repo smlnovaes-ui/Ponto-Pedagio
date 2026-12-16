@@ -46,10 +46,20 @@ public final class NationalCatalogRepository {
   List<NationalCatalogSync.Payload> payloads=new ArrayList<>();
   List<String> issues=new ArrayList<>();
 
-  try{
-   String raw=download(PEDAGIO_INFO_URL);
-   payloads.add(new NationalCatalogSync.Payload("pedagio.info",NationalTollCatalog.SourceKind.AUXILIARY,PEDAGIO_INFO_URL,raw));
-  }catch(Exception ex){issues.add("pedagio.info: "+shortError(ex));}
+  String pageBase=PEDAGIO_INFO_URL.substring(0,PEDAGIO_INFO_URL.indexOf("offset="));
+  Set<Integer> pageHashes=new HashSet<>();
+  boolean completePages=false;
+  for(int page=0;page<20;page++){
+   String pageUrl=pageBase+"offset="+(page*1000);
+   try{
+    String raw=download(pageUrl);
+    if(!pageHashes.add(raw.hashCode())){completePages=true;break;}
+    var parsed=NationalTollCatalog.parsePedagioInfo(raw,now,pageUrl);
+    payloads.add(new NationalCatalogSync.Payload("pedagio.info-"+page,NationalTollCatalog.SourceKind.AUXILIARY,pageUrl,raw));
+    if(parsed.rawRows()<1000){completePages=true;break;}
+   }catch(Exception ex){issues.add("pedagio.info página "+page+": "+shortError(ex));break;}
+  }
+  if(!completePages)issues.add("pedagio.info: limite de páginas atingido; cobertura pode estar parcial");
 
   List<String> antt=List.of(
    NationalPlazaCatalog.JSON_URL,
