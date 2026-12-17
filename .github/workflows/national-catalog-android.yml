@@ -25,10 +25,16 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Test diagnostic failure paths (mocked ADB and Gradle)
+        run: python3 .github/scripts/test-qa-diagnostics.py -v
       - name: Core regression suite
-        run: sh core/test.sh
+        run: |
+          mkdir -p qa-national
+          set -o pipefail
+          sh core/test.sh 2>&1 | tee qa-national/core-regression.log
       - name: Build production APK
-        run: gradle --no-daemon :app:assembleDebug
+        id: build
+        run: bash .github/scripts/gradle-ci-build.sh qa-national --no-daemon :app:assembleDebug
       - name: Verify APK
         run: |
           mkdir -p dist
@@ -36,6 +42,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist/Ponto_Pedagio_v0.0.70_debug.apk
           sha256sum dist/Ponto_Pedagio_v0.0.70_debug.apk
       - name: Verify Android download and offline catalog
+        id: android_qa
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -45,6 +52,21 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim
           script: bash .github/scripts/national-catalog-qa.sh
+      - name: Resumo do QA
+        if: always()
+        run: |
+          mkdir -p qa-national
+          {
+            echo '### Resultado por etapa'
+            echo 'Build: ${{ steps.build.outcome }}'
+            echo 'Emulador e QA: ${{ steps.android_qa.outcome }}'
+            if [ -f qa-national/build-status.log ]; then
+              cat qa-national/build-status.log
+            fi
+            if [ "${{ steps.android_qa.outcome }}" = failure ] && [ ! -f qa-national/diagnostics.log ]; then
+              echo 'INFRASTRUCTURE: o roteiro de QA não iniciou; consulte o log do emulador.'
+            fi
+          } | tee qa-national/workflow-summary.txt >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
