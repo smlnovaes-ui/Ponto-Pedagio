@@ -227,7 +227,7 @@ try:
     result("itatiaia", "Itatiaia Norte", "Itatiaia Sul", "BR-116/RJ", "Categoria 1 (automóvel): R$ 14,70")
     replace("Itatiaia", "Caete", 8)
     select("Consultar")
-    result("nova-381", "Caeté", "Free Flow", "Categoria 1 (automóvel): R$ 16,20", "06/08/2026")
+    result("nova-381", "Caeté", "Free Flow", "Categoria 1 (automóvel): R$ 15,50", "17/12/2026")
     replace("Caete", "MG-459", 5)
     select("Consultar")
     result("sul-de-minas", "Monte Sião", "MG-459/MG", "Free Flow", "Categoria 1 (automóvel): R$ 10,60", "16/11/2026")
