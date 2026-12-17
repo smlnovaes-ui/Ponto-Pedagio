@@ -103,8 +103,50 @@ public final class MainActivity extends Activity {
  private void button(String s,Runnable action){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextSize(15);b.setMinHeight(dp(50));b.setPadding(dp(14),dp(10),dp(14),dp(10));boolean primary=s.startsWith("Confirmar")||s.equals("Continuar")||s.startsWith("Aprovar")||s.startsWith("Compartilhar")||s.equals("Importar extrato");b.setTextColor(primary?Color.WHITE:navy);b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22000000),rounded(primary?navy:Color.WHITE,primary?0:0xffd5dfe9),null));b.setStateListAnimator(null);b.setOnClickListener(v->action.run());var p=new LinearLayout.LayoutParams(-1,-2);p.setMargins(0,dp(5),0,dp(5));root.addView(b,p);}
  private void nationalCatalogMenu(){
   var catalog=new NationalCatalogRepository(this).load();
-  String message=catalog.tolls().isEmpty()?"Nenhuma base local foi instalada ainda.":("Registros locais: "+catalog.tolls().size()+"\\nCom tarifa: "+catalog.withTariff()+"\\nUFs cobertas: "+catalog.coveredUfs().size()+"/27\\nÚltima coleta: "+catalog.retrievedAt()+"\\n\\nA base é usada depois para qualquer origem e destino; ela não fica presa às rotas de teste.");
-  new AlertDialog.Builder(this).setTitle("Base nacional de pedágios").setMessage(message).setPositiveButton("Atualizar agora",(d,w)->refreshNationalCatalog()).setNegativeButton("Fechar",null).show();
+  LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(dp(20),0,dp(20),0);
+  TextView intro=new TextView(this);intro.setText("Consulta sem internet • "+catalog.tolls().size()+" registros locais. A cobertura ainda é parcial.");form.addView(intro);
+  EditText query=new EditText(this);query.setSingleLine(true);query.setHint("Praça ou rodovia");form.addView(query);
+  EditText uf=new EditText(this);uf.setSingleLine(true);uf.setHint("UF (opcional)");form.addView(uf);
+  EditText day=new EditText(this);day.setSingleLine(true);day.setHint("Data (AAAA-MM-DD)");
+  day.setText(java.time.LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo")).toString());form.addView(day);
+  EditText vehicle=new EditText(this);vehicle.setSingleLine(true);vehicle.setInputType(InputType.TYPE_CLASS_NUMBER);
+  vehicle.setHint("Categoria da tabela (1: automóvel)");vehicle.setText("1");form.addView(vehicle);
+  AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Base nacional de pedágios").setView(form)
+   .setPositiveButton("Consultar",null).setNeutralButton("Atualizar base",(d,w)->refreshNationalCatalog()).setNegativeButton("Fechar",null).create();
+  dialog.setOnShowListener(v->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button->{
+   try{
+    var date=java.time.LocalDate.parse(day.getText().toString().strip());
+    int category=Integer.parseInt(vehicle.getText().toString().strip());
+    if(category<1||category>99)throw new IllegalArgumentException("Informe uma categoria válida");
+    var results=br.com.pontopedagio.core.NationalTollCatalog.findLocal(catalog,query.getText().toString(),uf.getText().toString());
+    showCatalogResults(results,category,date);
+   }catch(java.time.format.DateTimeParseException e){day.setError("Use AAAA-MM-DD");}
+    catch(NumberFormatException e){vehicle.setError("Informe o número da categoria");}
+    catch(IllegalArgumentException e){query.setError(e.getMessage());}
+  }));
+  dialog.show();
+ }
+ private void showCatalogResults(java.util.List<br.com.pontopedagio.core.NationalTollCatalog.Toll> results,int category,java.time.LocalDate date){
+  var pt=new java.util.Locale("pt","BR");
+  var km=new java.text.DecimalFormat("0.###",java.text.DecimalFormatSymbols.getInstance(pt));
+  var money=java.text.NumberFormat.getCurrencyInstance(pt);
+  var fmt=java.time.format.DateTimeFormatter.ofPattern("dd/MM/uuuu");
+  var text=new StringBuilder(results.isEmpty()?"Sem registros nesse filtro. Isso não comprova ausência de pedágio.":"Data consultada: "+fmt.format(date));
+  for(int i=0;i<Math.min(results.size(),60);i++){
+   var t=results.get(i);var tariff=t.verifiedTariff(category,date);
+   text.append("\n\n").append(t.name()).append(" • ").append(t.road()).append("/").append(t.uf())
+    .append(" km ").append(km.format(t.kmMeters()/1000.0)).append("\n").append(t.municipality())
+    .append(" • ").append(t.concession()).append("\nCategoria ").append(category);
+   if(category==1)text.append(" (automóvel)");
+   text.append(": ").append(tariff==null?"tarifa não verificada":money.format(tariff));
+   if(tariff!=null){
+    text.append("\nVigência: desde ").append(fmt.format(t.validFrom()));
+    if(t.validTo()!=null)text.append(" até ").append(fmt.format(t.validTo()));
+   }
+   if(!t.sourceUrl().isBlank())text.append("\nFonte: ").append(t.regulator().isBlank()?t.sourceKind().name():t.regulator()).append(" • ").append(t.sourceUrl());
+  }
+  if(results.size()>60)text.append("\n\nExibindo 60 registros. Refine o filtro.");
+  new AlertDialog.Builder(this).setTitle("Resultado da consulta local").setMessage(text.toString()).setPositiveButton("Voltar",null).show();
  }
  private void refreshNationalCatalog(){
   var progress=new android.app.ProgressDialog(this);progress.setMessage("Baixando e validando a base nacional…");progress.setCancelable(false);progress.show();
@@ -492,7 +534,7 @@ public final class MainActivity extends Activity {
   var progress=new android.app.ProgressDialog(this);progress.setMessage("Investigando praças e fontes oficiais…");progress.setCancelable(false);progress.show();
   new Thread(()->{String message;try{
    var snapshot=br.com.pontopedagio.core.PlazaCache.load(getFilesDir().toPath().resolve("antt-plazas.csv"),java.time.Instant.now(),br.com.pontopedagio.core.NationalPlazaCatalog::fetchText);
-   var national=new NationalCatalogRepository(this).load();
+   var national=new NationalCatalogRepository(this).loadDownloaded();
    var routeCatalog=national.tolls().isEmpty()?snapshot.catalog():br.com.pontopedagio.core.NationalTollCatalog.toPlazaCatalog(national);
    var result=br.com.pontopedagio.core.RouteInvestigation.investigate(ida.get(),volta.orElse(null),day,routeCatalog,br.com.pontopedagio.core.StatementInvestigation.PUBLIC,br.com.pontopedagio.core.SourceDiscovery::fetchTariff);
    StringBuilder out=new StringBuilder("Candidatos geográficos, não passagens confirmadas.\n");

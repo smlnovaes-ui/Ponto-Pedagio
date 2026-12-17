@@ -20,46 +20,72 @@ public final class NationalCatalogRepository {
  public static final String PEDAGIO_INFO_URL="https://pedagio.info/api/tarifas?limit=1000&offset=0";
  private static final String SNAPSHOT="national-toll-catalog-v1.snapshot";
  private static final int MAX_BYTES=16_000_000;
+ private static final Object REFRESH_LOCK=new Object();
  private final Context context;
  public record RefreshReport(boolean accepted,boolean complete,int records,int withTariff,int ufs,int added,int changed,int removed,String message,Instant updatedAt){}
 
  public NationalCatalogRepository(Context context){this.context=context.getApplicationContext();}
 
  public NationalTollCatalog.Catalog load(){
+  var bundled=loadBundled();
+  var downloaded=loadDownloaded();
+  // Do not let indirect or inventory sources erase the tariff and provenance bundled in the APK.
+  var rows=new LinkedHashMap<String,NationalTollCatalog.Toll>();
+  bundled.tolls().forEach(t->rows.put(NationalTollCatalog.identity(t),t));
+  downloaded.tolls().forEach(t->rows.putIfAbsent(NationalTollCatalog.identity(t),t));
+  var ufs=new HashSet<>(bundled.coveredUfs());ufs.addAll(downloaded.coveredUfs());
+  Instant collection=bundled.retrievedAt().isAfter(downloaded.retrievedAt())?bundled.retrievedAt():downloaded.retrievedAt();
+  return new NationalTollCatalog.Catalog(new ArrayList<>(rows.values()),collection,0,ufs);
+ }
+ private NationalTollCatalog.Catalog loadBundled(){
+  try(InputStream in=context.getAssets().open(SNAPSHOT);ByteArrayOutputStream out=new ByteArrayOutputStream()){
+   byte[] buffer=new byte[8192];int n;
+   while((n=in.read(buffer))!=-1){if(out.size()+n>MAX_BYTES)throw new IOException("snapshot extensa");out.write(buffer,0,n);}
+   var snapshot=NationalTollCatalog.decode(out.toString(StandardCharsets.UTF_8));
+   return snapshot.rejected()==0?snapshot:empty();
+  }catch(Exception ignored){return empty();}
+ }
+ // Independent of the seed so a partial QA catalog cannot change legacy route selection.
+ public NationalTollCatalog.Catalog loadDownloaded(){
   File file=new File(context.getFilesDir(),SNAPSHOT);
   if(!file.isFile())return empty();
   try{
    if(file.length()>MAX_BYTES)throw new IOException("snapshot extensa");
    String data=new String(Files.readAllBytes(file.toPath()),StandardCharsets.UTF_8);
-   return NationalTollCatalog.decode(data);
+   var snapshot=NationalTollCatalog.decode(data);
+   return snapshot.rejected()==0?snapshot:empty();
   }catch(Exception ignored){return empty();}
  }
 
  public boolean shouldRefresh(){
-  NationalTollCatalog.Catalog catalog=load();
+  NationalTollCatalog.Catalog catalog=loadDownloaded();
   return catalog.tolls().isEmpty()||Duration.between(catalog.retrievedAt(),Instant.now()).compareTo(Duration.ofDays(30))>=0;
  }
 
  public RefreshReport refresh(){
+  synchronized(REFRESH_LOCK){return refreshLocked();}
+ }
+ private RefreshReport refreshLocked(){
   Instant now=Instant.now();
-  NationalTollCatalog.Catalog previous=load();
+  NationalTollCatalog.Catalog previous=loadDownloaded();
   List<NationalCatalogSync.Payload> payloads=new ArrayList<>();
   List<String> issues=new ArrayList<>();
 
   String pageBase=PEDAGIO_INFO_URL.substring(0,PEDAGIO_INFO_URL.indexOf("offset="));
-  Set<Integer> pageHashes=new HashSet<>();
+  Set<String> pages=new HashSet<>();
   boolean completePages=false;
   for(int page=0;page<20;page++){
    String pageUrl=pageBase+"offset="+(page*1000);
    try{
     String raw=download(pageUrl);
-    if(!pageHashes.add(raw.hashCode())){completePages=true;break;}
+    if(!pages.add(raw)){issues.add("Fonte retornou página repetida.");break;}
     var parsed=NationalTollCatalog.parsePedagioInfo(raw,now,pageUrl);
     payloads.add(new NationalCatalogSync.Payload("pedagio.info-"+page,NationalTollCatalog.SourceKind.AUXILIARY,pageUrl,raw));
     if(parsed.rawRows()<1000){completePages=true;break;}
    }catch(Exception ex){issues.add("pedagio.info página "+page+": "+shortError(ex));break;}
   }
-  if(!completePages)issues.add("pedagio.info: limite de páginas atingido; cobertura pode estar parcial");
+  if(!completePages)return report(false,previous,0,0,0,previous.tolls().size(),Math.toIntExact(previous.withTariff()),
+   "Atualização incompleta; base local preservada. "+String.join(" | ",issues),now);
 
   List<String> antt=List.of(
    NationalPlazaCatalog.JSON_URL,

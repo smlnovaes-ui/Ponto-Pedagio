@@ -54,10 +54,20 @@ public final class NationalTollCatalog {
    if(kmMeters<0)throw new IllegalArgumentException("KM inválido");
   }
   public boolean hasTariff(){return !tariffs.isEmpty();}
-  public BigDecimal carTariff(){
-   for(String key:List.of("categoria_1","categoria_1_automovel","1","carro","automovel"))
-    if(tariffs.containsKey(key))return tariffs.get(key);
-   return tariffs.values().stream().findFirst().orElse(null);
+  public BigDecimal carTariff(){return categoryTariff(1);}
+  public BigDecimal categoryTariff(int category){
+   if(category<1)return null;
+   var keys=category==1?List.of("categoria_1","categoria_1_automovel","1","carro","automovel"):
+     List.of("categoria_"+category,Integer.toString(category));
+   for(String key:keys)if(tariffs.containsKey(key))return tariffs.get(key);
+   return null;
+  }
+  public BigDecimal verifiedTariff(int category,LocalDate date){
+   if(date==null||validFrom==null||date.isBefore(validFrom)||(validTo!=null&&date.isAfter(validTo))
+     ||date.isAfter(retrievedAt.atZone(java.time.ZoneId.of("America/Sao_Paulo")).toLocalDate())
+     ||sourceUrl.isBlank()||!Set.of(SourceKind.OFFICIAL_ANTT,SourceKind.OFFICIAL_STATE,SourceKind.OFFICIAL_OPERATOR).contains(sourceKind))
+    return null;
+   return categoryTariff(category);
   }
  }
 
@@ -188,6 +198,22 @@ public final class NationalTollCatalog {
     t.type(),t.direction(),status,t.validTo(),null,"","",t.retrievedAt()));
   }
   return new NationalPlazaCatalog.Catalog(rows,catalog.rejected(),catalog.retrievedAt());
+ }
+
+ /** The app's consultation searches existing local records; it never calls a network source. */
+ public static List<Toll> findLocal(Catalog catalog,String text,String uf){
+  String state=clean(uf).toUpperCase(Locale.ROOT);
+  if(!state.isEmpty()&&!ALL_UFS.contains(state))throw new IllegalArgumentException("UF inválida");
+  String term=NationalPlazaCatalog.norm(clean(text));
+  if(term.isEmpty()&&state.isEmpty())throw new IllegalArgumentException("Informe rodovia, praça ou UF");
+  String roadQuery="";
+  try{roadQuery=NationalPlazaCatalog.normalizeRoad(clean(text));}catch(IllegalArgumentException ignored){}
+  final String road=roadQuery;
+  return catalog.tolls().stream().filter(t->state.isEmpty()||state.equals(t.uf())).filter(t->
+   term.isEmpty()||(!road.isEmpty()&&road.equals(t.road()))||
+   NationalPlazaCatalog.norm(t.name()+" "+t.municipality()+" "+t.concession()).contains(term))
+   .sorted(Comparator.comparing(Toll::uf).thenComparing(Toll::road).thenComparingInt(Toll::kmMeters))
+   .toList();
  }
 
  public static String identity(Toll toll){return identityOf(toll.name(),toll.road(),toll.uf(),toll.kmMeters(),toll.municipality());}

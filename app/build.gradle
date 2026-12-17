@@ -4,6 +4,9 @@ android {
     compileSdk 35
     defaultConfig {
         applicationId 'br.com.pontopedagio.app'
+        if (providers.environmentVariable('PONTO_CATALOGO_QA').orElse('0').get() == '1') {
+            applicationIdSuffix '.catalogoqa'
+        }
         minSdk 26
         targetSdk 35
         versionCode 70
