@@ -1,5 +1,7 @@
 """UI acceptance: the real app, freshly installed with airplane mode already on."""
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 import re
 import subprocess
 import time
@@ -83,7 +85,14 @@ try:
     select("Base nacional de pedágios")
     replace("Praça ou rodovia", "Moreira")
     date_field = next(n.get("text") for n in nodes().iter("node") if re.fullmatch(r"\d{4}-\d\d-\d\d", n.get("text", "")))
-    replace(date_field, "2026-12-16", 10)
+    device_now = datetime.fromtimestamp(int(adb("shell", "date", "+%s").strip()), ZoneInfo("America/Sao_Paulo"))
+    assert date_field == device_now.date().isoformat(), (date_field, device_now)
+    if date_field != "2026-12-17":
+        replace(date_field, "2026-12-17", 10)
+    select("Consultar")
+    result("virada", "Moreira César", "Categoria 1 (automóvel): tarifa não verificada",
+           "Última tarifa oficial conhecida: R$ 17,10", "16/12/2026", "Valor para a data não confirmado.")
+    replace("2026-12-17", "2026-12-16", 10)
     select("Consultar")
     result("federal", "Moreira César", "BR-116/SP", "Categoria 1 (automóvel): R$ 17,10", "01/09/2026", "https://anttlegis.antt.gov.br")
     replace("Moreira", "SP-070", 7)

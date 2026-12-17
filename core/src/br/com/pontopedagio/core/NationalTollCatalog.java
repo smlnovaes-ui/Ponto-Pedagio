@@ -62,12 +62,21 @@ public final class NationalTollCatalog {
    for(String key:keys)if(tariffs.containsKey(key))return tariffs.get(key);
    return null;
   }
+  public LocalDate evidenceDate(){
+   return retrievedAt.atZone(java.time.ZoneId.of("America/Sao_Paulo")).toLocalDate();
+  }
   public BigDecimal verifiedTariff(int category,LocalDate date){
    if(date==null||validFrom==null||date.isBefore(validFrom)||(validTo!=null&&date.isAfter(validTo))
-     ||date.isAfter(retrievedAt.atZone(java.time.ZoneId.of("America/Sao_Paulo")).toLocalDate())
+     ||date.isAfter(evidenceDate())
      ||sourceUrl.isBlank()||!Set.of(SourceKind.OFFICIAL_ANTT,SourceKind.OFFICIAL_STATE,SourceKind.OFFICIAL_OPERATOR).contains(sourceKind))
     return null;
    return categoryTariff(category);
+  }
+  /** Historical reference for the local lookup UI only, never evidence for the requested date. */
+  public BigDecimal lastKnownOfficialTariff(int category,LocalDate date){
+   var collected=evidenceDate();
+   if(date==null||!date.isAfter(collected)||(validTo!=null&&date.isAfter(validTo)))return null;
+   return verifiedTariff(category,collected);
   }
  }
 

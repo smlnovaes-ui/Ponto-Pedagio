@@ -36,6 +36,20 @@ public final class OfflineCatalogLookupTest {
   var pocos=NationalTollCatalog.findLocal(catalog,"CMG146","MG").stream().filter(t->t.id().equals("eprsm-pp04")).findFirst().orElseThrow();
   check(pocos.verifiedTariff(1,date).equals(new BigDecimal("10.60")),"Alias rodoviário, estado e vigência");
   check(pocos.verifiedTariff(1,LocalDate.parse("2026-11-15"))==null&&pocos.verifiedTariff(2,date)==null,"Não retroagir vigência ou inferir categoria estadual");
-  System.out.println("15 verificações da base embutida e da consulta offline aprovadas");
+  var nextDay=p6.evidenceDate().plusDays(1);
+  check(p6.evidenceDate().equals(date), "A coleta após 00:00 UTC ainda foi em 16/12 no Brasil");
+  check(p6.verifiedTariff(1,nextDay)==null&&new BigDecimal("17.10").equals(p6.lastKnownOfficialTariff(1,nextDay)),
+    "Na virada local, mostrar referência histórica sem verificar a nova data");
+  check(p6.lastKnownOfficialTariff(1,date)==null&&p6.lastKnownOfficialTariff(1,LocalDate.parse("2026-08-31"))==null,
+    "Não usar referência após verificação ou antes da vigência");
+  check(new BigDecimal("5.70").equals(state.lastKnownOfficialTariff(1,nextDay))&&state.lastKnownOfficialTariff(2,nextDay)==null,
+    "Manter distinção por categoria na referência histórica");
+  var auxiliary=new NationalTollCatalog.Toll("aux","aux","","BR-116","SP","",1,"","","","",
+    p6.tariffs(),p6.validFrom(),null,NationalTollCatalog.SourceKind.AUXILIARY,p6.sourceUrl(),p6.retrievedAt());
+  var expired=new NationalTollCatalog.Toll("end","end","","BR-116","SP","",1,"","","","",
+    p6.tariffs(),p6.validFrom(),date,p6.sourceKind(),p6.sourceUrl(),p6.retrievedAt());
+  check(auxiliary.lastKnownOfficialTariff(1,nextDay)==null&&expired.lastKnownOfficialTariff(1,nextDay)==null,
+    "Não sugerir preço auxiliar nem preço com vigência encerrada");
+  System.out.println("PASS base offline: vigência, categoria, data local e referência histórica");
  }
 }

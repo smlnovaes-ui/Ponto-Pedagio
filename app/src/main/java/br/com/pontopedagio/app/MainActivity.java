@@ -142,6 +142,12 @@ public final class MainActivity extends Activity {
    text.append("\nCategoria ").append(category);
    if(category==1)text.append(" (automóvel)");
    text.append(": ").append(tariff==null?"tarifa não verificada":money.format(tariff));
+   if(tariff==null){
+    var lastKnown=t.lastKnownOfficialTariff(category,date);
+    if(lastKnown!=null)text.append("\nÚltima tarifa oficial conhecida: ").append(money.format(lastKnown))
+     .append(" (fonte consultada em ").append(fmt.format(t.evidenceDate()))
+     .append("). Valor para a data não confirmado.");
+   }
    if(tariff!=null){
     text.append("\nVigência: desde ").append(fmt.format(t.validFrom()));
     if(t.validTo()!=null)text.append(" até ").append(fmt.format(t.validTo()));

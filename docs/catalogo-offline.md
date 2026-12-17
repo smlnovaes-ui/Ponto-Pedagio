@@ -28,3 +28,5 @@ Não há alegação de cobertura estadual nacional nesta etapa.
 
 A CI usa o pacote isolado `br.com.pontopedagio.app.catalogoqa` exclusivamente no
 emulador, sem validar ou modificar assinatura de distribuição nem instalação física.
+
+Depois do dia da coleta (horário de São Paulo), a consulta não confirma a tarifa para a nova data. Ela pode mostrar o último valor oficial como referência, com a data da coleta. Isso não valida o valor para reembolso nem libera a emissão de PDF.
