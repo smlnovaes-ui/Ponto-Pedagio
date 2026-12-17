@@ -7,9 +7,15 @@ import java.util.*;
 public final class NationalCatalogSync {
  private NationalCatalogSync(){}
 
- public record Payload(String id,NationalTollCatalog.SourceKind kind,String url,String body){
+ public enum Format { PEDAGIO_INFO, TERASERV, ANTT }
+
+ public record Payload(String id,NationalTollCatalog.SourceKind kind,String url,String body,Format format){
+  public Payload(String id,NationalTollCatalog.SourceKind kind,String url,String body){
+   this(id,kind,url,body,kind==NationalTollCatalog.SourceKind.OFFICIAL_ANTT?Format.ANTT:Format.PEDAGIO_INFO);
+  }
   public Payload{
    id=id==null?"":id.strip();url=url==null?"":url.strip();Objects.requireNonNull(kind);Objects.requireNonNull(body);
+   format=format==null?(kind==NationalTollCatalog.SourceKind.OFFICIAL_ANTT?Format.ANTT:Format.PEDAGIO_INFO):format;
   }
  }
  public record Attempt(String id,String url,boolean accepted,int rows,int rejected,String error){}
@@ -24,12 +30,13 @@ public final class NationalCatalogSync {
   List<Attempt> attempts=new ArrayList<>();
   for(Payload payload:payloads){
    try{
-    NationalTollCatalog.ParseResult result;
-    if(payload.kind()==NationalTollCatalog.SourceKind.OFFICIAL_ANTT){
-     result=new NationalTollCatalog.ParseResult(
+    NationalTollCatalog.ParseResult result=switch(payload.format()){
+     case ANTT -> new NationalTollCatalog.ParseResult(
       NationalTollCatalog.fromAntt(NationalPlazaCatalog.parseOfficialSnapshot(payload.body(),now),payload.url()),
       0,0);
-    }else result=NationalTollCatalog.parsePedagioInfo(payload.body(),now,payload.url());
+     case TERASERV -> NationalTollCatalog.parseTeraserv(payload.body(),now,payload.url());
+     case PEDAGIO_INFO -> NationalTollCatalog.parsePedagioInfo(payload.body(),now,payload.url());
+    };
     if(result.catalog().tolls().isEmpty())throw new IllegalArgumentException("fonte sem praças");
     if(result.rejected()>Math.max(5,result.rawRows()/10))throw new IllegalArgumentException("muitas linhas rejeitadas");
     parsed.add(result.catalog());
