@@ -51,9 +51,10 @@ jobs:
           ANTT_DATASTORE_DUMP='https://dados.antt.gov.br/pt_BR/datastore/dump/9aa29243-c54c-4084-bc3d-c44a75c9bd7e?bom=True'
           ANTT_DATASTORE_API='https://dados.antt.gov.br/api/3/action/datastore_search?resource_id=9aa29243-c54c-4084-bc3d-c44a75c9bd7e&limit=1000'
           ANTT_JSON_URL='https://dados.antt.gov.br/dataset/a7e1e12d-f8e8-40cd-bc1f-57973a4a4a6d/resource/d400debd-8058-4971-9625-8b614b08cf9c/download/dados-dos-praas-de-pedgio.json'
+          TERASERV_URL='https://www.teraserv.com.br/ferramentas/pedagios/pracas.json'
           : > /tmp/antt-catalog.json
           : > /tmp/antt-catalog-source.txt
-          for endpoint in "$ANTT_CSV_URL" "$ANTT_DATASTORE_DUMP" "$ANTT_DATASTORE_API" "$ANTT_JSON_URL"; do
+          for endpoint in "$ANTT_CSV_URL" "$ANTT_DATASTORE_DUMP" "$ANTT_DATASTORE_API" "$ANTT_JSON_URL" "$TERASERV_URL"; do
             echo "Tentando catálogo ANTT: $endpoint"
             if curl --fail --location --retry 3 --retry-delay 3 --connect-timeout 20 --max-time 90 \
               -A 'PontoPedagio-QA/1.0' -H 'Accept: text/csv, application/json' \
@@ -69,7 +70,7 @@ jobs:
                   return rows if rows else []
               if not isinstance(value, dict):
                   return []
-              for key in ('praca-de-pedagio', 'praca_de_pedagio', 'records', 'resultados', 'data', 'result'):
+              for key in ('praca-de-pedagio', 'praca_de_pedagio', 'pracas', 'records', 'resultados', 'data', 'result'):
                   rows=record_list(value.get(key))
                   if rows:
                       return rows
