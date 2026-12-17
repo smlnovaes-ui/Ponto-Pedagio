@@ -55,7 +55,7 @@ public final class NationalCatalogSync {
   }
   Diff diff=diff(previous,merged);
   String coverage=merged.nationalCoverage()?"cobertura das 27 UFs":"cobertura parcial: "+merged.coveredUfs().size()+"/27 UFs";
-  String tariff=merged.withTariff()+" praças com tarifa";
+  String tariff=merged.withTariff()+" tarifas de referência";
   return new Result(true,merged,diff,attempts,"Base aceita: "+merged.tolls().size()+" praças, "+tariff+", "+coverage+".");
  }
 
