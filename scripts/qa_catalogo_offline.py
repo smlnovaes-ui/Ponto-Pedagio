@@ -115,6 +115,15 @@ def select(value):
                     time.sleep(1)
                     check(True, f"rótulo {value!r}, tentativa {attempt}")
                     return
+            # A transient system overlay may have intercepted the menu tap.
+            # Reopen only while the home screen is still visible.
+            if value == "Base nacional de pedágios":
+                for n in contents.iter("node"):
+                    if n.get("content-desc") == "Menu de atendimentos e configurações":
+                        log(f"RETRY [UI_NAVIGATION/menu] tentativa {attempt}")
+                        _tap_node(n)
+                        time.sleep(1)
+                        break
         except (TypeError, ET.ParseError, subprocess.CalledProcessError) as exc:
             log(f"WAIT [{stage}] tentativa {attempt}: {exc}")
         time.sleep(.5)
@@ -152,7 +161,11 @@ try:
     check(serial.startswith("emulator-"), serial)
     os.environ["ANDROID_SERIAL"] = serial
     emulator_ready = True
+    # Android's airplane-mode heads-up can cover the app's menu during taps.
+    # This setting is changed only on the verified disposable emulator.
+    adb("shell", "settings", "put", "global", "heads_up_notifications_enabled", "0")
     begin("INFRASTRUCTURE", "disable-network", "modo avião ligado, Wi-Fi desligado e nenhuma rede ativa")
+    adb("shell", "svc", "wifi", "disable")
     adb("shell", "cmd", "connectivity", "airplane-mode", "enable")
     adb("shell", "svc", "wifi", "disable")
     adb("shell", "svc", "data", "disable")

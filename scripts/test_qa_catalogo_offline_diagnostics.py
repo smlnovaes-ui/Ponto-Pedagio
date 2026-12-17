@@ -11,6 +11,7 @@ SCRIPT = Path(__file__).with_name("qa_catalogo_offline.py").resolve()
 FAKE = """#!/bin/sh
 case "$1/$2/$3" in
 get-serialno//) echo "$SERIAL";;
+shell/settings/put|shell/svc/wifi) exit 0;;
 shell/cmd/connectivity) echo 'ADB failure' >&2; exit 17;;
 *) echo 'artifact capture unavailable' >&2; exit 18;;
 esac

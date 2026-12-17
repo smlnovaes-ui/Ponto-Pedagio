@@ -135,6 +135,23 @@ PYUI
       pass "rótulo '$label' em ($point), tentativa=$attempt"
       return 0
     fi
+    if [[ "$label" == "Base nacional de pedágios" ]] && grep -Fq 'Menu de atendimentos e configurações' "$tree"; then
+      local menu_point
+      menu_point="$(python3 - "$tree" <<'PYMENU'
+import re, sys, xml.etree.ElementTree as ET
+for node in ET.parse(sys.argv[1]).iter("node"):
+    if node.get("content-desc") == "Menu de atendimentos e configurações":
+        a,b,c,d = map(int, re.findall(r"[0-9]+", node.get("bounds", "")))
+        print((a+c)//2, (b+d)//2)
+        break
+PYMENU
+)"
+      if [[ -n "$menu_point" ]]; then
+        read -r x y <<< "$menu_point"
+        timeout 15 adb shell input tap "$x" "$y"
+        log "RETRY [UI_NAVIGATION/menu] tentativa=$attempt"
+      fi
+    fi
     log "WAIT [UI_NAVIGATION/$step] rótulo '$label' ainda ausente; tentativa=$attempt/30"
     sleep 2
   done
@@ -153,6 +170,8 @@ begin INFRASTRUCTURE emulator 'ADB conectado somente ao emulador'
 serial="$(adb get-serialno)"
 [[ "$serial" == emulator-* ]] || fail "serial=$serial; recusando instalação"
 export ANDROID_SERIAL="$serial"
+# Avoid Android system heads-up overlays intercepting app taps on the disposable emulator.
+adb shell settings put global heads_up_notifications_enabled 0
 emulator_ready=1
 pass "$serial"
 begin INFRASTRUCTURE install 'APK instalado com Success'
@@ -195,6 +214,7 @@ begin UI_NAVIGATION dismiss-update 'OK'
 tap_label "$expected"
 
 begin INFRASTRUCTURE disable-network 'modo avião ligado, Wi-Fi desligado, sem rede padrão'
+adb shell svc wifi disable
 adb shell cmd connectivity airplane-mode enable
 adb shell svc wifi disable
 adb shell svc data disable
