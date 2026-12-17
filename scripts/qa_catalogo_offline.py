@@ -52,10 +52,27 @@ def adb(*args):
 
 
 def nodes():
-    adb("shell", "uiautomator", "dump", "/sdcard/ponto-catalogo-qa.xml")
-    dump = adb("exec-out", "cat", "/sdcard/ponto-catalogo-qa.xml")
-    (OUT/"ultima-hierarquia.xml").write_bytes(dump)
-    return ET.fromstring(dump)
+    # System launcher ANRs can appear over any screen, including result polling.
+    # Recover only the identified launcher dialog. App ANRs remain failures.
+    for attempt in range(4):
+        adb("shell", "uiautomator", "dump", "/sdcard/ponto-catalogo-qa.xml")
+        dump = adb("exec-out", "cat", "/sdcard/ponto-catalogo-qa.xml")
+        (OUT/"ultima-hierarquia.xml").write_bytes(dump)
+        tree = ET.fromstring(dump)
+        wait = _pixel_launcher_wait_node(tree)
+        if wait is None:
+            return tree
+        action = wait
+        if attempt >= 1:
+            for node in tree.iter("node"):
+                label = (node.get("text", "") or node.get("content-desc", "")).strip().casefold()
+                if label in ("close app", "fechar app", "fechar aplicativo"):
+                    action = node
+                    break
+        log(f"RECOVER [INFRASTRUCTURE/pixel-launcher-anr] tentativa {attempt + 1}")
+        _tap_node(action)
+        time.sleep(2)
+    raise AssertionError("Pixel Launcher ANR persistiu após quatro tentativas")
 
 
 def _pixel_launcher_wait_node(contents):
