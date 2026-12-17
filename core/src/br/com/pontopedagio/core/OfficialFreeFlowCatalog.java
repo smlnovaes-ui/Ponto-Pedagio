@@ -71,6 +71,7 @@ public final class OfficialFreeFlowCatalog {
   return value;
  }
  private static String direction(String raw){
+  if(raw==null)return "";
   String value=NationalPlazaCatalog.norm(raw);
   if(value.startsWith("cresc"))return "Crescente";
   if(value.startsWith("decr"))return "Decrescente";
