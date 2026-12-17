@@ -87,8 +87,28 @@ grep -Eq 'Tarifas de automóvel de referência: [1-9][0-9]*' "$OUT/offline-resul
 grep -Fq 'Recorte prioritário: 1.000 km de Lorena/SP' "$OUT/offline-result.xml"
 grep -Fq 'Sem coordenadas na fonte:' "$OUT/offline-result.xml"
 ! grep -Fq "Nenhuma base local foi instalada ainda." "$OUT/offline-result.xml"
-adb exec-out run-as "$PACKAGE" cat files/national-toll-catalog-v1.snapshot > "$OUT/national-toll-catalog-v1.snapshot"
-test -s "$OUT/national-toll-catalog-v1.snapshot"
+# The emulator adb transport may reconnect after a UI dump; never accept a partial pull.
+pull_catalog_file() {
+  local name="$1"
+  local temp="$OUT/$name.tmp"
+  local expected actual attempt
+  for attempt in 1 2 3 4 5; do
+    if expected="$(timeout 15 adb shell run-as "$PACKAGE" sha256sum "files/$name" 2>/dev/null)" &&
+       timeout 20 adb exec-out run-as "$PACKAGE" cat "files/$name" > "$temp" &&
+       test -s "$temp"; then
+      actual="$(sha256sum "$temp")"
+      if [[ "${actual%% *}" == "${expected%% *}" ]]; then
+        mv "$temp" "$OUT/$name"
+        return 0
+      fi
+    fi
+    sleep 2
+  done
+  echo "Could not verify Android catalog artifact: $name" >&2
+  return 1
+}
+pull_catalog_file national-toll-catalog-v1.snapshot
+pull_catalog_file national-toll-catalog-v1.manifest
 if grep -Fq "UFs cobertas: 27/27" "$OUT/offline-result.xml"; then
   printf 'full\n' > "$OUT/coverage-status.txt"
 else
