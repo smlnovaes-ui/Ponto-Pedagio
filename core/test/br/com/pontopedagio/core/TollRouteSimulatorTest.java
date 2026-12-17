@@ -41,6 +41,17 @@ public class TollRouteSimulatorTest {
   ok(simulation.physicalWithoutCarTariff()==0);
   ok(simulation.physicalTotal().compareTo(new BigDecimal("34.50"))==0);
   ok(simulation.freeFlow().isEmpty());
+  var ready=TollRouteSimulator.assess(geometry,simulation,catalog,LocalDate.of(2026,12,17));
+  ok(ready.readyForFixedTotal());ok(ready.blockers().isEmpty());
+  var noCharge=new TollRouteSimulator.Simulation(List.of(),List.of(),BigDecimal.ZERO,0);
+  var noChargeAssessment=TollRouteSimulator.assess(geometry,noCharge,catalog,LocalDate.of(2026,12,17));
+  ok(!noChargeAssessment.readyForFixedTotal());ok(noChargeAssessment.blockers().get(0).contains("Nenhum ponto"));
+  var portal=toll("portal","Pórtico",180700,"-23.34","-46.15","Crescente","1.00");
+  portal=new NationalTollCatalog.Toll(portal.id(),portal.name(),portal.concession(),portal.road(),portal.uf(),portal.municipality(),portal.kmMeters(),portal.latitude(),portal.longitude(),portal.regulator(),portal.direction(),"Free Flow",portal.status(),portal.tariffs(),portal.validFrom(),portal.validTo(),portal.sourceKind(),portal.sourceUrl(),portal.retrievedAt());
+  var withPortal=new NationalTollCatalog.Catalog(List.of(catalog.tolls().get(0),catalog.tolls().get(1),catalog.tolls().get(2),catalog.tolls().get(3),portal),Instant.EPOCH,0,Set.of("SP"));
+  var portalSimulation=new TollRouteSimulator.Simulation(simulation.physical(),List.of(new TollRouteSimulator.Passage(portal,1,1)),simulation.physicalTotal(),0);
+  var portalAssessment=TollRouteSimulator.assess(geometry,portalSimulation,withPortal,LocalDate.of(2026,12,17));
+  ok(!portalAssessment.readyForFixedTotal());ok(portalAssessment.blockers().stream().anyMatch(s->s.contains("Free Flow")));
   System.out.println(n+" verificações da simulação local do catálogo aprovadas");
  }
 }

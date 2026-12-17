@@ -17,8 +17,13 @@ public class NationalCatalogStorageTest {
    var restored=NationalCatalogStorage.load(target);
    ok(restored.tolls().size()==1);
    ok(restored.tolls().get(0).carTariff().equals(new BigDecimal("4.60")));
+   var quality=NationalCatalogQuality.inspect(catalog,java.time.LocalDate.of(2026,12,17));
+   var manifest=NationalCatalogManifest.create(catalog,quality,List.of(NationalCatalogManifest.receipt("fonte",NationalTollCatalog.SourceKind.OFFICIAL_ANTT,"https://fonte","raw",true,1,"ok")),Instant.EPOCH);
+   NationalCatalogStorage.writeBundleAtomically(target,catalog,manifest);
+   ok(NationalCatalogStorage.loadManifest(target).orElseThrow().version().equals(manifest.version()));
    Files.writeString(target,"inválido");
    ok(NationalCatalogStorage.load(target).tolls().isEmpty());
+   ok(NationalCatalogStorage.loadManifest(target).isEmpty());
   }finally{
    try(var paths=Files.walk(dir)){paths.sorted(Comparator.reverseOrder()).forEach(p->{try{Files.deleteIfExists(p);}catch(Exception ignored){}});}
   }

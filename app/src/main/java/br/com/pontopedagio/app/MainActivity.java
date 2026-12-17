@@ -103,29 +103,45 @@ public final class MainActivity extends Activity {
  private android.graphics.drawable.GradientDrawable rounded(int color,int stroke){var bg=new android.graphics.drawable.GradientDrawable();bg.setColor(color);bg.setCornerRadius(dp(12));if(stroke!=0)bg.setStroke(dp(1),stroke);return bg;}
  private void button(String s,Runnable action){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextSize(15);b.setMinHeight(dp(50));b.setPadding(dp(14),dp(10),dp(14),dp(10));boolean primary=s.startsWith("Confirmar")||s.equals("Continuar")||s.startsWith("Aprovar")||s.startsWith("Compartilhar")||s.equals("Importar extrato");b.setTextColor(primary?Color.WHITE:navy);b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22000000),rounded(primary?navy:Color.WHITE,primary?0:0xffd5dfe9),null));b.setStateListAnimator(null);b.setOnClickListener(v->action.run());var p=new LinearLayout.LayoutParams(-1,-2);p.setMargins(0,dp(5),0,dp(5));root.addView(b,p);}
  private void nationalCatalogMenu(){
-  var catalog=new NationalCatalogRepository(this).load();
+  var repository=new NationalCatalogRepository(this);
+  var catalog=repository.load();
+  var manifest=repository.manifest().orElse(null);
   String message;
   if(catalog.tolls().isEmpty())message="Nenhuma base local foi instalada ainda.";
   else{
    var scope=catalog.radiusCoverage(LORENA_LATITUDE,LORENA_LONGITUDE,PRIORITY_RADIUS_KM);
+   var quality=br.com.pontopedagio.core.NationalCatalogQuality.inspect(catalog,LocalDate.now());
    message="Registros locais: "+catalog.tolls().size()+
     "\nTarifas de automóvel de referência: "+catalog.withCarTariff()+
     "\nUFs cobertas: "+catalog.coveredUfs().size()+"/27"+
     "\nÚltima coleta: "+catalog.retrievedAt()+
+    "\nVersão local: "+(manifest==null?"sem manifesto validado":manifest.version())+
+    "\nIntegridade: "+(manifest==null?"não confirmada":"hash do catálogo confirmado")+
+    "\nPraças físicas: "+quality.physical()+" | Pórticos Free Flow: "+quality.freeFlow()+
+    "\nPendências bloqueantes: "+quality.blockers()+" | Possíveis duplicidades: "+quality.duplicateCandidates()+
     "\n\nRecorte prioritário: 1.000 km de Lorena/SP"+
     "\nPraças com coordenadas dentro do recorte: "+scope.withinRadius()+
     "\nCom tarifa de automóvel no recorte: "+scope.withinRadiusWithCarTariff()+
     "\nSem coordenadas na fonte: "+scope.withoutCoordinates()+" (mantidas na base; não entram na contagem do raio)."+
-    "\n\n"+(catalog.nationalCoverage()?"A base precisa confirmar vigência oficial antes de emitir PDF.":"Cobertura parcial: ela localiza candidatas, mas não emite PDF sem confirmar praça, sentido, vigência e valor oficial.")+
+    "\n\n"+(catalog.nationalCoverage()&&quality.blockers()==0&&quality.duplicateCandidates()==0?
+     "Base nacional consistente para simulações; o PDF ainda exige confirmação da rota, do sentido e da vigência da tarifa.":
+     "Base em ampliação: resultados com tarifa ausente, duplicidade, Free Flow sem regra ou cobertura incerta ficam bloqueados para PDF final.")+
     "\n\nA base é usada depois para qualquer origem e destino; ela não fica presa às rotas de teste.";
   }
   new AlertDialog.Builder(this).setTitle("Base nacional de pedágios").setMessage(message).setPositiveButton("Atualizar agora",(d,w)->refreshNationalCatalog()).setNegativeButton("Fechar",null).show();
  }
  private void refreshNationalCatalog(){
-  var progress=new android.app.ProgressDialog(this);progress.setMessage("Baixando e validando a base nacional…");progress.setCancelable(false);progress.show();
+  var progress=new android.app.ProgressDialog(this);progress.setMessage("Baixando, conciliando e validando a base nacional…");progress.setCancelable(false);progress.show();
   new Thread(()->{
    var report=new NationalCatalogRepository(this).refresh();
-   runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();new AlertDialog.Builder(this).setTitle(report.accepted()?"Base nacional atualizada":"Atualização não aplicada").setMessage(report.message()+"\\n\\nNovas: "+report.added()+" | Alteradas: "+report.changed()+" | Removidas: "+report.removed()).setPositiveButton("OK",null).show();});
+   runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();
+    String detail=report.message()+"\n\nVersão: "+(report.version().isBlank()?"anterior preservada":report.version())+
+     "\nRegistros: "+report.records()+" | Tarifas de automóvel: "+report.withTariff()+
+     "\nPraças físicas: "+report.physical()+" | Free Flow: "+report.freeFlow()+
+     "\nCoordenadas válidas: "+report.coordinates()+" | Pendências bloqueantes: "+report.blockingIssues()+
+     "\nNovas: "+report.added()+" | Alteradas: "+report.changed()+" | Removidas: "+report.removed();
+    new AlertDialog.Builder(this).setTitle(report.accepted()?"Base nacional atualizada":"Atualização não aplicada").setMessage(detail).setPositiveButton("OK",null).show();
+   });
   }).start();
  }
  private void menu(){String[] options={"Atendimentos salvos","Histórico de PDFs","Novo atendimento","Diagnóstico dos especialistas","Memória de aliases públicos","Serviços de mapas (configuração técnica)","Base nacional de pedágios"};new AlertDialog.Builder(this).setTitle("Ponto Pedágio").setItems(options,(d,w)->{switch(w){case 0->draftMenu();case 1->historyMenu();case 2->{persist();resetDraft();draftId=java.util.UUID.randomUUID().toString();show();}case 3->specialistDiagnostic();case 4->learningMenu();case 5->routeSettings();case 6->nationalCatalogMenu();}}).setNegativeButton("Fechar",null).show();}

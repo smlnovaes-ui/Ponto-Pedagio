@@ -9,6 +9,7 @@ public final class OfficialSources {
  private OfficialSources(){}
  public enum Source {
   ANTT_RIOSP("https://www.gov.br/antt/pt-br/assuntos/rodovias/concessionarias/lista-de-concessoes/ccr-rio-sp/tarifas-de-pedagio"),
+  ANTT_FREE_FLOW(OfficialFreeFlowCatalog.SOURCE_URL),
   ANTT_RIOMINAS("https://www.gov.br/antt/pt-br/assuntos/rodovias/concessionarias/lista-de-concessoes/ecoriominas/revisoes-e-reajustes/tarifas-de-pedagios"),
   MOTIVA_RIOSP("https://rodovias.motiva.com.br/riosp/servicos/calcular-pedagio/"),
   ECOVIAS_RIOMINAS("https://www.ecoviasriominas.com.br/noticias/releases/reajuste-de-tarifas-de-pedagio-da-ecovias-rio-minas-passa-a-valer-neste-domingo-22-03-254239");

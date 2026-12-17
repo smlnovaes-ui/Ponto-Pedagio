@@ -1,13 +1,13 @@
 package br.com.pontopedagio.core;
 
-import java.time.Instant;
+import java.time.*;
 import java.util.*;
 
 /** Validação, combinação e diff do catálogo nacional antes da gravação local. */
 public final class NationalCatalogSync {
  private NationalCatalogSync(){}
 
- public enum Format { PEDAGIO_INFO, TERASERV, ANTT }
+ public enum Format { PEDAGIO_INFO, TERASERV, ANTT, ANTT_FREE_FLOW }
 
  public record Payload(String id,NationalTollCatalog.SourceKind kind,String url,String body,Format format){
   public Payload(String id,NationalTollCatalog.SourceKind kind,String url,String body){
@@ -20,8 +20,11 @@ public final class NationalCatalogSync {
  }
  public record Attempt(String id,String url,boolean accepted,int rows,int rejected,String error){}
  public record Diff(int added,int changed,int removed){}
- public record Result(boolean accepted,NationalTollCatalog.Catalog catalog,Diff diff,List<Attempt> attempts,String message){
-  public Result{attempts=List.copyOf(attempts);}
+ public record Result(boolean accepted,NationalTollCatalog.Catalog catalog,Diff diff,NationalCatalogQuality.Report quality,List<Attempt> attempts,String message){
+  public Result{
+   Objects.requireNonNull(catalog);Objects.requireNonNull(diff);Objects.requireNonNull(quality);
+   attempts=List.copyOf(attempts);
+  }
  }
 
  public static Result synchronize(List<Payload> payloads,NationalTollCatalog.Catalog previous,Instant now){
@@ -36,27 +39,63 @@ public final class NationalCatalogSync {
       0,0);
      case TERASERV -> NationalTollCatalog.parseTeraserv(payload.body(),now,payload.url());
      case PEDAGIO_INFO -> NationalTollCatalog.parsePedagioInfo(payload.body(),now,payload.url());
+     case ANTT_FREE_FLOW -> OfficialFreeFlowCatalog.parse(payload.body(),now);
     };
-    if(result.catalog().tolls().isEmpty())throw new IllegalArgumentException("fonte sem praças");
+    NationalTollCatalog.Catalog labelled=withProvenance(result.catalog(),payload,now);
+    if(labelled.tolls().isEmpty())throw new IllegalArgumentException("fonte sem praças");
     if(result.rejected()>Math.max(5,result.rawRows()/10))throw new IllegalArgumentException("muitas linhas rejeitadas");
-    parsed.add(result.catalog());
-    attempts.add(new Attempt(payload.id(),payload.url(),true,result.catalog().tolls().size(),result.rejected(),""));
+    parsed.add(labelled);
+    attempts.add(new Attempt(payload.id(),payload.url(),true,labelled.tolls().size(),result.rejected(),""));
    }catch(RuntimeException ex){
     attempts.add(new Attempt(payload.id(),payload.url(),false,0,0,ex.getMessage()==null?ex.getClass().getSimpleName():ex.getMessage()));
    }
   }
   if(parsed.isEmpty()){
-   return new Result(false,previous,new Diff(0,0,0),attempts,"Nenhuma fonte nacional válida; base anterior preservada.");
+   NationalTollCatalog.Catalog preserved=preserved(previous);
+   return new Result(false,preserved,new Diff(0,0,0),quality(preserved,now),attempts,"Nenhuma fonte nacional válida; base anterior preservada.");
   }
   var merged=NationalTollCatalog.merge(parsed,now);
-  if(merged.tolls().isEmpty())return new Result(false,previous,new Diff(0,0,0),attempts,"Catálogo vazio; base anterior preservada.");
+  if(merged.tolls().isEmpty()){
+   NationalTollCatalog.Catalog preserved=preserved(previous);
+   return new Result(false,preserved,new Diff(0,0,0),quality(preserved,now),attempts,"Catálogo vazio; base anterior preservada.");
+  }
   if(previous!=null&&!previous.tolls().isEmpty()&&merged.tolls().size()<Math.max(20,Math.floor(previous.tolls().size()*0.8))){
-   return new Result(false,previous,new Diff(0,0,0),attempts,"Redução abrupta de registros; base anterior preservada.");
+   NationalTollCatalog.Catalog preserved=preserved(previous);
+   return new Result(false,preserved,new Diff(0,0,0),quality(preserved,now),attempts,"Redução abrupta de registros; base anterior preservada.");
   }
   Diff diff=diff(previous,merged);
+  NationalCatalogQuality.Report quality=quality(merged,now);
   String coverage=merged.nationalCoverage()?"cobertura das 27 UFs":"cobertura parcial: "+merged.coveredUfs().size()+"/27 UFs";
   String tariff=merged.withCarTariff()+" tarifas de automóvel de referência";
-  return new Result(true,merged,diff,attempts,"Base aceita: "+merged.tolls().size()+" praças, "+tariff+", "+coverage+".");
+  return new Result(true,merged,diff,quality,attempts,"Base aceita: "+merged.tolls().size()+" praças, "+tariff+", "+coverage+". "+quality.summary());
+ }
+
+ private static NationalTollCatalog.Catalog withProvenance(NationalTollCatalog.Catalog catalog,Payload payload,Instant now){
+  List<NationalTollCatalog.Toll> rows=new ArrayList<>();
+  for(var toll:catalog.tolls()){
+   NationalTollCatalog.SourceKind kind=sourceRank(payload.kind())>sourceRank(toll.sourceKind())?payload.kind():toll.sourceKind();
+   String source=toll.sourceUrl().isBlank()?payload.url():toll.sourceUrl();
+   rows.add(new NationalTollCatalog.Toll(toll.id(),toll.name(),toll.concession(),toll.road(),toll.uf(),toll.municipality(),toll.kmMeters(),
+    toll.latitude(),toll.longitude(),toll.regulator(),toll.direction(),toll.type(),toll.status(),toll.tariffs(),toll.validFrom(),toll.validTo(),
+    kind,source,now));
+  }
+  return new NationalTollCatalog.Catalog(rows,now,catalog.rejected(),catalog.coveredUfs());
+ }
+ private static int sourceRank(NationalTollCatalog.SourceKind kind){
+  return switch(kind){
+   case OFFICIAL_ANTT -> 4;
+   case OFFICIAL_STATE -> 3;
+   case OFFICIAL_OPERATOR -> 2;
+   case USER -> 1;
+   case AUXILIARY -> 0;
+  };
+ }
+
+ private static NationalTollCatalog.Catalog preserved(NationalTollCatalog.Catalog catalog){
+  return catalog==null?new NationalTollCatalog.Catalog(List.of(),Instant.EPOCH,0,Set.of()):catalog;
+ }
+ private static NationalCatalogQuality.Report quality(NationalTollCatalog.Catalog catalog,Instant now){
+  return NationalCatalogQuality.inspect(preserved(catalog),now.atZone(ZoneOffset.UTC).toLocalDate());
  }
 
  public static Diff diff(NationalTollCatalog.Catalog oldCatalog,NationalTollCatalog.Catalog fresh){

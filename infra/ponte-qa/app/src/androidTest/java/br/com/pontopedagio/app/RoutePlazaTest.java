@@ -99,10 +99,15 @@ public class RoutePlazaTest {
    .append(String.format(Locale.ROOT,"%.0f",geometry.durationSeconds()/60.0)).append(" | rodovias=")
    .append(String.join(", ",geometry.roads())).append('\n');
   var simulation=TollRouteSimulator.simulate(geometry,storedCatalog,DATE);
+  var assessment=TollRouteSimulator.assess(geometry,simulation,storedCatalog,DATE);
   writeStoredSimulation(out,label,simulation);
   out.append("PONTO_ROTA_DB_COBERTURA ").append(label).append(" | pracas_fisicas=")
    .append(simulation.physical().size()).append(" | tarifas_ausentes=")
    .append(simulation.physicalWithoutCarTariff()).append('\n');
+  out.append("PONTO_ROTA_DB_STATUS ").append(label).append(" | total_fixo=")
+   .append(assessment.readyForFixedTotal()?"LIBERADO":"BLOQUEADO").append(" | bloqueios=")
+   .append(assessment.blockers().size()).append('\n');
+  for(String blocker:assessment.blockers())out.append("PONTO_ROTA_DB_BLOQUEIO ").append(label).append(" | ").append(blocker).append('\n');
   return simulation;
  }
 

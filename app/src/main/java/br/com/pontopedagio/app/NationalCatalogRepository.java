@@ -1,22 +1,24 @@
 package br.com.pontopedagio.app;
 
 import android.content.Context;
+import br.com.pontopedagio.core.NationalCatalogManifest;
+import br.com.pontopedagio.core.NationalCatalogQuality;
+import br.com.pontopedagio.core.NationalCatalogStorage;
 import br.com.pontopedagio.core.NationalCatalogSync;
 import br.com.pontopedagio.core.NationalPlazaCatalog;
 import br.com.pontopedagio.core.NationalTollCatalog;
-import br.com.pontopedagio.core.NationalCatalogStorage;
+import br.com.pontopedagio.core.OfficialFreeFlowCatalog;
 import br.com.pontopedagio.core.OfficialRioSpTariffOverlay;
 import java.io.*;
 import java.net.*;
 import javax.net.ssl.HttpsURLConnection;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.*;
 import java.time.*;
 import java.util.*;
 
 /**
  * Armazenamento atômico do catálogo nacional no aparelho.
- * A atualização pode ser manual ou disparada pelo trabalho mensal.
+ * A atualização preserva a base anterior, registra as fontes e só publica o novo snapshot após validação.
  */
 public final class NationalCatalogRepository {
  public static final String PEDAGIO_INFO_URL="https://pedagio.info/api/tarifas?limit=1000&offset=0";
@@ -26,19 +28,22 @@ public final class NationalCatalogRepository {
  private static final int MAX_BYTES=16_000_000;
  private static final Object REFRESH_LOCK=new Object();
  private final Context context;
- public record RefreshReport(boolean accepted,boolean complete,int records,int withTariff,int ufs,int added,int changed,int removed,String message,Instant updatedAt){}
+ public record RefreshReport(boolean accepted,boolean complete,int records,int withTariff,int ufs,int added,int changed,int removed,
+  int coordinates,int physical,int freeFlow,long blockingIssues,String version,String message,Instant updatedAt){}
 
  public NationalCatalogRepository(Context context){this.context=context.getApplicationContext();}
 
  public NationalTollCatalog.Catalog load(){
   return NationalCatalogStorage.load(new File(context.getFilesDir(),SNAPSHOT).toPath());
  }
+ public Optional<NationalCatalogManifest.Snapshot> manifest(){
+  return NationalCatalogStorage.loadManifest(new File(context.getFilesDir(),SNAPSHOT).toPath());
+ }
 
  public boolean shouldRefresh(){
   NationalTollCatalog.Catalog catalog=load();
   return catalog.tolls().isEmpty()||Duration.between(catalog.retrievedAt(),Instant.now()).compareTo(Duration.ofDays(30))>=0;
  }
-
  public RefreshReport refresh(){
   synchronized(REFRESH_LOCK){return refreshLocked();}
  }
@@ -86,52 +91,80 @@ public final class NationalCatalogRepository {
     break;
    }catch(Exception ex){issues.add("ANTT: "+shortError(ex));}
   }
+  try{
+   String raw=download(OfficialFreeFlowCatalog.SOURCE_URL);
+   var parsed=OfficialFreeFlowCatalog.parse(raw,now);
+   audit.add("ANTT Free Flow: "+parsed.catalog().tolls().size()+" pórticos cadastrados");
+   payloads.add(new NationalCatalogSync.Payload("antt-free-flow",NationalTollCatalog.SourceKind.OFFICIAL_ANTT,OfficialFreeFlowCatalog.SOURCE_URL,raw,NationalCatalogSync.Format.ANTT_FREE_FLOW));
+  }catch(Exception ex){issues.add("ANTT Free Flow: "+shortError(ex));}
 
   if(payloads.isEmpty()){
-   return report(false,previous,0,0,0,0,0,"Nenhuma fonte respondeu; base anterior preservada. "+String.join(" | ",issues),now);
+   return report(false,previous,0,0,0,"Nenhuma fonte respondeu; base anterior preservada. "+String.join(" | ",issues),now);
   }
 
   var result=NationalCatalogSync.synchronize(payloads,previous,now);
   if(!result.accepted()){
-   return report(false,previous,0,0,0,0,0,result.message()+" "+String.join(" | ",issues),now);
+   return report(false,previous,0,0,0,result.message()+" "+String.join(" | ",issues),now);
   }
 
   NationalTollCatalog.Catalog finalCatalog=result.catalog();
+  List<NationalCatalogManifest.SourceReceipt> receipts=receipts(payloads,result.attempts());
   try{
    String officialRioSp=download(OfficialRioSpTariffOverlay.SOURCE_URL);
    var overlay=OfficialRioSpTariffOverlay.apply(finalCatalog,officialRioSp,now);
    finalCatalog=overlay.catalog();
    audit.add("ANTT RioSP: "+overlay.updated()+" tarifas físicas atualizadas");
+   receipts.add(NationalCatalogManifest.receipt("antt-riosp-tarifas",NationalTollCatalog.SourceKind.OFFICIAL_ANTT,
+    OfficialRioSpTariffOverlay.SOURCE_URL,officialRioSp,overlay.updated()>0,overlay.updated(),
+    overlay.updated()>0?"tarifas físicas conciliadas":"tabela sem correspondência no catálogo"));
    if(overlay.updated()==0)issues.add("ANTT RioSP: tabela sem correspondência no catálogo local");
   }catch(Exception ex){issues.add("ANTT RioSP: "+shortError(ex));}
 
   var finalDiff=NationalCatalogSync.diff(previous,finalCatalog);
+  var quality=NationalCatalogQuality.inspect(finalCatalog,now.atZone(ZoneOffset.UTC).toLocalDate());
+  var manifest=NationalCatalogManifest.create(finalCatalog,quality,receipts,now);
   try{
-   writeAtomically(finalCatalog);
-  }catch(IOException ex){
-   return report(false,previous,0,0,0,0,0,"Não foi possível gravar a base: "+shortError(ex),now);
+   NationalCatalogStorage.writeBundleAtomically(new File(context.getFilesDir(),SNAPSHOT).toPath(),finalCatalog,manifest);
+  }catch(IOException|RuntimeException ex){
+   return report(false,previous,0,0,0,"Não foi possível gravar a base: "+shortError(ex),now);
   }
-  String message=result.message();
+  String message=result.message()+" Qualidade final: "+quality.summary();
   if(!audit.isEmpty())message+=" Auditoria: "+String.join(" | ",audit)+".";
   if(!issues.isEmpty())message+=" Fontes não utilizadas: "+String.join(" | ",issues);
-  return report(true,finalCatalog,finalDiff.added(),finalDiff.changed(),finalDiff.removed(),finalCatalog.tolls().size(),Math.toIntExact(finalCatalog.withCarTariff()),message,now);
+  return report(true,finalCatalog,finalDiff.added(),finalDiff.changed(),finalDiff.removed(),quality,manifest.version(),message,now);
  }
 
- private RefreshReport report(boolean accepted,NationalTollCatalog.Catalog c,int added,int changed,int removed,int records,int withTariff,String message,Instant now){
-  return new RefreshReport(accepted,c!=null&&c.nationalCoverage(),records,withTariff,c==null?0:c.coveredUfs().size(),added,changed,removed,message,now);
+ private static List<NationalCatalogManifest.SourceReceipt> receipts(List<NationalCatalogSync.Payload> payloads,List<NationalCatalogSync.Attempt> attempts){
+  Map<String,NationalCatalogSync.Attempt> byId=new HashMap<>();
+  for(var attempt:attempts)byId.put(attempt.id(),attempt);
+  List<NationalCatalogManifest.SourceReceipt> out=new ArrayList<>();
+  for(var payload:payloads){
+   var attempt=byId.get(payload.id());
+   boolean accepted=attempt!=null&&attempt.accepted();
+   int rows=attempt==null?0:attempt.rows();
+   String note=attempt==null?"sem resultado":attempt.error();
+   out.add(NationalCatalogManifest.receipt(payload.id(),payload.kind(),payload.url(),payload.body(),accepted,rows,note));
+  }
+  return out;
+ }
+ private RefreshReport report(boolean accepted,NationalTollCatalog.Catalog catalog,int added,int changed,int removed,String message,Instant now){
+  NationalTollCatalog.Catalog safe=catalog==null?empty():catalog;
+  var quality=NationalCatalogQuality.inspect(safe,now.atZone(ZoneOffset.UTC).toLocalDate());
+  return report(accepted,safe,added,changed,removed,quality,"",message,now);
+ }
+ private RefreshReport report(boolean accepted,NationalTollCatalog.Catalog catalog,int added,int changed,int removed,NationalCatalogQuality.Report quality,String version,String message,Instant now){
+  boolean complete=catalog.nationalCoverage()&&quality.blockers()==0&&quality.duplicateCandidates()==0;
+  return new RefreshReport(accepted,complete,catalog.tolls().size(),Math.toIntExact(catalog.withCarTariff()),catalog.coveredUfs().size(),
+   added,changed,removed,quality.coordinates(),quality.physical(),quality.freeFlow(),quality.blockers(),version,message,now);
  }
  private NationalTollCatalog.Catalog empty(){return new NationalTollCatalog.Catalog(List.of(),Instant.EPOCH,0,Set.of());}
-
- private void writeAtomically(NationalTollCatalog.Catalog catalog)throws IOException{
-  NationalCatalogStorage.writeAtomically(new File(context.getFilesDir(),SNAPSHOT).toPath(),catalog);
- }
 
  private static String download(String address)throws IOException{
   URL url=new URL(address);
   URLConnection connection=url.openConnection();
   if(!(connection instanceof HttpsURLConnection https))throw new IOException("somente HTTPS");
   https.setInstanceFollowRedirects(true);https.setConnectTimeout(15000);https.setReadTimeout(30000);
-  https.setRequestProperty("Accept","application/json, text/csv");https.setRequestProperty("User-Agent","PontoPedagio-Android/0.0.70");
+  https.setRequestProperty("Accept","application/json, text/csv, text/html");https.setRequestProperty("User-Agent","PontoPedagio-Android/0.0.71");
   try{
    int status=https.getResponseCode();if(status!=200)throw new IOException("HTTP "+status);
    try(InputStream in=https.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){

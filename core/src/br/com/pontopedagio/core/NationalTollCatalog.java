@@ -273,6 +273,9 @@ public final class NationalTollCatalog {
    for(Toll incoming:catalog.tolls()){
     String key=identity(incoming);
     Toll existing=merged.get(key);
+    if(existing==null&&freeFlow(incoming))for(var entry:merged.entrySet())if(sameFreeFlowLocation(entry.getValue(),incoming)){
+     key=entry.getKey();existing=entry.getValue();break;
+    }
     if(existing==null){merged.put(key,incoming);continue;}
     Map<String,BigDecimal> tariffs=new LinkedHashMap<>(existing.tariffs());
     tariffs.putAll(incoming.tariffs());
@@ -420,6 +423,16 @@ public final class NationalTollCatalog {
  private static Map<String,BigDecimal> parseTariffs(String value){var out=new LinkedHashMap<String,BigDecimal>();for(String part:value.split(",")){int ix=part.indexOf('=');if(ix<=0)continue;try{out.put(part.substring(0,ix),new BigDecimal(part.substring(ix+1)));}catch(RuntimeException ignored){}}return out;}
  private static String b64(String value){return Base64.getEncoder().encodeToString(value.getBytes(StandardCharsets.UTF_8));}
  private static String unb64(String value){return new String(Base64.getDecoder().decode(value),StandardCharsets.UTF_8);}
+ private static boolean freeFlow(Toll toll){
+  String type=NationalPlazaCatalog.norm(toll.type());
+  return type.contains("free_flow")||type.contains("fluxo_livre")||type.contains("livre_passagem");
+ }
+ private static boolean sameFreeFlowLocation(Toll a,Toll b){
+  if(!freeFlow(a)||!freeFlow(b)||!a.road().equals(b.road())||!a.uf().equals(b.uf())||Math.abs(a.kmMeters()-b.kmMeters())>100)return false;
+  String left=NationalPlazaCatalog.norm(a.direction()),right=NationalPlazaCatalog.norm(b.direction());
+  return left.isBlank()||right.isBlank()||left.equals(right)||left.contains("ambos")||right.contains("ambos");
+ }
+
  private static String identityOf(String name,String road,String uf,int km,String municipality){return NationalPlazaCatalog.norm(road)+"|"+uf+"|"+km+"|"+NationalPlazaCatalog.norm(name)+"|"+NationalPlazaCatalog.norm(municipality);}
  private static String joinSources(String a,String b){if(a.equals(b)||b.isBlank())return a;if(a.isBlank())return b;return a+" | "+b;}
  private static String prefer(String a,String b){return a==null||a.isBlank()?b:a;}

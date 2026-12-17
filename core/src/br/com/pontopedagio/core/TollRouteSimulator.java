@@ -6,8 +6,7 @@ import java.util.*;
 
 /**
  * Simulates a route strictly from a Ponto Rota catalog already held locally.
- * It reports Free Flow candidates separately because their charge depends on
- * the actual entry/exit path and must not be added as a fixed plaza tariff.
+ * Free Flow candidates remain separate because a fixed charge needs its entry/exit rule.
  */
 public final class TollRouteSimulator {
  private TollRouteSimulator(){}
@@ -19,6 +18,13 @@ public final class TollRouteSimulator {
   public Simulation{
    physical=List.copyOf(physical);freeFlow=List.copyOf(freeFlow);Objects.requireNonNull(physicalTotal);
    if(physicalWithoutCarTariff<0)throw new IllegalArgumentException("tarifas ausentes inválidas");
+  }
+ }
+ /** A fixed total can feed a PDF only when no locally detected ambiguity remains. */
+ public record Assessment(Simulation simulation,boolean readyForFixedTotal,List<String> blockers){
+  public Assessment{
+   Objects.requireNonNull(simulation);blockers=List.copyOf(blockers==null?List.of():blockers);
+   if(readyForFixedTotal!=blockers.isEmpty())throw new IllegalArgumentException("situação de fechamento inválida");
   }
  }
 
@@ -37,15 +43,35 @@ public final class TollRouteSimulator {
    var plaza=candidate.plaza();var toll=byPlaza.get(key(plaza.name(),plaza.road(),plaza.uf(),plaza.kmMeters()));
    if(toll==null||!seen.add(toll.id()))continue;
    var passage=new Passage(toll,candidate.distanceAlong(),candidate.offset());
-   if(isFreeFlow(toll)){freeFlow.add(passage);continue;}
+   if(NationalCatalogQuality.freeFlow(toll)){freeFlow.add(passage);continue;}
    physical.add(passage);
    BigDecimal tariff=toll.carTariff();
    if(tariff==null)missing++;else total=total.add(tariff);
   }
   return new Simulation(physical,freeFlow,total,missing);
  }
+ public static Assessment simulateAndAssess(OpenRouting.Geometry geometry,NationalTollCatalog.Catalog catalog,LocalDate day){
+  return assess(geometry,simulate(geometry,catalog,day),catalog,day);
+ }
+ public static Assessment assess(OpenRouting.Geometry geometry,Simulation simulation,NationalTollCatalog.Catalog catalog,LocalDate day){
+  Objects.requireNonNull(geometry);Objects.requireNonNull(simulation);Objects.requireNonNull(catalog);Objects.requireNonNull(day);
+  Set<String> blockers=new LinkedHashSet<>();
+  if(simulation.physical().isEmpty()&&simulation.freeFlow().isEmpty()&&!geometry.roads().isEmpty())
+   blockers.add("Nenhum ponto de cobrança foi identificado na rota; cobertura local precisa de conferência.");
+  if(simulation.physicalWithoutCarTariff()>0)
+   blockers.add(simulation.physicalWithoutCarTariff()+" praça(s) física(s) sem tarifa de automóvel.");
+  if(!simulation.freeFlow().isEmpty())
+   blockers.add("Há "+simulation.freeFlow().size()+" pórtico(s) Free Flow; a regra de entrada/saída precisa ser resolvida antes do total final.");
 
- private static boolean isFreeFlow(NationalTollCatalog.Toll toll){return NationalPlazaCatalog.norm(toll.type()).equals("free_flow");}
+  Set<String> crossed=new HashSet<>();
+  for(Passage passage:simulation.physical())crossed.add(passage.toll().id());
+  NationalCatalogQuality.Report quality=NationalCatalogQuality.inspect(catalog,day);
+  for(NationalCatalogQuality.Issue issue:quality.issues())if(crossed.contains(issue.tollId())&&
+   (issue.severity()==NationalCatalogQuality.Severity.BLOCKER||issue.kind()==NationalCatalogQuality.IssueKind.DUPLICATE_CANDIDATE))
+   blockers.add(issue.detail());
+  return new Assessment(simulation,blockers.isEmpty(),new ArrayList<>(blockers));
+ }
+
  private static String key(String name,String road,String uf,int km){
   return NationalPlazaCatalog.norm(name)+"|"+road+"|"+uf+"|"+km;
  }
