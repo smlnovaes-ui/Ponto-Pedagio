@@ -31,10 +31,12 @@ public class RouteCorridorPhysicalTest{
   var single=new NationalPlazaCatalog.Catalog(List.of(p1,p1Reverse,anchorLow,anchorHigh),0,Instant.EPOCH);
   ok(RouteCorridor.discoverPhysical(forward,single,LocalDate.of(2026,12,16),80).size()==1);
   ok(RouteCorridor.discoverPhysical(reverse,single,LocalDate.of(2026,12,16),80).stream().allMatch(c->NationalPlazaCatalog.norm(c.plaza().direction()).equals("decrescente")));
-  var both=plaza("P1 ambos",10000,"Bidirecional","-46.00000");
+  var both=plaza("P1 ambos",10000,"Ambos","-46.00000");
   var one=new NationalPlazaCatalog.Catalog(List.of(both),0,Instant.EPOCH);
   ok(RouteCorridor.discoverPhysical(forward,one,LocalDate.of(2026,12,16),80).size()==1);
   ok(RouteCorridor.discoverPhysical(reverse,one,LocalDate.of(2026,12,16),80).size()==1);
+  var ambiguous=new NationalPlazaCatalog.Catalog(List.of(plaza("Sistema",10000,"Bidirecional","-46.00000")),0,Instant.EPOCH);
+  ok(RouteCorridor.discoverPhysical(forward,ambiguous,LocalDate.of(2026,12,16),80).isEmpty());
   System.out.println(n+" verificações de sentido e deduplicação física aprovadas");
  }
 }

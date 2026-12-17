@@ -52,6 +52,13 @@ public final class RouteTollPlanner {
    if(!t.sourceUrl().isBlank())out.append("  Fonte: ").append(t.sourceUrl()).append("\n");
   }
   var unlocated=TollRouteSimulator.unlocatedOnRoads(geometry,catalog);
+  var directionPending=TollRouteSimulator.pendingDirection(geometry,catalog,day);
+  if(!directionPending.isEmpty()){
+   out.append("\nSentido de cobrança pendente\n");
+   for(var t:directionPending.stream().limit(30).toList())
+    out.append("• ").append(t.name()).append(" — ").append(t.road()).append("/").append(t.uf())
+     .append(" km ").append(km.format(t.kmMeters()/1000d)).append("\n");
+  }
   if(!unlocated.isEmpty()){
    out.append("\nCadastros nas mesmas rodovias sem localização confirmada\n");
    out.append("A passagem por estes pontos ainda precisa ser verificada.\n");

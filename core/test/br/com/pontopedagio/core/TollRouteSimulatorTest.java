@@ -54,6 +54,10 @@ public class TollRouteSimulatorTest {
   ok(TollRouteSimulator.unlocatedOnRoads(geometry,uncertain).size()==1);
   ok(!TollRouteSimulator.assess(geometry,simulation,uncertain,LocalDate.of(2026,12,17)).readyForFixedTotal());
   ok(!TollRouteSimulator.hasLocalRoadEvidence(geometry,new TollRouteSimulator.Passage(far,1,4924)));
+  var bidirectional=toll("bidir","Sistema",87000,"-22.93","-45.36","Bidirecional","38.70");
+  var directionUnknown=new NationalTollCatalog.Catalog(List.of(bidirectional),Instant.EPOCH,0,Set.of("SP"));
+  ok(TollRouteSimulator.pendingDirection(geometry,directionUnknown,LocalDate.of(2026,12,17)).size()==1);
+  ok(TollRouteSimulator.simulate(geometry,directionUnknown,LocalDate.of(2026,12,17)).physicalTotal().signum()==0);
   var wrongSegment=new OpenRouting.Geometry(points,130000,7200,List.of(
    new RouteRoadHints.Step(Set.of("SP-150"),"SP-150",points,100),
    new RouteRoadHints.Step(Set.of("BR-116"),"BR-116",points.subList(0,2),1)));

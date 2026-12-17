@@ -81,6 +81,8 @@ public final class TollRouteSimulator {
   var unlocated=unlocatedOnRoads(geometry,catalog);
   if(!unlocated.isEmpty())
    blockers.add("Há "+unlocated.size()+" registro(s) nas rodovias da rota sem coordenadas válidas. A passagem precisa ser conferida.");
+  if(!pendingDirection(geometry,catalog,day).isEmpty())
+   blockers.add("Há praças próximas com sentido de cobrança pendente de confirmação.");
 
   Set<String> crossed=new HashSet<>();
   for(Passage passage:simulation.physical()){
@@ -128,6 +130,21 @@ public final class TollRouteSimulator {
      t.type(),t.direction(),NationalPlazaCatalog.Status.ACTIVE,t.validTo(),null,t.latitude(),t.longitude(),t.retrievedAt());
     return GeoRouteMatcher.coordinate(p).isEmpty();
    }).sorted(Comparator.comparing(NationalTollCatalog.Toll::road).thenComparingInt(NationalTollCatalog.Toll::kmMeters)).toList();
+ }
+
+ public static List<NationalTollCatalog.Toll> pendingDirection(OpenRouting.Geometry geometry,NationalTollCatalog.Catalog catalog,LocalDate day){
+  var byKey=new HashMap<String,NationalTollCatalog.Toll>();
+  for(var t:catalog.tolls())byKey.putIfAbsent(key(t.name(),t.road(),t.uf(),t.kmMeters()),t);
+  var result=new LinkedHashMap<String,NationalTollCatalog.Toll>();
+  for(var c:RouteCorridor.discover(geometry,NationalTollCatalog.toPlazaCatalog(catalog),day,150)){
+   var p=c.plaza();var k=key(p.name(),p.road(),p.uf(),p.kmMeters());var t=byKey.get(k);
+   if(t==null||c.offset()>MAX_CONFIRMED_OFFSET_METERS||!TollSemantics.active(t)||NationalCatalogQuality.freeFlow(t)||
+      NationalCatalogQuality.nonCharge(t)||!geometry.roads().contains(t.road()))continue;
+   String d=NationalPlazaCatalog.norm(t.direction()).replace('_',' ');
+   if(!Set.of("crescente","decrescente","ambos","both","dois sentidos","crescente decrescente","decrescente crescente",
+      "crescente e decrescente","decrescente e crescente").contains(d))result.putIfAbsent(k,t);
+  }
+  return List.copyOf(result.values());
  }
 
  private static String key(String name,String road,String uf,int km){

@@ -90,7 +90,9 @@ public final class RouteCorridor {
 
  private static boolean charges(String raw,Cartografo.Direction direction){
   String value=NationalPlazaCatalog.norm(raw).replace('_',' ').replaceAll("\\s+"," ").strip();
-  boolean both=Set.of("ambos","both","bidirecional","bidirectional","dois sentidos","crescente decrescente","decrescente crescente","crescente e decrescente","decrescente e crescente").contains(value);
+  // "Bidirecional" can describe the tariff system with collection on one leg.
+  // Require an explicit charging direction before counting the passage.
+  boolean both=Set.of("ambos","both","dois sentidos","crescente decrescente","decrescente crescente","crescente e decrescente","decrescente e crescente").contains(value);
   return both||(direction!=null&&value.equals(direction==Cartografo.Direction.CRESCENTE?"crescente":"decrescente"));
  }
 
