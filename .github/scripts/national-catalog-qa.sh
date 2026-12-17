@@ -1,116 +1,234 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
 
 PACKAGE=br.com.pontopedagio.app
 ACTIVITY=.MainActivity
 OUT=qa-national
 mkdir -p "$OUT"
+LOG="$OUT/diagnostics.log"
+: > "$LOG"
+category=INFRASTRUCTURE
+step=emulator
+expected='ADB conectado somente ao emulador'
+emulator_ready=0
+log() { printf '%s\n' "$*" | tee -a "$LOG"; }
+begin() {
+  category="$1"; step="$2"; expected="$3"
+  log "CHECK [$category/$step] esperado: $expected"
+}
+pass() { log "PASS [$category/$step] encontrado: $*"; }
+fail() {
+  log "FAIL [$category/$step] esperado: $expected | encontrado: $*"
+  printf '::error title=%s/%s::%s\n' "$category" "$step" "$*"
+  exit 1
+}
+unexpected() {
+  local rc="$1" line="$2" command="$3"
+  log "FAIL [$category/$step] esperado: $expected | motivo: comando falhou (exit=$rc, linha=$line): $command"
+}
+trap 'unexpected "$?" "$LINENO" "$BASH_COMMAND"' ERR
 
 collect_debug() {
-  adb exec-out uiautomator dump /dev/tty > "$OUT/final-ui.xml" 2>/dev/null || true
-  adb exec-out screencap -p > "$OUT/final-screen.png" 2>/dev/null || true
-  adb shell pidof "$PACKAGE" > "$OUT/pid.txt" 2>/dev/null || true
-  adb logcat -d > "$OUT/logcat.txt" 2>/dev/null || true
+  local rc=$?
+  trap - ERR
+  set +e
+  if [[ "$emulator_ready" == 1 ]]; then
+    timeout 20 adb exec-out uiautomator dump /dev/tty > "$OUT/final-ui.xml" 2>"$OUT/final-ui.err"
+    timeout 15 adb exec-out screencap -p > "$OUT/final-screen.png" 2>"$OUT/final-screen.err"
+    timeout 15 adb shell pidof "$PACKAGE" > "$OUT/pid.txt" 2>"$OUT/pid.err"
+    timeout 20 adb logcat -d > "$OUT/logcat.txt" 2>"$OUT/logcat.err"
+  fi
+  log "RESULT exit=$rc | última etapa=$category/$step"
+  if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+    { printf '### QA catálogo nacional (exit %s)\n\n```text\n' "$rc"; tail -n 40 "$LOG"; printf '```\n'; } >> "$GITHUB_STEP_SUMMARY"
+  fi
+  exit "$rc"
 }
 trap collect_debug EXIT
 
+# Preserve XML from every important stage; reject empty or malformed trees.
 dump_ui() {
-  adb exec-out uiautomator dump /dev/tty | sed -n '/<?xml/,/<\/hierarchy>/p' | sed 's#</hierarchy>.*#</hierarchy>#' > "$1"
+  local file="$1" current_category="$category" current_step="$step" current_expected="$expected"
+  category=INFRASTRUCTURE; step=ui-dump; expected="hierarquia XML válida em $file (durante $current_category/$current_step)"
+  timeout 25 adb exec-out uiautomator dump /dev/tty | sed -n '/<?xml/,/<\/hierarchy>/p' | sed 's#</hierarchy>.*#</hierarchy>#' > "$file"
+  python3 - "$file" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+ET.parse(sys.argv[1])
+PY
+  category="$current_category"; step="$current_step"; expected="$current_expected"
 }
-
+ui_text() {
+  python3 - "$1" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+for node in ET.parse(sys.argv[1]).iter("node"):
+    for attr in ("text", "content-desc"):
+        value = node.get(attr, "").strip()
+        if value:
+            print(value)
+PY
+}
+assert_ui() {
+  local file="$1" pattern="$2" mode="$3" observed
+  observed="$(ui_text "$file")"
+  if [[ "$mode" == absent ]]; then
+    if grep -Fq -- "$pattern" "$file"; then fail "$observed"; fi
+  elif ! grep "$mode" -- "$pattern" "$file"; then
+    fail "$observed (evidência: $file)"
+  fi
+  pass "$observed"
+}
 tap_label() {
-  local label="$1"
-  local tree=/tmp/ponto-pedagio-ui.xml
+  local label="$1" tree="$OUT/tap-$step.xml" point
   dump_ui "$tree"
-  local point
-  point="$(python3 - "$tree" "$label" <<'PY'
+  if ! point="$(python3 - "$tree" "$label" <<'PY'
 import re
 import sys
 import xml.etree.ElementTree as ET
-
-tree = ET.parse(sys.argv[1]).getroot()
 needle = sys.argv[2].casefold()
-for node in tree.iter("node"):
-    texts = (node.attrib.get("text", ""), node.attrib.get("content-desc", ""))
+for node in ET.parse(sys.argv[1]).iter("node"):
+    texts = (node.get("text", ""), node.get("content-desc", ""))
     if any(needle in value.casefold() for value in texts):
-        values = [int(value) for value in re.findall("[0-9]+", node.attrib.get("bounds", ""))]
+        values = [int(value) for value in re.findall("[0-9]+", node.get("bounds", ""))]
         if len(values) == 4:
             print((values[0] + values[2]) // 2, (values[1] + values[3]) // 2)
             raise SystemExit(0)
 raise SystemExit("Node not found: " + needle)
 PY
-)"
-  adb shell input tap "$point"
+)"; then
+    fail "rótulo ausente: $label; tela: $(ui_text "$tree")"
+  fi
+  read -r x y <<< "$point"
+  timeout 15 adb shell input tap "$x" "$y"
   sleep 1
+  pass "rótulo '$label' em ($point)"
+}
+launch() {
+  local result
+  result="$(timeout 25 adb shell am start -W -n "$PACKAGE/$ACTIVITY")"
+  grep -Fq 'Status: ok' <<< "$result" || fail "$result"
+  pass "$result"
+  sleep 2
 }
 
-adb install app/build/outputs/apk/debug/app-debug.apk
+begin INFRASTRUCTURE emulator 'ADB conectado somente ao emulador'
+serial="$(adb get-serialno)"
+[[ "$serial" == emulator-* ]] || fail "serial=$serial; recusando instalação"
+export ANDROID_SERIAL="$serial"
+emulator_ready=1
+pass "$serial"
+begin INFRASTRUCTURE install 'APK instalado com Success'
+installed="$(adb install app/build/outputs/apk/debug/app-debug.apk)"
+grep -Fq Success <<< "$installed" || fail "$installed"
+pass "$installed"
 adb logcat -c
-adb shell am start -n "$PACKAGE/$ACTIVITY"
-sleep 2
+begin INFRASTRUCTURE launch 'Status: ok'
+launch
 
-tap_label "Menu de atendimentos e configurações"
-tap_label "Base nacional de pedágios"
-tap_label "Atualizar agora"
+begin UI_NAVIGATION online-menu 'Menu de atendimentos e configurações'
+tap_label "$expected"
+begin UI_NAVIGATION online-catalog 'Base nacional de pedágios'
+tap_label "$expected"
+begin ONLINE_UPDATE start-update 'Atualizar agora'
+tap_label "$expected"
 
+begin ONLINE_UPDATE wait-update 'Base nacional atualizada (até 150 tentativas)'
 updated=0
 for attempt in $(seq 1 150); do
-  dump_ui /tmp/status.xml
-  if grep -Fq "Base nacional atualizada" /tmp/status.xml; then
+  dump_ui "$OUT/online-result.xml"
+  if grep -Fq 'Base nacional atualizada' "$OUT/online-result.xml"; then
     updated=1
+    pass "tentativa=$attempt; $(ui_text "$OUT/online-result.xml")"
     break
   fi
-  if grep -Fq "Atualização não aplicada" /tmp/status.xml; then
-    cp /tmp/status.xml "$OUT/online-result.xml"
-    exit 1
+  if grep -Fq 'Atualização não aplicada' "$OUT/online-result.xml"; then
+    fail "atualização rejeitada: $(ui_text "$OUT/online-result.xml")"
   fi
+  if (( attempt % 10 == 0 )); then log "WAIT [$category/$step] tentativa=$attempt; $(ui_text "$OUT/online-result.xml")"; fi
   sleep 2
 done
-test "$updated" = 1
-cp /tmp/status.xml "$OUT/online-result.xml"
-grep -Eq '[1-9][0-9]* tarifas de automóvel de referência' "$OUT/online-result.xml"
-tap_label "OK"
+[[ "$updated" == 1 ]] || fail "timeout; última tela: $(ui_text "$OUT/online-result.xml")"
 
-adb shell svc wifi disable || true
-adb shell svc data disable || true
-adb shell settings put global airplane_mode_on 1 || true
-adb shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true || true
+begin TARIFF_COVERAGE online-tariffs 'quantidade positiva de tarifas de automóvel de referência'
+assert_ui "$OUT/online-result.xml" '[1-9][0-9]* tarifas de automóvel de referência' -Eq
+begin UI_NAVIGATION dismiss-update 'OK'
+tap_label "$expected"
+
+begin INFRASTRUCTURE disable-network 'modo avião ligado, Wi-Fi desligado, sem rede padrão'
+adb shell cmd connectivity airplane-mode enable
+adb shell svc wifi disable
+adb shell svc data disable
+airplane="$(adb shell settings get global airplane_mode_on | tr -d '\r')"
+[[ "$airplane" == 1 ]] || fail "airplane_mode_on=$airplane"
+network_disabled=0
+for attempt in $(seq 1 10); do
+  adb shell cmd wifi status > "$OUT/wifi-status.txt"
+  adb shell dumpsys connectivity > "$OUT/connectivity.txt"
+  if grep -Eiq 'wi-?fi is disabled' "$OUT/wifi-status.txt" &&
+     grep -Eiq 'Active default network:[[:space:]]*(none|null)[[:space:]]*$' "$OUT/connectivity.txt"; then
+    network_disabled=1
+    break
+  fi
+  sleep 1
+done
+[[ "$network_disabled" == 1 ]] || fail "airplane=$airplane; wifi=$(cat "$OUT/wifi-status.txt"); rede padrão=$(grep -i 'Active default network:' "$OUT/connectivity.txt" || true)"
+pass "airplane=$airplane; $(cat "$OUT/wifi-status.txt"); $(grep -i 'Active default network:' "$OUT/connectivity.txt")"
+
+begin OFFLINE_PERSISTENCE restart 'reiniciar aplicativo sem rede'
 adb shell am force-stop "$PACKAGE"
-adb shell am start -n "$PACKAGE/$ACTIVITY"
-sleep 2
-
-tap_label "Menu de atendimentos e configurações"
-tap_label "Base nacional de pedágios"
+launch
+begin UI_NAVIGATION offline-menu 'Menu de atendimentos e configurações'
+tap_label "$expected"
+begin UI_NAVIGATION offline-catalog 'Base nacional de pedágios'
+tap_label "$expected"
 dump_ui "$OUT/offline-result.xml"
-grep -Fq "Registros locais:" "$OUT/offline-result.xml"
-grep -Eq 'Tarifas de automóvel de referência: [1-9][0-9]*' "$OUT/offline-result.xml"
-grep -Fq 'Recorte prioritário: 1.000 km de Lorena/SP' "$OUT/offline-result.xml"
-grep -Fq 'Sem coordenadas na fonte:' "$OUT/offline-result.xml"
-! grep -Fq "Nenhuma base local foi instalada ainda." "$OUT/offline-result.xml"
-# The emulator adb transport may reconnect after a UI dump; never accept a partial pull.
+begin OFFLINE_PERSISTENCE local-records 'Registros locais:'
+assert_ui "$OUT/offline-result.xml" "$expected" -Fq
+begin TARIFF_COVERAGE offline-tariffs 'quantidade positiva de tarifas de automóvel de referência'
+assert_ui "$OUT/offline-result.xml" 'Tarifas de automóvel de referência: [1-9][0-9]*' -Eq
+begin TARIFF_COVERAGE priority-radius 'Recorte prioritário: 1.000 km de Lorena/SP'
+assert_ui "$OUT/offline-result.xml" "$expected" -Fq
+begin TARIFF_COVERAGE missing-coordinates 'Sem coordenadas na fonte:'
+assert_ui "$OUT/offline-result.xml" "$expected" -Fq
+begin OFFLINE_PERSISTENCE no-empty-catalog 'mensagem de ausência da base não existe'
+assert_ui "$OUT/offline-result.xml" 'Nenhuma base local foi instalada ainda.' absent
+
+# Preserve the bounded retry for transient ADB reconnection; never accept a partial pull.
 pull_catalog_file() {
-  local name="$1"
-  local temp="$OUT/$name.tmp"
-  local expected actual attempt
+  local name="$1" temp="$OUT/$1.tmp" remote actual attempt reason
+  begin OFFLINE_PERSISTENCE "$name" 'arquivo não vazio, SHA-256 do emulador igual ao arquivo coletado'
   for attempt in 1 2 3 4 5; do
-    if expected="$(timeout 15 adb shell run-as "$PACKAGE" sha256sum "files/$name" 2>/dev/null)" &&
-       timeout 20 adb exec-out run-as "$PACKAGE" cat "files/$name" > "$temp" &&
-       test -s "$temp"; then
+    reason=''
+    if ! remote="$(timeout 15 adb shell run-as "$PACKAGE" sha256sum "files/$name" 2>"$OUT/$name.err")"; then
+      reason="não foi possível ler SHA-256 remoto: $(cat "$OUT/$name.err")"
+    elif ! timeout 20 adb exec-out run-as "$PACKAGE" cat "files/$name" > "$temp" 2>"$OUT/$name.err"; then
+      reason="leitura ADB falhou: $(cat "$OUT/$name.err")"
+    elif [[ ! -s "$temp" ]]; then
+      reason='arquivo coletado vazio'
+    else
       actual="$(sha256sum "$temp")"
-      if [[ "${actual%% *}" == "${expected%% *}" ]]; then
+      if [[ "${actual%% *}" == "${remote%% *}" ]]; then
         mv "$temp" "$OUT/$name"
+        pass "tentativa=$attempt; bytes=$(wc -c < "$OUT/$name"); sha256=${actual%% *}"
         return 0
       fi
+      reason="checksum divergente: remoto=${remote%% *}; local=${actual%% *}"
     fi
-    sleep 2
+    log "RETRY [$category/$step] tentativa=$attempt/5; motivo=$reason"
+    if (( attempt < 5 )); then sleep 2; fi
   done
-  echo "Could not verify Android catalog artifact: $name" >&2
-  return 1
+  fail "cinco tentativas sem arquivo verificável: $reason"
 }
 pull_catalog_file national-toll-catalog-v1.snapshot
 pull_catalog_file national-toll-catalog-v1.manifest
-if grep -Fq "UFs cobertas: 27/27" "$OUT/offline-result.xml"; then
+
+begin TARIFF_COVERAGE national-coverage 'classificar cobertura 27/27 ou parcial, sem confundir com aprovação nacional'
+coverage="$(ui_text "$OUT/offline-result.xml" | grep -oE 'UFs cobertas: [0-9]+/27' || true)"
+if grep -Fq 'UFs cobertas: 27/27' "$OUT/offline-result.xml"; then
   printf 'full\n' > "$OUT/coverage-status.txt"
 else
   printf 'partial\n' > "$OUT/coverage-status.txt"
+  log "WARN [$category/$step] cobertura não integral: ${coverage:-não informada}"
 fi
+pass "status=$(cat "$OUT/coverage-status.txt"); ${coverage:-não informada}"
