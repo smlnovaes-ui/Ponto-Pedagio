@@ -8,7 +8,7 @@ permissions:
 jobs:
   android-route-plaza:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -44,7 +44,7 @@ jobs:
           python-version: '3.12'
       - run: sudo apt-get update && sudo apt-get install -y zstd
       - run: python -m pip install pyvalhalla==3.9.1
-      - run: python infra/mobile-pilot/prepare_tiles.py /tmp/ponto-native-tiles SP
+      - run: python infra/mobile-pilot/prepare_tiles.py /tmp/ponto-native-tiles SP RJ MG ES
       - name: Baixar catálogo oficial ANTT no executor
         run: |
           ANTT_CSV_URL='https://dados.antt.gov.br/dataset/a7e1e12d-f8e8-40cd-bc1f-57973a4a4a6d/resource/9aa29243-c54c-4084-bc3d-c44a75c9bd7e/download/dados-dos-praas-de-pedgio.csv'
@@ -172,6 +172,7 @@ jobs:
             grep -F "VOLTA COUNT" qa-dist/rota-pracas.txt
             grep -F "STATUS ROUTE_PLAZA_PHYSICAL_100" qa-dist/rota-pracas.txt
             grep -F "STATUS PONTO_ROTA_LOCAL_DB_LORENA_SAO_PAULO_OK" qa-dist/rota-pracas.txt
+            grep -F "STATUS PONTO_ROTA_LOCAL_DB_QUATRO_ROTAS_EXECUTADAS" qa-dist/rota-pracas.txt
             grep -E 'OK \([0-9]+ tests?\)' qa-dist/native-result.txt
       - uses: actions/upload-artifact@v4
         if: always()

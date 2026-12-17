@@ -73,18 +73,37 @@ public class RoutePlazaTest {
   return simulation.physical().stream().anyMatch(p->p.toll().name().toLowerCase(Locale.ROOT).contains(name));
  }
 
- private static void writeStoredSimulation(StringBuilder out,TollRouteSimulator.Simulation simulation){
-  out.append("PONTO_ROTA_DB_FISICAS ").append(simulation.physical().size()).append('\n');
+ private static void writeStoredSimulation(StringBuilder out,String label,TollRouteSimulator.Simulation simulation){
+  out.append("PONTO_ROTA_DB_ROTA ").append(label).append('\n');
+  out.append("PONTO_ROTA_DB_FISICAS ").append(label).append(" ").append(simulation.physical().size()).append('\n');
   int n=0;
   for(var passage:simulation.physical()){
    var toll=passage.toll();String tariff=toll.carTariff()==null?"sem tarifa":"R$ "+toll.carTariff().setScale(2).toPlainString();
-   out.append("PONTO_ROTA_DB PEDAGIO ").append(++n).append(" | ").append(toll.name()).append(" | ")
+   out.append("PONTO_ROTA_DB PEDAGIO ").append(label).append(" ").append(++n).append(" | ").append(toll.name()).append(" | ")
     .append(toll.road()).append(" | km=").append(String.format(Locale.ROOT,"%.3f",toll.kmMeters()/1000.0))
     .append(" | tarifa auto=").append(tariff).append(" | offset=")
     .append(String.format(Locale.ROOT,"%.1f",passage.offset())).append("m\n");
   }
-  out.append("PONTO_ROTA_DB_FREE_FLOW_CANDIDATOS ").append(simulation.freeFlow().size()).append('\n');
-  out.append("PONTO_ROTA_DB_TOTAL_CONVENCIONAL R$ ").append(simulation.physicalTotal().setScale(2).toPlainString()).append('\n');
+  out.append("PONTO_ROTA_DB_FREE_FLOW_CANDIDATOS ").append(label).append(" ").append(simulation.freeFlow().size()).append('\n');
+  out.append("PONTO_ROTA_DB_TOTAL_CONVENCIONAL ").append(label).append(" R$ ").append(simulation.physicalTotal().setScale(2).toPlainString()).append('\n');
+  out.append("PONTO_ROTA_DB_TARIFAS_AUSENTES ").append(label).append(" ").append(simulation.physicalWithoutCarTariff()).append('\n');
+ }
+
+ private static TollRouteSimulator.Simulation simulateStoredRoute(StringBuilder out,long revision,String label,AddressResolver.Result origin,AddressResolver.Result destination,Valhalla engine,NationalTollCatalog.Catalog storedCatalog){
+  var trip=LocalRoutingBridge.trip(revision,origin,destination,engine::routeRaw,false);
+  assertEquals("rota local indisponível: "+label,RouteWorkflow.Status.ROUTE_CANDIDATES,trip.outbound().status());
+  var geometry=trip.outbound().alternatives().get(0);
+  assertFalse("rota local sem rodovias: "+label,geometry.roads().isEmpty());
+  out.append("PONTO_ROTA_DB_GEOMETRIA ").append(label).append(" | distancia_km=")
+   .append(String.format(Locale.ROOT,"%.1f",geometry.distanceMeters()/1000.0)).append(" | duracao_min=")
+   .append(String.format(Locale.ROOT,"%.0f",geometry.durationSeconds()/60.0)).append(" | rodovias=")
+   .append(String.join(", ",geometry.roads())).append('\n');
+  var simulation=TollRouteSimulator.simulate(geometry,storedCatalog,DATE);
+  writeStoredSimulation(out,label,simulation);
+  out.append("PONTO_ROTA_DB_COBERTURA ").append(label).append(" | pracas_fisicas=")
+   .append(simulation.physical().size()).append(" | tarifas_ausentes=")
+   .append(simulation.physicalWithoutCarTariff()).append('\n');
+  return simulation;
  }
 
  @Test public void discoversPlazasByRouteLeg() throws Exception {
@@ -151,16 +170,12 @@ public class RoutePlazaTest {
 
    var lorena=point("Lorena","SP",-22.7309,-45.1246);
    var saoPaulo=point("São Paulo","SP",-23.5505,-46.6333);
-   var lsp=LocalRoutingBridge.trip(2,lorena,saoPaulo,engine::routeRaw,true);
-   assertEquals(RouteWorkflow.Status.ROUTE_CANDIDATES,lsp.outbound().status());
-   assertEquals(RouteWorkflow.Status.ROUTE_CANDIDATES,lsp.inbound().status());
    var localSnapshot=new File(ctx.getFilesDir(),NationalCatalogStorage.FILE_NAME);
    NationalCatalogStorage.writeAtomically(localSnapshot.toPath(),tariffCatalog);
    var storedCatalog=NationalCatalogStorage.load(localSnapshot.toPath());
    assertEquals("catálogo salvo localmente não foi recarregado",tariffCatalog.tolls().size(),storedCatalog.tolls().size());
 
-   var simulation=TollRouteSimulator.simulate(lsp.outbound().alternatives().get(0),storedCatalog,DATE);
-   writeStoredSimulation(report,simulation);
+   var simulation=simulateStoredRoute(report,2,"LORENA_SAO_PAULO",lorena,saoPaulo,engine,storedCatalog);
    assertEquals("a simulação local não retornou as quatro praças da Dutra",4,simulation.physical().size());
    assertTrue("Moreira César ausente do banco local",hasPlaza(simulation,"moreira césar"));
    assertTrue("Jacareí ausente do banco local",hasPlaza(simulation,"jacareí"));
@@ -170,6 +185,13 @@ public class RoutePlazaTest {
    BigDecimal officialExpected=rioSpOverlay.tableTariffs().get(1).add(rioSpOverlay.tableTariffs().get(3)).add(rioSpOverlay.tableTariffs().get(4)).add(rioSpOverlay.tableTariffs().get(6));
    assertEquals("subtotal local diverge da tabela oficial RioSP",0,officialExpected.compareTo(simulation.physicalTotal()));
    report.append("STATUS PONTO_ROTA_LOCAL_DB_LORENA_SAO_PAULO_OK\n");
+
+   // Simulações de ida entre centros municipais: todas usam exclusivamente o catálogo já salvo no aparelho.
+   simulateStoredRoute(report,3,"LORENA_SANTOS",lorena,point("Santos","SP",-23.9608,-46.3336),engine,storedCatalog);
+   simulateStoredRoute(report,4,"LORENA_POCOS_DE_CALDAS",lorena,point("Poços de Caldas","MG",-21.7875,-46.5614),engine,storedCatalog);
+   simulateStoredRoute(report,5,"LORENA_JUIZ_DE_FORA",lorena,point("Juiz de Fora","MG",-21.7642,-43.3503),engine,storedCatalog);
+   simulateStoredRoute(report,6,"LORENA_VITORIA_ES",lorena,point("Vitória","ES",-20.3155,-40.3128),engine,storedCatalog);
+   report.append("STATUS PONTO_ROTA_LOCAL_DB_QUATRO_ROTAS_EXECUTADAS\n");
   }
 
   Files.write(new File(ctx.getFilesDir(),"rota-pracas.txt").toPath(),
