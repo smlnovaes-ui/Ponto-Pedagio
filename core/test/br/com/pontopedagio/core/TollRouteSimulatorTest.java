@@ -32,9 +32,9 @@ public class TollRouteSimulatorTest {
   var geometry=new OpenRouting.Geometry(points,130000,7200,List.of(step));
   var catalog=new NationalTollCatalog.Catalog(List.of(
    toll("moreira","Moreira César Sul",87000,"-22.93","-45.36","Crescente","17.10"),
-   toll("jacarei","Jacareí Sul",165100,"-23.3","-46.01","Crescente","8.20"),
+   toll("jacarei","Jacareí Sul",165100,"-23.304","-46.010","Crescente","8.20"),
    toll("guararema","Guararema Sul",180700,"-23.34","-46.15","Crescente","4.60"),
-   toll("aruja","Arujá Sul",204300,"-23.41","-46.36","Crescente","4.60")
+   toll("aruja","Arujá Sul",204300,"-23.418","-46.360","Crescente","4.60")
   ),Instant.EPOCH,0,Set.of("SP"));
   var simulation=TollRouteSimulator.simulate(geometry,catalog,LocalDate.of(2026,12,17));
   ok(simulation.physical().size()==4);
@@ -43,6 +43,17 @@ public class TollRouteSimulatorTest {
   ok(simulation.freeFlow().isEmpty());
   var ready=TollRouteSimulator.assess(geometry,simulation,catalog,LocalDate.of(2026,12,17));
   ok(ready.readyForFixedTotal());ok(ready.blockers().isEmpty());
+  var wide=new TollRouteSimulator.Passage(simulation.physical().get(1).toll(),1,4924.4);
+  var wideCandidate=new TollRouteSimulator.Simulation(List.of(simulation.physical().get(0),wide),List.of(),simulation.physicalTotal(),0);
+  var wideAssessment=TollRouteSimulator.assess(geometry,wideCandidate,catalog,LocalDate.of(2026,12,17));
+  ok(!wideAssessment.readyForFixedTotal());
+  ok(wideAssessment.blockers().stream().anyMatch(b->b.contains("Jacareí")));
+  var wrongSegment=new OpenRouting.Geometry(points,130000,7200,List.of(
+   new RouteRoadHints.Step(Set.of("SP-150"),"SP-150",points,100),
+   new RouteRoadHints.Step(Set.of("BR-116"),"BR-116",points.subList(0,2),1)));
+  var wrongSegmentAssessment=TollRouteSimulator.assess(wrongSegment,simulation,catalog,LocalDate.of(2026,12,17));
+  ok(!wrongSegmentAssessment.readyForFixedTotal());
+  ok(wrongSegmentAssessment.blockers().stream().anyMatch(b->b.contains("Jacareí")));
   var noCharge=new TollRouteSimulator.Simulation(List.of(),List.of(),BigDecimal.ZERO,0);
   var noChargeAssessment=TollRouteSimulator.assess(geometry,noCharge,catalog,LocalDate.of(2026,12,17));
   ok(!noChargeAssessment.readyForFixedTotal());ok(noChargeAssessment.blockers().get(0).contains("Nenhum ponto"));

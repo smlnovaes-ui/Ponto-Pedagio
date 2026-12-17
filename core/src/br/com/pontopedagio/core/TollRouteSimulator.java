@@ -10,6 +10,7 @@ import java.util.*;
  */
 public final class TollRouteSimulator {
  private TollRouteSimulator(){}
+ private static final double MAX_CONFIRMED_OFFSET_METERS=150d;
 
  public record Passage(NationalTollCatalog.Toll toll,double distanceAlong,double offset){
   public Passage{Objects.requireNonNull(toll);if(!Double.isFinite(distanceAlong)||!Double.isFinite(offset)||distanceAlong<0||offset<0)throw new IllegalArgumentException("passagem inválida");}
@@ -64,12 +65,39 @@ public final class TollRouteSimulator {
    blockers.add("Há "+simulation.freeFlow().size()+" pórtico(s) Free Flow; a regra de entrada/saída precisa ser resolvida antes do total final.");
 
   Set<String> crossed=new HashSet<>();
-  for(Passage passage:simulation.physical())crossed.add(passage.toll().id());
+  for(Passage passage:simulation.physical()){
+   var toll=passage.toll();
+   if(!hasLocalRoadEvidence(geometry,passage))
+    blockers.add("Passagem não confirmada no trecho de "+toll.road()+": "+toll.name()+".");
+   else crossed.add(toll.id());
+  }
   NationalCatalogQuality.Report quality=NationalCatalogQuality.inspect(catalog,day);
   for(NationalCatalogQuality.Issue issue:quality.issues())if(crossed.contains(issue.tollId())&&
    (issue.severity()==NationalCatalogQuality.Severity.BLOCKER||issue.kind()==NationalCatalogQuality.IssueKind.DUPLICATE_CANDIDATE))
    blockers.add(issue.detail());
   return new Assessment(simulation,blockers.isEmpty(),new ArrayList<>(blockers));
+ }
+
+ // Distant, rounded coordinates may discover candidates but never confirm a charge.
+ private static boolean hasLocalRoadEvidence(OpenRouting.Geometry geometry,Passage passage){
+  if(passage.offset()>MAX_CONFIRMED_OFFSET_METERS)return false;
+  var toll=passage.toll();
+  try{
+   var point=new GeoRouteMatcher.Coordinate(Double.parseDouble(toll.latitude().replace(',','.')),Double.parseDouble(toll.longitude().replace(',','.')));
+   for(var step:geometry.steps()){
+    if(!step.roads().contains(toll.road()))continue;
+    var points=step.geometry();
+    for(int i=1;i<points.size();i++){
+     var a=points.get(i-1);var b=points.get(i);
+     double dx=GeoRouteMatcher.x(a,b),dy=GeoRouteMatcher.y(a,b),len=Math.hypot(dx,dy);
+     if(len==0||len>10_000d)continue;
+     double x=GeoRouteMatcher.x(a,point),y=GeoRouteMatcher.y(a,point);
+     double t=Math.max(0d,Math.min(1d,(x*dx+y*dy)/(len*len)));
+     if(Math.hypot(x-t*dx,y-t*dy)<=MAX_CONFIRMED_OFFSET_METERS)return true;
+    }
+   }
+  }catch(IllegalArgumentException ignored){ /* No valid coordinate means no confirmation. */ }
+  return false;
  }
 
  private static String key(String name,String road,String uf,int km){

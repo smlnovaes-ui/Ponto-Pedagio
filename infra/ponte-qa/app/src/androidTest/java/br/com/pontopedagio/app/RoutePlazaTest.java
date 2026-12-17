@@ -108,6 +108,9 @@ public class RoutePlazaTest {
    .append(assessment.readyForFixedTotal()?"LIBERADO":"BLOQUEADO").append(" | bloqueios=")
    .append(assessment.blockers().size()).append('\n');
   for(String blocker:assessment.blockers())out.append("PONTO_ROTA_DB_BLOQUEIO ").append(label).append(" | ").append(blocker).append('\n');
+  if(label.equals("LORENA_SANTOS")){
+   assertFalse("a rota incompleta do catálogo de QA não pode liberar valor fixo",assessment.readyForFixedTotal());
+  }
   return simulation;
  }
 
