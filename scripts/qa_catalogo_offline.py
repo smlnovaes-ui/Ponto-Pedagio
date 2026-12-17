@@ -261,6 +261,18 @@ try:
     replace("Caete", "MG-459", 5)
     select("Consultar")
     result("sul-de-minas", "Monte Sião", "MG-459/MG", "Free Flow", "Categoria 1 (automóvel): R$ 10,60", "16/11/2026")
+    # The external directions shortcut must be reachable without network, API or USB.
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    select("Menu de atendimentos e configurações")
+    select("Simular rota e pedágios")
+    replace("Origem, ex. Lorena/SP", "Lorena/SP")
+    replace("Destino, ex. Vitória/ES", "Santos/SP")
+    select("Abrir rota no Google Maps")
+    begin("UI_NAVIGATION", "google-maps-without-key", "opções Ida e Volta sem consulta à API")
+    maps_chooser = nodes()
+    (OUT/"maps-chooser.xml").write_bytes(ET.tostring(maps_chooser, encoding="utf-8"))
+    maps_labels = {n.get("text", "").casefold() for n in maps_chooser.iter("node")}
+    check({"ida", "volta"}.issubset(maps_labels), sorted(maps_labels))
     begin("OFFLINE_PERSISTENCE", "apk-asset", "APK-ASSET; nenhum snapshot baixado previamente")
     asset = adb("shell", f"run-as {PKG} sh -c 'test ! -e files/national-toll-catalog-v1.snapshot && echo APK-ASSET'").strip()
     check(asset == b"APK-ASSET", repr(asset))
