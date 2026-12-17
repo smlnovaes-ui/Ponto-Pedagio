@@ -31,6 +31,8 @@ public final class NationalTollCatalog {
   String uf,
   String municipality,
   int kmMeters,
+  String latitude,
+  String longitude,
   String regulator,
   String direction,
   String type,
@@ -46,6 +48,7 @@ public final class NationalTollCatalog {
    id=blank(id)?identityOf(name,road,uf,kmMeters,municipality):id.strip();
    name=clean(name);concession=clean(concession);road=clean(road);
    uf=clean(uf).toUpperCase(Locale.ROOT);municipality=clean(municipality);
+   latitude=clean(latitude);longitude=clean(longitude);
    regulator=clean(regulator);direction=clean(direction);type=clean(type);
    status=clean(status);sourceUrl=clean(sourceUrl);
    tariffs=tariffs==null?Map.of():Map.copyOf(tariffs);
@@ -111,8 +114,12 @@ public final class NationalTollCatalog {
     int km=readKm(first(row,"km_m","km","quilometro","quilometragem","localizacao_raw","localizacao"));
     if(name.isBlank()||road.isBlank()||!ALL_UFS.contains(uf)||km<0)throw new IllegalArgumentException("identidade incompleta");
     String key=identityOf(name,road,uf,km,municipality);
-    Builder builder=grouped.computeIfAbsent(key,k->new Builder(name,road,uf,municipality,km));
+    Builder builder=grouped.computeIfAbsent(key,k->new Builder(name,road,uf,municipality,km,retrievedAt));
     builder.concession=first(row,"concessionaria","concession","grupo_controlador","operadora");
+    String latitude=first(row,"latitude","lat","latitude_decimal","lat_decimal");
+    String longitude=first(row,"longitude","lon","lng","longitude_decimal","lon_decimal");
+    if(builder.latitude.isBlank()&&!latitude.isBlank())builder.latitude=latitude;
+    if(builder.longitude.isBlank()&&!longitude.isBlank())builder.longitude=longitude;
     builder.regulator=first(row,"orgao_regulador","regulador","esfera");
     builder.direction=first(row,"sentido","direcao","direction");
     builder.type=first(row,"tipo","tipo_de_cobranca","forma_de_cobranca","modalidade");
@@ -157,8 +164,12 @@ public final class NationalTollCatalog {
     int km=readKm(first(row,"km","km_m","quilometro","localizacao_raw","localizacao"));
     if(name.isBlank()||road.isBlank()||!ALL_UFS.contains(uf)||km<0)throw new IllegalArgumentException("identidade incompleta");
     String key=identityOf(name,road,uf,km,municipality);
-    Builder builder=grouped.computeIfAbsent(key,k->new Builder(name,road,uf,municipality,km));
+    Builder builder=grouped.computeIfAbsent(key,k->new Builder(name,road,uf,municipality,km,retrievedAt));
     builder.concession=first(row,"concessao","concessionaria","concession","operadora");
+    String latitude=first(row,"latitude","lat","latitude_decimal","lat_decimal");
+    String longitude=first(row,"longitude","lon","lng","longitude_decimal","lon_decimal");
+    if(builder.latitude.isBlank()&&!latitude.isBlank())builder.latitude=latitude;
+    if(builder.longitude.isBlank()&&!longitude.isBlank())builder.longitude=longitude;
     builder.regulator=first(row,"regulador","orgao_regulador","esfera");
     builder.direction=first(row,"sentido","direcao","direction");
     builder.type=truthy(first(row,"free_flow","fluxo_livre"))?"Free Flow":"Praça física";
@@ -201,7 +212,7 @@ public final class NationalTollCatalog {
   for(var p:source.plazas()){
    rows.add(new Toll(
     identityOf(p.name(),p.road(),p.uf(),p.kmMeters(),p.municipality()),
-    p.name(),p.concession(),p.road(),p.uf(),p.municipality(),p.kmMeters(),
+    p.name(),p.concession(),p.road(),p.uf(),p.municipality(),p.kmMeters(),p.latitude(),p.longitude(),
     "ANTT",p.direction(),"Praça física",p.status().name(),Map.of(),
     null,p.deactivation(),SourceKind.OFFICIAL_ANTT,sourceUrl,source.retrievedAt()));
   }
@@ -226,7 +237,8 @@ public final class NationalTollCatalog {
     SourceKind kind=incomingRicher?incoming.sourceKind():existing.sourceKind();
     merged.put(key,new Toll(base.id(),prefer(base.name(),existing.name()),prefer(base.concession(),existing.concession()),
      prefer(base.road(),existing.road()),prefer(base.uf(),existing.uf()),prefer(base.municipality(),existing.municipality()),
-     base.kmMeters(),prefer(base.regulator(),existing.regulator()),prefer(base.direction(),existing.direction()),
+     base.kmMeters(),prefer(incoming.latitude(),existing.latitude()),prefer(incoming.longitude(),existing.longitude()),
+     prefer(base.regulator(),existing.regulator()),prefer(base.direction(),existing.direction()),
      prefer(base.type(),existing.type()),prefer(base.status(),existing.status()),tariffs,
      base.validFrom()!=null?base.validFrom():existing.validFrom(),base.validTo()!=null?base.validTo():existing.validTo(),
      kind,sources,retrievedAt));
@@ -245,7 +257,7 @@ public final class NationalTollCatalog {
     default->NationalPlazaCatalog.Status.UNKNOWN;
    };
    rows.add(new NationalPlazaCatalog.Plaza(t.concession(),t.name(),t.road(),t.uf(),t.kmMeters(),t.municipality(),
-    t.type(),t.direction(),status,t.validTo(),null,"","",t.retrievedAt()));
+    t.type(),t.direction(),status,t.validTo(),null,t.latitude(),t.longitude(),t.retrievedAt()));
   }
   return new NationalPlazaCatalog.Catalog(rows,catalog.rejected(),catalog.retrievedAt());
  }
@@ -253,11 +265,11 @@ public final class NationalTollCatalog {
  public static String identity(Toll toll){return identityOf(toll.name(),toll.road(),toll.uf(),toll.kmMeters(),toll.municipality());}
 
  public static String encode(Catalog catalog){
-  StringBuilder out=new StringBuilder("PONTO_PEDAGIO_CATALOGO_V1\n");
+  StringBuilder out=new StringBuilder("PONTO_PEDAGIO_CATALOGO_V2\n");
   out.append(catalog.retrievedAt()).append('\n');
   for(Toll t:catalog.tolls()){
    String[] fields={t.id(),t.name(),t.concession(),t.road(),t.uf(),t.municipality(),Integer.toString(t.kmMeters()),
-    t.regulator(),t.direction(),t.type(),t.status(),tariffs(t.tariffs()),
+    t.latitude(),t.longitude(),t.regulator(),t.direction(),t.type(),t.status(),tariffs(t.tariffs()),
     t.validFrom()==null?"":t.validFrom().toString(),t.validTo()==null?"":t.validTo().toString(),
     t.sourceKind().name(),t.sourceUrl(),t.retrievedAt().toString()};
    for(int i=0;i<fields.length;i++){if(i>0)out.append('\t');out.append(b64(fields[i]));}
@@ -268,16 +280,20 @@ public final class NationalTollCatalog {
 
  public static Catalog decode(String encoded){
   String[] lines=encoded.split("\\n",-1);
-  if(lines.length<2||!lines[0].equals("PONTO_PEDAGIO_CATALOGO_V1"))throw new IllegalArgumentException("snapshot desconhecido");
+  boolean legacy=lines.length>=2&&lines[0].equals("PONTO_PEDAGIO_CATALOGO_V1");
+  boolean current=lines.length>=2&&lines[0].equals("PONTO_PEDAGIO_CATALOGO_V2");
+  if(!legacy&&!current)throw new IllegalArgumentException("snapshot desconhecido");
   Instant retrieved=Instant.parse(lines[1].strip());
   List<Toll> rows=new ArrayList<>();int rejected=0;
   for(int i=2;i<lines.length;i++){
    if(lines[i].isBlank())continue;
    try{
-    String[] f=lines[i].split("\\t",-1);if(f.length!=17)throw new IllegalArgumentException("linha");
+    String[] f=lines[i].split("\\t",-1);if(f.length!=(legacy?17:19))throw new IllegalArgumentException("linha");
     String[] v=new String[f.length];for(int j=0;j<f.length;j++)v[j]=unb64(f[j]);
-    rows.add(new Toll(v[0],v[1],v[2],v[3],v[4],v[5],Integer.parseInt(v[6]),v[7],v[8],v[9],v[10],
+    if(legacy)rows.add(new Toll(v[0],v[1],v[2],v[3],v[4],v[5],Integer.parseInt(v[6]),"","",v[7],v[8],v[9],v[10],
      parseTariffs(v[11]),date(v[12]),date(v[13]),SourceKind.valueOf(v[14]),v[15],Instant.parse(v[16])));
+    else rows.add(new Toll(v[0],v[1],v[2],v[3],v[4],v[5],Integer.parseInt(v[6]),v[7],v[8],v[9],v[10],v[11],v[12],
+     parseTariffs(v[13]),date(v[14]),date(v[15]),SourceKind.valueOf(v[16]),v[17],Instant.parse(v[18])));
    }catch(RuntimeException ex){rejected++;}
   }
   Set<String> ufs=new LinkedHashSet<>();rows.forEach(t->ufs.add(t.uf()));
@@ -285,11 +301,11 @@ public final class NationalTollCatalog {
  }
 
  private static final class Builder{
-  final String name,road,uf,municipality;final int km;
-  String concession="",regulator="",direction="",type="",status="",sourceUrl="";SourceKind kind=SourceKind.AUXILIARY;
+  final String name,road,uf,municipality;final int km;final Instant retrievedAt;
+  String concession="",latitude="",longitude="",regulator="",direction="",type="",status="",sourceUrl="";SourceKind kind=SourceKind.AUXILIARY;
   Map<String,BigDecimal> tariffs=new LinkedHashMap<>();LocalDate validFrom,validTo;
-  Builder(String n,String r,String u,String m,int k){name=n;road=r;uf=u;municipality=m;km=k;}
-  Toll build(){return new Toll(identityOf(name,road,uf,km,municipality),name,concession,road,uf,municipality,km,regulator,direction,type,status,tariffs,validFrom,validTo,kind,sourceUrl,Instant.now());}
+  Builder(String n,String r,String u,String m,int k,Instant at){name=n;road=r;uf=u;municipality=m;km=k;retrievedAt=at;}
+  Toll build(){return new Toll(identityOf(name,road,uf,km,municipality),name,concession,road,uf,municipality,km,latitude,longitude,regulator,direction,type,status,tariffs,validFrom,validTo,kind,sourceUrl,retrievedAt);}
  }
 
  private static List<?> records(Object root){
