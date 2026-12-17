@@ -147,6 +147,7 @@ try:
     # The catalog summary is a modal dialog. Close it before navigating to the
     # offline lookup entry in the underlying menu.
     select("FECHAR")
+    select("Menu de atendimentos e configurações")
     select("Consultar base offline")
     replace("Praça ou rodovia", "Moreira")
     begin("TARIFF_COVERAGE", "default-date", "data exibida igual à data local do emulador")
