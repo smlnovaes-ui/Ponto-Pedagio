@@ -59,8 +59,10 @@ public final class TollRouteSimulator {
   for(var candidate:RouteCorridor.discover(geometry,plazas,day,baseTolerance)){
    var p=candidate.plaza();var toll=byPlaza.get(key(p.name(),p.road(),p.uf(),p.kmMeters()));
    if(toll==null||!TollSemantics.active(toll)||!NationalCatalogQuality.freeFlow(toll)||!geometry.roads().contains(toll.road()))continue;
-   String site=toll.road()+"|"+toll.uf()+"|"+toll.kmMeters()+"|"+toll.name();
-   portals.putIfAbsent(site,new Passage(toll,candidate.distanceAlong(),candidate.offset()));
+   // Entry/exit tariff relations may share one gantry under different names.
+   String site=toll.road()+"|"+toll.uf()+"|"+toll.latitude().replace(',','.')+"|"+toll.longitude().replace(',','.');
+   var passage=new Passage(toll,candidate.distanceAlong(),candidate.offset());
+   if(hasLocalRoadEvidence(geometry,passage))portals.putIfAbsent(site,passage);
   }
   freeFlow.addAll(portals.values());
   return new Simulation(physical,freeFlow,total,missing);
@@ -78,6 +80,8 @@ public final class TollRouteSimulator {
    blockers.add(simulation.physicalWithoutCarTariff()+" praça(s) física(s) sem tarifa de automóvel.");
   if(!simulation.freeFlow().isEmpty())
    blockers.add("Há "+simulation.freeFlow().size()+" pórtico(s) Free Flow; a regra de entrada/saída precisa ser resolvida antes do total final.");
+  if(!uncertainFreeFlow(geometry,catalog,day).isEmpty())
+   blockers.add("Há referências Free Flow com localização ou trecho pendente de confirmação.");
   var unlocated=unlocatedOnRoads(geometry,catalog);
   if(!unlocated.isEmpty())
    blockers.add("Há "+unlocated.size()+" registro(s) nas rodovias da rota sem coordenadas válidas. A passagem precisa ser conferida.");
@@ -118,6 +122,19 @@ public final class TollRouteSimulator {
    }
   }catch(IllegalArgumentException ignored){ /* No valid coordinate means no confirmation. */ }
   return false;
+ }
+
+ /** Rounded coordinates can match a wide corridor. Keep these leads out of the passage list. */
+ public static List<NationalTollCatalog.Toll> uncertainFreeFlow(OpenRouting.Geometry geometry,NationalTollCatalog.Catalog catalog,LocalDate day){
+  var byKey=new HashMap<String,NationalTollCatalog.Toll>();
+  for(var t:catalog.tolls())byKey.putIfAbsent(key(t.name(),t.road(),t.uf(),t.kmMeters()),t);
+  var pending=new LinkedHashMap<String,NationalTollCatalog.Toll>();
+  for(var c:RouteCorridor.discover(geometry,NationalTollCatalog.toPlazaCatalog(catalog),day,150)){
+   var p=c.plaza();var t=byKey.get(key(p.name(),p.road(),p.uf(),p.kmMeters()));
+   if(t==null||!TollSemantics.active(t)||!NationalCatalogQuality.freeFlow(t)||!geometry.roads().contains(t.road()))continue;
+   if(!hasLocalRoadEvidence(geometry,new Passage(t,c.distanceAlong(),c.offset())))pending.putIfAbsent(t.id(),t);
+  }
+  return List.copyOf(pending.values());
  }
 
  /** Road membership alone is a lead. These records must never enter the charged subtotal. */

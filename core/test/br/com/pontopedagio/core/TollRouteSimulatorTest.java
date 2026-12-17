@@ -78,6 +78,17 @@ public class TollRouteSimulatorTest {
   ok(actualPortal.simulation().freeFlow().size()==1);
   ok(actualPortal.simulation().physicalTotal().compareTo(new BigDecimal("34.50"))==0);
   ok(!actualPortal.readyForFixedTotal());
+  var secondRelation=new NationalTollCatalog.Toll("portal2","Pórtico outra relação","RioSP","BR-116","SP","SP",180700,
+   "-23.34","-46.15","ANTT","Crescente","Free Flow","Ativa",Map.of(),null,null,NationalTollCatalog.SourceKind.OFFICIAL_ANTT,"https://fonte",Instant.EPOCH);
+  var relations=new NationalTollCatalog.Catalog(List.of(portal,secondRelation),Instant.EPOCH,0,Set.of("SP"));
+  ok(TollRouteSimulator.simulate(geometry,relations,LocalDate.of(2026,12,17)).freeFlow().size()==1);
+  var roundedPortal=new NationalTollCatalog.Toll("rounded","Pórtico arredondado","RioSP","BR-116","SP","SP",165100,
+   "-23.3","-46.0","ANTT","Crescente","Free Flow","Ativa",Map.of(),null,null,NationalTollCatalog.SourceKind.OFFICIAL_ANTT,"https://fonte",Instant.EPOCH);
+  var roundedCatalog=new NationalTollCatalog.Catalog(List.of(roundedPortal),Instant.EPOCH,0,Set.of("SP"));
+  var roundedAssessment=TollRouteSimulator.simulateAndAssess(geometry,roundedCatalog,LocalDate.of(2026,12,17));
+  ok(roundedAssessment.simulation().freeFlow().isEmpty());
+  ok(TollRouteSimulator.uncertainFreeFlow(geometry,roundedCatalog,LocalDate.of(2026,12,17)).size()==1);
+  ok(roundedAssessment.blockers().stream().anyMatch(b->b.contains("Free Flow")));
   String report=RouteTollPlanner.describe(geometry,withPortal,LocalDate.of(2026,12,17));
   ok(report.contains("Pórtico")&&report.contains("Total final pendente"));
   var future=TollRouteSimulator.simulateAndAssess(geometry,catalog,LocalDate.of(2026,12,18));

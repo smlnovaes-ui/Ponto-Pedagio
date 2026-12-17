@@ -81,6 +81,8 @@ public final class RouteTollPlanner {
    out.append(" · cobrança depende da regra aplicável.\n");
    if(!t.sourceUrl().isBlank())out.append("  Fonte: ").append(t.sourceUrl()).append("\n");
   }
+  var uncertainFlow=TollRouteSimulator.uncertainFreeFlow(geometry,catalog,day);
+  if(!uncertainFlow.isEmpty())out.append(uncertainFlow.size()).append(" referência(s) Free Flow com localização ou trecho pendente.\n");
   out.append("\nSubtotal físico com tarifa confirmada: ").append(money.format(sim.physicalTotal())).append("\n");
   if(assessment.readyForFixedTotal())out.append("Total calculado: ").append(money.format(sim.physicalTotal()));
   else {
