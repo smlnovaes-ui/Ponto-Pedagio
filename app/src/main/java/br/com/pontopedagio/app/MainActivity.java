@@ -242,13 +242,36 @@ public final class MainActivity extends Activity {
   form.addView(origin);form.addView(destination);form.addView(date);
   AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Simular rota e pedágios")
    .setMessage("Informe cidade/UF ou endereço completo. Cidade/UF usa um ponto de referência da cidade.")
-   .setView(form).setNegativeButton("Cancelar",null).setPositiveButton("Pesquisar",null).create();
-  dialog.setOnShowListener(v->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button->{
-   String a=origin.getText().toString().strip(),b=destination.getText().toString().strip();
-   if(a.isBlank()||b.isBlank()){Toast.makeText(this,"Informe origem e destino.",Toast.LENGTH_LONG).show();return;}
-   LocalDate day;try{day=LocalDate.parse(date.getText().toString().strip());}catch(RuntimeException e){date.setError("Use AAAA-MM-DD");return;}
-   dialog.dismiss();searchTollRoute(a,b,day);
-  }));dialog.show();
+   .setView(form).setNegativeButton("Cancelar",null).setNeutralButton("Abrir rota no Google Maps",null)
+   .setPositiveButton("Pesquisar",null).create();
+  dialog.setOnShowListener(v->{
+   dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button->{
+    String a=origin.getText().toString().strip(),b=destination.getText().toString().strip();
+    if(a.isBlank()||b.isBlank()){Toast.makeText(this,"Informe origem e destino.",Toast.LENGTH_LONG).show();return;}
+    LocalDate day;try{day=LocalDate.parse(date.getText().toString().strip());}catch(RuntimeException e){date.setError("Use AAAA-MM-DD");return;}
+    dialog.dismiss();searchTollRoute(a,b,day);
+   });
+   dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(button->{
+    String a=origin.getText().toString().strip(),b=destination.getText().toString().strip();
+    if(a.length()<2||a.length()>250){origin.setError("Informe a origem (2 a 250 caracteres)");return;}
+    if(b.length()<2||b.length()>250){destination.setError("Informe o destino (2 a 250 caracteres)");return;}
+    chooseGoogleMapsLeg(a,b);
+   });
+  });dialog.show();
+ }
+ private void chooseGoogleMapsLeg(String origin,String destination){
+  new AlertDialog.Builder(this).setTitle("Abrir rota no Google Maps")
+   .setMessage("A opção escolhida abre os endereços no Google Maps. Não importa pedágios nem usa a data da consulta.")
+   .setPositiveButton("Ida",(d,w)->openGoogleMaps(origin,destination))
+   .setNeutralButton("Volta",(d,w)->openGoogleMaps(destination,origin))
+   .setNegativeButton("Cancelar",null).show();
+ }
+ private void openGoogleMaps(String origin,String destination){
+  var uri=new android.net.Uri.Builder().scheme("https").authority("www.google.com").path("/maps/dir/")
+   .appendQueryParameter("api","1").appendQueryParameter("origin",origin)
+   .appendQueryParameter("destination",destination).appendQueryParameter("travelmode","driving").build();
+  try{startActivity(new Intent(Intent.ACTION_VIEW,uri));}
+  catch(android.content.ActivityNotFoundException e){Toast.makeText(this,"Google Maps indisponível.",Toast.LENGTH_LONG).show();}
  }
  private void searchTollRoute(String origin,String destination,LocalDate day){
   var prefs=getSharedPreferences("routing",MODE_PRIVATE);
@@ -695,12 +718,7 @@ public final class MainActivity extends Activity {
    final String result=message;final boolean ok=success;
    runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();
     var resultDialog=new AlertDialog.Builder(this).setTitle("Google Routes").setMessage(result).setPositiveButton("Fechar",null);
-    if(ok)resultDialog.setNeutralButton("Abrir Google Maps",(d,w)->{
-     var uri=new android.net.Uri.Builder().scheme("https").authority("www.google.com").path("/maps/dir/")
-      .appendQueryParameter("api","1").appendQueryParameter("origin",origin)
-      .appendQueryParameter("destination",destination).appendQueryParameter("travelmode","driving").build();
-     try{startActivity(new Intent(Intent.ACTION_VIEW,uri));}catch(Exception e){Toast.makeText(this,"Mapa indisponível.",Toast.LENGTH_LONG).show();}
-    });
+    if(ok)resultDialog.setNeutralButton("Abrir rota no Google Maps",(d,w)->chooseGoogleMapsLeg(origin,destination));
     resultDialog.show();
    });
   }).start();
