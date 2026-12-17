@@ -42,6 +42,8 @@ A auditoria de cobertura ainda identifica 376 registros ativos com lacunas. Dess
 
 ## Fontes
 
+- [Deliberação ARTESP 922/2026](https://doe.sp.gov.br/executivo/secretaria-de-parcerias-em-investimentos/deliberacao-artesp-n-922-de-27-de-novembro-de-2026-2026112711351712032319761), vigência de 01/12/2026 a 30/06/2027 para o Siga Fácil.
+
 - [Inventário ANTT](https://dados.antt.gov.br/dataset/a7e1e12d-f8e8-40cd-bc1f-57973a4a4a6d/resource/9aa29243-c54c-4084-bc3d-c44a75c9bd7e/download/dados-dos-praas-de-pedgio.csv). Cópia de teste convertida de ISO-8859-1 para UTF-8. SHA-256 original `e551d99f3e64fa53f1fa8542915bae1990a50602c0c4eaadee99d6878caa0489`.
 - [Malha rodoviária ARTESP](https://dadosabertos.artesp.sp.gov.br/dataset/malha-rodoviaria).
 - [Nova 381, dados por pórtico](https://nova381.com/wp-content/dados_main/pedagios.json) e [regras](https://nova381.com/tarifas-e-descontos/). SHA-256 do JSON arquivado `a696b595e2cf198ebb065108ea83b90fa50402b1f4182404fc55b2df5e3f2862`.

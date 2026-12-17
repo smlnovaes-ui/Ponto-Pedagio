@@ -181,11 +181,11 @@ try:
     select("Base nacional de pedágios")
     begin("CATALOG_BLOCKERS", "seed-zero", "zero bloqueios nacionais, zero no raio e zero duplicidades")
     zero_tokens = ("Pendências bloqueantes: 0", "Pendências bloqueantes dentro do recorte: 0", "Possíveis duplicidades: 0")
-    for attempt in range(1, 7):
+    for attempt in range(1, 31):
         seed_text = "\n".join(n.get("text", "") for n in nodes().iter("node"))
         if all(token in seed_text for token in zero_tokens):
             break
-        if attempt < 6 and "Base nacional de pedágios" in seed_text and "Atualizar agora" not in seed_text:
+        if attempt < 30 and "Base nacional de pedágios" in seed_text and "Atualizar agora" not in seed_text and "Consultando o catálogo local" not in seed_text:
             select("Base nacional de pedágios")
         else:
             time.sleep(1)

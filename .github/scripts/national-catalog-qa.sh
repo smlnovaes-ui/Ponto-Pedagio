@@ -112,7 +112,7 @@ assert_ui() {
 }
 tap_label() {
   local label="$1" tree="$OUT/tap-$step.xml" point attempt
-  for attempt in $(seq 1 15); do
+  for attempt in $(seq 1 30); do
     dump_ui "$tree"
     if point="$(python3 - "$tree" "$label" <<'PYUI'
 import re
@@ -135,7 +135,7 @@ PYUI
       pass "rótulo '$label' em ($point), tentativa=$attempt"
       return 0
     fi
-    log "WAIT [UI_NAVIGATION/$step] rótulo '$label' ainda ausente; tentativa=$attempt/15"
+    log "WAIT [UI_NAVIGATION/$step] rótulo '$label' ainda ausente; tentativa=$attempt/30"
     sleep 2
   done
   fail "rótulo ausente: $label; tela: $(ui_text "$tree")"
@@ -221,7 +221,12 @@ begin UI_NAVIGATION offline-menu 'Menu de atendimentos e configurações'
 tap_label "$expected"
 begin UI_NAVIGATION offline-catalog 'Base nacional de pedágios'
 tap_label "$expected"
-dump_ui "$OUT/offline-result.xml"
+for attempt in $(seq 1 30); do
+  dump_ui "$OUT/offline-result.xml"
+  if grep -Fq 'Registros locais:' "$OUT/offline-result.xml"; then break; fi
+  log "WAIT [UI_NAVIGATION/offline-catalog] consulta em andamento; tentativa=$attempt/30"
+  sleep 2
+done
 begin OFFLINE_PERSISTENCE local-records 'Registros locais:'
 assert_ui "$OUT/offline-result.xml" "$expected" -Fq
 begin TARIFF_COVERAGE offline-tariffs 'quantidade positiva de tarifas de automóvel de referência'
