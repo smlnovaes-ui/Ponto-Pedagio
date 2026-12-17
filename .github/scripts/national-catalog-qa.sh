@@ -53,7 +53,18 @@ dump_ui() {
   category=INFRASTRUCTURE; step=ui-dump; expected="hierarquia XML válida em $file (durante $current_category/$current_step)"
   for attempt in 1 2 3 4 5; do
     reason=''
-    if ! timeout 25 adb exec-out uiautomator dump /dev/tty > "$raw" 2>"$file.adb.err"; then
+    local dumped=0
+    if (( attempt >= 3 )); then
+      # Some emulator images cannot write XML to /dev/tty. Read a fresh file instead.
+      timeout 10 adb shell rm -f /sdcard/ponto-national-qa.xml > /dev/null 2>"$file.adb.err" || true
+      if timeout 25 adb shell uiautomator dump /sdcard/ponto-national-qa.xml > "$file.dump.err" 2>"$file.adb.err" &&
+         timeout 10 adb exec-out cat /sdcard/ponto-national-qa.xml > "$raw" 2>>"$file.adb.err"; then
+        dumped=1
+      fi
+    elif timeout 25 adb exec-out uiautomator dump /dev/tty > "$raw" 2>"$file.adb.err"; then
+      dumped=1
+    fi
+    if (( ! dumped )); then
       reason="uiautomator/ADB falhou: $(tr '\n' ' ' < "$file.adb.err")"
     else
       sed -n '/<?xml/,/<\/hierarchy>/p' "$raw" | sed 's#</hierarchy>.*#</hierarchy>#' > "$candidate"

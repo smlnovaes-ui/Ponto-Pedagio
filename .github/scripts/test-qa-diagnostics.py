@@ -23,7 +23,12 @@ elif args[:3] == ["shell", "am", "start"]:
     print("Status: ok")
 elif args[:3] == ["shell", "input", "tap"]:
     state.write_text(str(phase+1))
-elif args[:3] == ["exec-out", "uiautomator", "dump"]:
+elif args[:3] == ["shell", "uiautomator", "dump"]:
+    print("UI hierarchy dumped")
+elif args[:3] == ["exec-out", "uiautomator", "dump"] or args[:2] == ["exec-out", "cat"]:
+    if scenario == "file-only" and args[:3] == ["exec-out", "uiautomator", "dump"]:
+        print("ERROR: tty unavailable")
+        sys.exit(0)
     dump_count = Path("dump-count")
     dumps = int(dump_count.read_text()) if dump_count.exists() else 0
     dump_count.write_text(str(dumps + 1))
@@ -124,6 +129,12 @@ class Tests(unittest.TestCase):
         self.assertEqual(coverage, "partial")
         self.assertIn("RETRY [INFRASTRUCTURE/ui-dump] tentativa=1/5", log)
         self.assertIn("RECOVERED [INFRASTRUCTURE/ui-dump] tentativa=2/5", log)
+
+    def test_file_dump_fallback(self):
+        rc, log, _, coverage = self.run_fake("national-catalog-qa.sh", "file-only")
+        self.assertEqual(rc, 0, log)
+        self.assertEqual(coverage, "partial")
+        self.assertIn("RECOVERED [INFRASTRUCTURE/ui-dump] tentativa=3/5", log)
 
     def test_failure_categories(self):
         for scenario, marker in (
