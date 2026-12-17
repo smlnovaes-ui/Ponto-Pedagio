@@ -15,22 +15,29 @@ def adb(*args):
 
 
 def nodes():
-    dump = adb("shell", "uiautomator", "dump", "/dev/tty")
-    return ET.fromstring(re.search(rb"<hierarchy.*?</hierarchy>", dump, re.S)[0])
+    adb("shell", "uiautomator", "dump", "/sdcard/ponto-catalogo-qa.xml")
+    dump = adb("exec-out", "cat", "/sdcard/ponto-catalogo-qa.xml")
+    (OUT/"ultima-hierarquia.xml").write_bytes(dump)
+    return ET.fromstring(dump)
 
 
 def select(value):
     for _ in range(7):
         try:
             for n in nodes().iter("node"):
-                if value in (n.get("text"), n.get("content-desc")):
+                if value.casefold() in (n.get("text", "").casefold(), n.get("content-desc", "").casefold()):
                     a, b, c, d = map(int, re.findall(r"\d+", n.attrib["bounds"]))
                     adb("shell", "input", "tap", str((a+c)//2), str((b+d)//2))
                     return
-        except (TypeError, ET.ParseError):
+        except (TypeError, ET.ParseError, subprocess.CalledProcessError):
             pass
         time.sleep(.5)
-    raise AssertionError(f"UI item not found: {value}")
+    observed = []
+    try:
+        observed = [(n.get("text"), n.get("content-desc")) for n in nodes().iter("node") if n.get("text") or n.get("content-desc")]
+    except (TypeError, ET.ParseError, subprocess.CalledProcessError):
+        pass
+    raise AssertionError(f"UI item not found: {value}; nodes={observed}")
 
 
 def replace(value, new, delete_count=0):
@@ -56,8 +63,21 @@ try:
     adb("shell", "svc", "wifi", "disable")
     adb("shell", "svc", "data", "disable")
     assert adb("shell", "settings", "get", "global", "airplane_mode_on").strip() == b"1"
-    adb("install", "app/build/outputs/apk/debug/app-debug.apk")
-    adb("shell", "am", "start", "-W", "-n", f"{PKG}/br.com.pontopedagio.app.MainActivity")
+    for _ in range(10):
+        wifi = adb("shell", "cmd", "wifi", "status").decode()
+        mobile = adb("shell", "settings", "get", "global", "mobile_data").strip()
+        if "Wifi is disabled" in wifi and mobile == b"0":
+            break
+        time.sleep(1)
+    else:
+        raise AssertionError(f"Networks not disabled: {wifi!r}, mobile_data={mobile!r}")
+    print("PASS rede: modo avião ligado, Wi-Fi e dados móveis desligados", flush=True)
+    install = adb("install", "app/build/outputs/apk/debug/app-debug.apk").decode()
+    assert "Success" in install, install
+    launched = adb("shell", "am", "start", "-W", "-n", f"{PKG}/br.com.pontopedagio.app.MainActivity").decode()
+    print(launched, flush=True)
+    assert "Status: ok" in launched, launched
+    time.sleep(2)
     select("Menu de atendimentos e configurações")
     select("Base nacional de pedágios")
     replace("Praça ou rodovia", "Moreira")
@@ -73,5 +93,6 @@ try:
     result("categoria-ausente", "Guararema", "Categoria 2: tarifa não verificada")
     assert adb("shell", f"run-as {PKG} sh -c 'test ! -e files/national-toll-catalog-v1.snapshot && echo APK-ASSET'").strip() == b"APK-ASSET"
 finally:
+    print(adb("logcat", "-b", "crash", "-d").decode(errors="replace"), flush=True)
     (OUT/"logcat.txt").write_bytes(adb("logcat", "-d", "-t", "1200"))
     (OUT/"tela.png").write_bytes(adb("exec-out", "screencap", "-p"))
