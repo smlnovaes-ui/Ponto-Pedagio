@@ -45,6 +45,8 @@ jobs:
         id: build
         env:
           PONTO_CATALOGO_QA: '1'
+          PONTO_GEOCODER_URL: ${{ vars.PONTO_GEOCODER_URL }}
+          PONTO_ROUTER_URL: ${{ vars.PONTO_ROUTER_URL }}
         run: bash .github/scripts/gradle-ci-build.sh qa-catalog-evidence --no-daemon :app:assembleDebug
       - name: Enable KVM
         run: |

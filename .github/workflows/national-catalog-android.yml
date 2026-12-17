@@ -34,6 +34,9 @@ jobs:
           sh core/test.sh 2>&1 | tee qa-national/core-regression.log
       - name: Build production APK
         id: build
+        env:
+          PONTO_GEOCODER_URL: ${{ vars.PONTO_GEOCODER_URL }}
+          PONTO_ROUTER_URL: ${{ vars.PONTO_ROUTER_URL }}
         run: bash .github/scripts/gradle-ci-build.sh qa-national --no-daemon :app:assembleDebug
       - name: Verify APK
         run: |
