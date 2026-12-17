@@ -55,10 +55,13 @@ public class RoutePlazaTest {
   var snapshot=new File(ctx.getFilesDir(),"antt-catalog.json");
   assertTrue("snapshot oficial ANTT ausente",snapshot.isFile());
   var rawCatalog=new String(Files.readAllBytes(snapshot.toPath()),StandardCharsets.UTF_8);
-  var catalog=NationalPlazaCatalog.parseOfficialSnapshot(rawCatalog,Instant.now());
-  assertFalse("catálogo ANTT vazio",catalog.plazas().isEmpty());
   var sourceFile=new File(ctx.getFilesDir(),"antt-catalog-source.txt");
   var catalogSource=sourceFile.isFile()?new String(Files.readAllBytes(sourceFile.toPath()),StandardCharsets.UTF_8).strip():NationalPlazaCatalog.JSON_URL;
+  boolean teraserv=catalogSource.contains("teraserv.com.br")||rawCatalog.contains("\\"pracas\\":");
+  var catalog=teraserv
+   ?NationalTollCatalog.toPlazaCatalog(NationalTollCatalog.parseTeraserv(rawCatalog,Instant.now(),catalogSource).catalog())
+   :NationalPlazaCatalog.parseOfficialSnapshot(rawCatalog,Instant.now());
+  assertFalse("catálogo de praças vazio",catalog.plazas().isEmpty());
 
   var report=new StringBuilder();
   report.append("STATUS ROUTE_PLAZA_QA\n");
@@ -66,7 +69,8 @@ public class RoutePlazaTest {
   report.append("DESTINO Osasco - SP\n");
   report.append("CATALOGO_FONTE ").append(catalogSource).append('\n');
   report.append("CATALOGO_BYTES ").append(rawCatalog.getBytes(StandardCharsets.UTF_8).length).append('\n');
-  report.append("CATALOGO_ANTT ").append(catalog.plazas().size()).append('\n');
+  report.append("CATALOGO_TIPO ").append(teraserv?"TERASERV_ESTRUTURADO":"ANTT_OFICIAL").append('\n');
+  report.append("CATALOGO_PRACAS ").append(catalog.plazas().size()).append('\n');
 
   try(var engine=new Valhalla(new File(ctx.getFilesDir(),"valhalla-test.json").getAbsolutePath())){
    var trip=LocalRoutingBridge.trip(1,origin,destination,engine::routeRaw,true);
@@ -79,7 +83,7 @@ public class RoutePlazaTest {
    report.append("IDA RODOVIAS ").append(String.join(", ",idaGeometry.roads())).append('\n');
    report.append("VOLTA RODOVIAS ").append(String.join(", ",voltaGeometry.roads())).append('\n');
    report.append("TOOL_EVIDENCE ARGOS | Valhalla local | chamadas=2 | ida_pontos=").append(idaGeometry.points().size()).append(" | volta_pontos=").append(voltaGeometry.points().size()).append('\n');
-   report.append("TOOL_EVIDENCE ATLAS | NationalPlazaCatalog.fetch | fonte=").append(catalogSource).append(" | leitor=RoutingClient.Json+CSV | registros=").append(catalog.plazas().size()).append('\n');
+   report.append("TOOL_EVIDENCE ATLAS | catálogo estruturado | fonte=").append(catalogSource).append(" | leitor=RoutingClient.Json+CSV | registros=").append(catalog.plazas().size()).append('\n');
    var ida=RouteCorridor.discoverPhysical(idaGeometry,catalog,DATE,150);
    var volta=RouteCorridor.discoverPhysical(voltaGeometry,catalog,DATE,150);
    int idaCount=writeLeg(report,"IDA",ida);
