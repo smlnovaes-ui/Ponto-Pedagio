@@ -2,10 +2,13 @@ plugins { id 'com.android.application' }
 android {
     namespace 'br.com.pontopedagio.app'
     compileSdk 35
+    buildToolsVersion "35.0.0"
     defaultConfig {
         applicationId 'br.com.pontopedagio.app'
+        manifestPlaceholders = [appLabel: 'Ponto Rota']
         if (providers.environmentVariable('PONTO_CATALOGO_QA').orElse('0').get() == '1') {
             applicationIdSuffix '.catalogoqa'
+            manifestPlaceholders = [appLabel: 'Ponto Rota Teste']
         }
         minSdk 26
         targetSdk 35

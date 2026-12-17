@@ -112,6 +112,7 @@ public final class MainActivity extends Activity {
    var today=LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo"));
    var scope=catalog.radiusCoverage(LORENA_LATITUDE,LORENA_LONGITUDE,PRIORITY_RADIUS_KM);
    var quality=br.com.pontopedagio.core.NationalCatalogQuality.inspect(catalog,today);
+   var coverage=br.com.pontopedagio.core.NationalCoverageAudit.inspect(catalog,today);
    var priority=br.com.pontopedagio.core.NationalCatalogQuality.radiusStatus(catalog,today,LORENA_LATITUDE,LORENA_LONGITUDE,PRIORITY_RADIUS_KM);
    message="Registros locais: "+catalog.tolls().size()+
     "\nTarifas de automóvel de referência: "+catalog.withCarTariff()+
@@ -122,13 +123,16 @@ public final class MainActivity extends Activity {
     "\nPraças físicas: "+quality.physical()+" | Registros/regras Free Flow: "+quality.freeFlow()+
     "\nValidadores técnicos não tarifáveis: "+quality.nonCharge()+" | Isenções de automóvel: "+quality.carExemptions()+
     "\nPendências bloqueantes: "+quality.blockers()+" | Possíveis duplicidades: "+quality.duplicateCandidates()+
+    "\nRegistros ativos com lacunas de cobertura: "+coverage.activeWithGaps()+
+    "\nFree Flow com regra pendente: "+coverage.withGap("REGRA_FREE_FLOW_PENDENTE")+
     "\n\nRecorte prioritário: 1.000 km de Lorena/SP"+
     "\nRegistros com coordenadas dentro do recorte: "+scope.withinRadius()+
     "\nCom tarifa de automóvel no recorte: "+scope.withinRadiusWithCarTariff()+
     "\nPendências bloqueantes dentro do recorte: "+priority.blockersWithinRadius()+
     "\nPendências fora do recorte: "+priority.blockersOutsideRadius()+" | sem coordenadas: "+priority.blockersWithoutCoordinates()+
     "\nSem coordenadas na fonte: "+scope.withoutCoordinates()+" (mantidas na base; não entram na contagem do raio)."+
-    "\n\n"+(catalog.nationalCoverage()&&quality.blockers()==0&&quality.duplicateCandidates()==0?
+    "\nLacunas dentro do raio: "+coverage.gapInRadius()+" | raio indeterminado: "+coverage.gapUnknownRadius()+
+    "\n\n"+(catalog.nationalCoverage()&&quality.blockers()==0&&quality.duplicateCandidates()==0&&coverage.activeWithGaps()==0?
      "Base nacional consistente para simulações; o PDF ainda exige confirmação da rota, do sentido e da vigência da tarifa.":
      "Base em ampliação: resultados com tarifa ausente, duplicidade, Free Flow sem regra ou cobertura incerta ficam bloqueados para PDF final.")+
     "\n\nA base é usada depois para qualquer origem e destino; ela não fica presa às rotas de teste.";
@@ -227,7 +231,6 @@ public final class MainActivity extends Activity {
    String a=origin.getText().toString().strip(),b=destination.getText().toString().strip();
    if(a.isBlank()||b.isBlank()){Toast.makeText(this,"Informe origem e destino.",Toast.LENGTH_LONG).show();return;}
    LocalDate day;try{day=LocalDate.parse(date.getText().toString().strip());}catch(RuntimeException e){date.setError("Use AAAA-MM-DD");return;}
-   if(!hasMapServices()){Toast.makeText(this,"Serviços de mapas precisam de configuração técnica.",Toast.LENGTH_LONG).show();return;}
    dialog.dismiss();searchTollRoute(a,b,day);
   }));dialog.show();
  }
@@ -236,9 +239,20 @@ public final class MainActivity extends Activity {
   var progress=new android.app.ProgressDialog(this);progress.setMessage("Pesquisando ida, volta e pedágios…");progress.setCancelable(false);progress.show();
   new Thread(()->{
    try{
-    var result=br.com.pontopedagio.core.RouteTollPlanner.search(origin,destination,
-     java.net.URI.create(prefs.getString("geo",BuildConfig.MAP_GEOCODER)),java.net.URI.create(prefs.getString("router",BuildConfig.MAP_ROUTER)),
-     br.com.pontopedagio.core.RoutingClient::https);
+    var cached=br.com.pontopedagio.core.LocalRouteCache.roundTrip(origin,destination,path->{
+     try(var in=getAssets().open(path);var out=new java.io.ByteArrayOutputStream()){
+      byte[] buf=new byte[8192];int n;while((n=in.read(buf))!=-1){if(out.size()+n>4_000_000)throw new java.io.IOException("Cache extenso");out.write(buf,0,n);}
+      return out.toString("UTF-8");
+     }
+    });
+    br.com.pontopedagio.core.RouteWorkflow.RoundTrip result;
+    if(cached.isPresent())result=cached.get();
+    else{
+     if(!hasMapServices())throw new IllegalStateException("Mapas locais não configurados");
+     result=br.com.pontopedagio.core.RouteTollPlanner.search(origin,destination,
+      java.net.URI.create(prefs.getString("geo",BuildConfig.MAP_GEOCODER)),java.net.URI.create(prefs.getString("router",BuildConfig.MAP_ROUTER)),
+      br.com.pontopedagio.core.RoutingClient::https);
+    }
     runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();
      chooseTollRoute(origin,destination,day,result.outbound(),result.inbound(),null);});
    }catch(RuntimeException e){runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();new AlertDialog.Builder(this).setMessage("Pesquisa de rota indisponível. Confira os serviços de mapas e tente novamente.").setPositiveButton("OK",null).show();});}
@@ -255,21 +269,37 @@ public final class MainActivity extends Activity {
   new AlertDialog.Builder(this).setTitle(selected==null?"Escolha a ida":"Escolha a volta").setItems(options,(d,w)->{
    var geometry=leg.alternatives().get(w);
    if(selected==null)chooseTollRoute(origin,destination,day,outbound,inbound,geometry);
-   else showTollRoute(origin,destination,day,selected,geometry);
+   else showTollRoute(origin,destination,day,selected,geometry,
+    outbound.message().startsWith("Rota local armazenada") || getSharedPreferences("routing",MODE_PRIVATE).getString("router",BuildConfig.MAP_ROUTER).startsWith("http://127.0.0.1:"));
   }).setNegativeButton("Cancelar",null).show();
  }
  private void showTollRoute(String origin,String destination,LocalDate day,br.com.pontopedagio.core.OpenRouting.Geometry ida,br.com.pontopedagio.core.OpenRouting.Geometry volta){
+  showTollRoute(origin,destination,day,ida,volta,false);
+ }
+ private void showTollRoute(String origin,String destination,LocalDate day,br.com.pontopedagio.core.OpenRouting.Geometry ida,br.com.pontopedagio.core.OpenRouting.Geometry volta,boolean local){
   var progress=new android.app.ProgressDialog(this);progress.setMessage("Calculando pedágios no catálogo local…");progress.setCancelable(false);progress.show();
   new Thread(()->{
    String message;
+   var mapPoints=new ArrayList<br.com.pontopedagio.core.RouteTollPlanner.MapPoint>();
    try{
-    var catalog=new NationalCatalogRepository(this).load();
-    message="IDA · "+origin+" → "+destination+"\n"+br.com.pontopedagio.core.RouteTollPlanner.describe(ida,catalog,day)+
-     "\n\nVOLTA · "+destination+" → "+origin+"\n"+br.com.pontopedagio.core.RouteTollPlanner.describe(volta,catalog,day);
+    var repository=new NationalCatalogRepository(this);var catalog=repository.load();
+    message=br.com.pontopedagio.core.RouteTollPlanner.describeRoundTrip(origin,destination,ida,volta,catalog,day,repository.artespLocations());
+    if(local)message="Dados de rota © OpenStreetMap contributors (ODbL)\nhttps://www.openstreetmap.org/copyright\n\n"+message;
+    for(var p:br.com.pontopedagio.core.RouteTollPlanner.mapPoints(ida,catalog,day))mapPoints.add(new br.com.pontopedagio.core.RouteTollPlanner.MapPoint("Ida · "+p.label(),p.latitude(),p.longitude()));
+    for(var p:br.com.pontopedagio.core.RouteTollPlanner.mapPoints(volta,catalog,day))mapPoints.add(new br.com.pontopedagio.core.RouteTollPlanner.MapPoint("Volta · "+p.label(),p.latitude(),p.longitude()));
    }catch(RuntimeException e){message="Não foi possível avaliar as passagens com o catálogo disponível.";}
    final String result=message;runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();
-    new AlertDialog.Builder(this).setTitle("Pedágios da rota").setMessage(result).setPositiveButton("Fechar",null).show();});
+    var dialog=new AlertDialog.Builder(this).setTitle("Pedágios da rota").setMessage(result).setPositiveButton("Fechar",null);
+    if(!mapPoints.isEmpty())dialog.setNeutralButton("Ver no mapa",(d,w)->showPassageMap(mapPoints));
+    dialog.show();});
   }).start();
+ }
+ private void showPassageMap(List<br.com.pontopedagio.core.RouteTollPlanner.MapPoint> points){
+  String[] labels=points.stream().map(br.com.pontopedagio.core.RouteTollPlanner.MapPoint::label).toArray(String[]::new);
+  new AlertDialog.Builder(this).setTitle("Selecionar passagem ou acesso").setItems(labels,(d,w)->{
+   try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(points.get(w).url())));}
+   catch(android.content.ActivityNotFoundException e){Toast.makeText(this,"Nenhum aplicativo de mapa disponível.",Toast.LENGTH_LONG).show();}
+  }).setNegativeButton("Fechar",null).show();
  }
  private void documentOptions(String kind){var options=new ArrayList<String>();if(!documents.isEmpty())options.add("Usar documentos recebidos");options.add("Selecionar PDF ou foto");options.add("Colar texto");new AlertDialog.Builder(this).setTitle("Importar extrato").setItems(options.toArray(new String[0]),(d,w)->{switch(options.get(w)){case "Usar documentos recebidos"->answer(Nexus.Field.DOCUMENT,kind);case "Selecionar PDF ou foto"->pick(kind);default->pasteStatement(kind);}}).setNegativeButton("Cancelar",null).show();}
  private void answer(Nexus.Field f,String v){try{intake.answer(f,v);if(f==Nexus.Field.APPOINTMENT){var parsed=Extractor.appointment(v);adaptive().appointment(parsed);observeQuality(br.com.pontopedagio.core.SpecialistKnowledge.Capability.EXTRACT_TRACE,br.com.pontopedagio.core.QualityEvaluator.appointment(parsed));}fields.add(f.name());answers.add(v);pendingField="";pendingValue="";show();}catch(RuntimeException ex){Toast.makeText(this,"Resposta inválida. Confira o formato.",Toast.LENGTH_LONG).show();}}
@@ -605,13 +635,19 @@ public final class MainActivity extends Activity {
   var prefs=getSharedPreferences("routing",MODE_PRIVATE);
   LinearLayout inputs=new LinearLayout(this);inputs.setOrientation(LinearLayout.VERTICAL);
   EditText geo=new EditText(this),router=new EditText(this);geo.setHint("Geocodificador HTTPS autorizado");router.setHint("Roteador OSRM HTTPS autorizado");geo.setText(prefs.getString("geo",BuildConfig.MAP_GEOCODER));router.setText(prefs.getString("router",BuildConfig.MAP_ROUTER));inputs.addView(geo);inputs.addView(router);
-  new AlertDialog.Builder(this).setTitle("Serviços de mapas").setMessage("Configure somente servidores autorizados. Serão enviados endereços e coordenadas, nunca o extrato ou placa.").setView(inputs).setNegativeButton("Cancelar",null).setPositiveButton("Autorizar e salvar",(d,w)->{
+  new AlertDialog.Builder(this).setTitle("Serviços de mapas").setMessage("Configure seu servidor HTTPS ou use o servidor local via USB. Serão enviados endereços e coordenadas, nunca extrato ou placa.").setView(inputs)
+   .setNeutralButton("Preencher USB",(d,w)->routeLocalSettings()).setNegativeButton("Cancelar",null).setPositiveButton("Autorizar e salvar",(d,w)->{
    try{var g=java.net.URI.create(geo.getText().toString().strip());var r=java.net.URI.create(router.getText().toString().strip());
     br.com.pontopedagio.core.GeocodingClient.request(g,new br.com.pontopedagio.core.GeocodingClient.Query("Rua A 1","Teste","SP"));
     br.com.pontopedagio.core.OpenRouting.request(r,new br.com.pontopedagio.core.GeoRouteMatcher.Coordinate(-23,-46),new br.com.pontopedagio.core.GeoRouteMatcher.Coordinate(-22,-45));
     prefs.edit().putString("geo",g.toString()).putString("router",r.toString()).apply();show();
    }catch(RuntimeException e){Toast.makeText(this,"Endereços HTTPS inválidos.",Toast.LENGTH_LONG).show();}
   }).show();
+ }
+ private void routeLocalSettings(){
+  getSharedPreferences("routing",MODE_PRIVATE).edit().putString("geo","http://127.0.0.1:8765")
+   .putString("router","http://127.0.0.1:8765").apply();
+  Toast.makeText(this,"Servidor local configurado. Conecte por USB e habilite o encaminhamento.",Toast.LENGTH_LONG).show();
  }
  private boolean hasMapServices(){
   var prefs=getSharedPreferences("routing",MODE_PRIVATE);

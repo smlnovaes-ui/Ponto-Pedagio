@@ -9,3 +9,6 @@ local.properties
 *.keystore
 *.log
 google-services.json
+
+__pycache__/
+*.pyc

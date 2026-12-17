@@ -1,0 +1,5 @@
+Traçados derivados de dados © OpenStreetMap contributors, sob ODbL.
+https://www.openstreetmap.org/copyright
+Extrato Geofabrik Sudeste 2026-12-16.
+https://download.geofabrik.de/south-america/brazil/sudeste.html
+Motor Valhalla 3.9.3. Referências de municípios: IBGE.

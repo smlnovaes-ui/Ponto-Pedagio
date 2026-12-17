@@ -214,10 +214,35 @@ public class RoutePlazaTest {
     String label=leg==santosTrip.outbound()?"IDA":"VOLTA";
     var g=leg.alternatives().get(0);
     assertFalse("rodovias ausentes "+label,g.roads().isEmpty());
+    var assessment=TollRouteSimulator.simulateAndAssess(g,bundled,DATE);
+    var santosSimulation=assessment.simulation();
+    assertEquals("praças físicas Lorena/Santos "+label,4,santosSimulation.physical().size());
+    assertEquals("subtotal físico "+label,0,new BigDecimal("34.30").compareTo(santosSimulation.physicalTotal()));
+    assertEquals("Free Flow Anchieta "+label,0,new BigDecimal("20.30").compareTo(santosSimulation.fixedFreeFlowTotal()));
+    assertEquals("Rodoanel Leste/Sul "+label,2,RodoanelSpmarSections.estimate(g,DATE).size());
+    assertFalse("alças pendentes não podem liberar total fixo "+label,assessment.readyForFixedTotal());
     report.append("PONTO_ROTA_SANTOS_EMBARCADO ").append(label).append('\n')
      .append(RouteTollPlanner.describe(g,bundled,DATE)).append('\n');
     var missing=TollRouteSimulator.unlocatedOnRoads(g,bundled);
     if(!missing.isEmpty())assertFalse("pontos sem posição liberados "+label,TollRouteSimulator.simulateAndAssess(g,bundled,DATE).readyForFixedTotal());
+   }
+   var bh=point("Belo Horizonte","MG",-19.9208,-43.9378);
+   var bhTrip=LocalRoutingBridge.trip(8,lorena,bh,engine::routeRaw,true);
+   assertEquals(RouteWorkflow.Status.ROUTE_CANDIDATES,bhTrip.outbound().status());
+   assertEquals(RouteWorkflow.Status.ROUTE_CANDIDATES,bhTrip.inbound().status());
+   var expectedBh=Set.of("eprsm-pp03","fernao-p4","fernao-p5","fernao-p6","fernao-p7","fernao-p8");
+   for(var leg:List.of(bhTrip.outbound(),bhTrip.inbound())){
+    String label=leg==bhTrip.outbound()?"IDA":"VOLTA";
+    var g=leg.alternatives().get(0);
+    var assessment=TollRouteSimulator.simulateAndAssess(g,bundled,DATE);
+    var sim=assessment.simulation();
+    assertEquals("praças Lorena/BH "+label,expectedBh,new HashSet<>(sim.physical().stream().map(p->p.toll().id()).toList()));
+    assertEquals("sem duplicidade "+label,6,sim.physical().size());
+    assertEquals("subtotal físico "+label,0,new BigDecimal("29.10").compareTo(sim.physicalTotal()));
+    assertTrue("Free Flow inesperado "+label,sim.freeFlow().isEmpty());
+    assertTrue("cobertura bloqueada "+label,assessment.blockers().toString(),assessment.readyForFixedTotal());
+    report.append("PONTO_ROTA_BH_EMBARCADO ").append(label).append('\n')
+     .append(RouteTollPlanner.describe(g,bundled,DATE)).append('\n');
    }
    simulateStoredRoute(report,4,"LORENA_POCOS_DE_CALDAS",lorena,point("Poços de Caldas","MG",-21.7875,-46.5614),engine,storedCatalog);
    simulateStoredRoute(report,5,"LORENA_JUIZ_DE_FORA",lorena,point("Juiz de Fora","MG",-21.7642,-43.3503),engine,storedCatalog);

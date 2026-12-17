@@ -32,6 +32,8 @@ jobs:
           mkdir -p qa-national
           set -o pipefail
           sh core/test.sh 2>&1 | tee qa-national/core-regression.log
+      - name: Audit national coverage and ANTT inventory
+        run: sh scripts/audit_national_catalog.sh "$(TZ=America/Sao_Paulo date +%F)" qa-national/coverage
       - name: Build production APK
         id: build
         env:

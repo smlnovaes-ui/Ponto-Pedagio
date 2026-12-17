@@ -10,6 +10,16 @@ import br.com.pontopedagio.core.NationalTollCatalog;
 import br.com.pontopedagio.core.OfficialFreeFlowCatalog;
 import br.com.pontopedagio.core.OfficialRioSpTariffOverlay;
 import br.com.pontopedagio.core.OfficialAnchietaImigrantesCatalog;
+import br.com.pontopedagio.core.VerifiedTollLocations;
+import br.com.pontopedagio.core.OfficialMinasTollLocations;
+import br.com.pontopedagio.core.OfficialNova381Catalog;
+import br.com.pontopedagio.core.NationalCoverageAudit;
+import br.com.pontopedagio.core.OfficialReviewedTariffs;
+import br.com.pontopedagio.core.OfficialRioSantosFreeFlow;
+import br.com.pontopedagio.core.OfficialRotaBandeirasCatalog;
+import br.com.pontopedagio.core.PreserveVerifiedTolls;
+import br.com.pontopedagio.core.TollSemantics;
+import br.com.pontopedagio.core.OfficialArtespLocations;
 import java.io.*;
 import java.net.*;
 import javax.net.ssl.HttpsURLConnection;
@@ -29,14 +39,33 @@ public final class NationalCatalogRepository {
  private static final int MAX_BYTES=16_000_000;
  private static final Object REFRESH_LOCK=new Object();
  private final Context context;
+ private volatile OfficialArtespLocations artesP;
  public record RefreshReport(boolean accepted,boolean complete,int records,int withTariff,int ufs,int added,int changed,int removed,
   int coordinates,int physical,int freeFlow,long blockingIssues,String version,String message,Instant updatedAt){}
 
  public NationalCatalogRepository(Context context){this.context=context.getApplicationContext();}
 
+ public synchronized OfficialArtespLocations artespLocations(){
+  if(artesP==null)try(InputStream in=context.getAssets().open("artesp-locais-v1.tsv")){
+   var bytes=new ByteArrayOutputStream();byte[] buffer=new byte[8192];int count;
+   while((count=in.read(buffer))!=-1){if(bytes.size()+count>2_000_000)throw new IOException("evidência extensa");bytes.write(buffer,0,count);}
+   artesP=OfficialArtespLocations.parse(new String(bytes.toByteArray(),StandardCharsets.UTF_8));
+  }catch(IOException e){throw new IllegalStateException("Evidência geográfica ARTESP indisponível",e);}
+  return artesP;
+ }
+
  public NationalTollCatalog.Catalog load(){
   NationalTollCatalog.Catalog downloaded=loadDownloaded();
-  return OfficialAnchietaImigrantesCatalog.apply(downloaded.tolls().isEmpty()?loadBundled():downloaded);
+  var catalog=OfficialMinasTollLocations.apply(VerifiedTollLocations.apply(OfficialAnchietaImigrantesCatalog.apply(downloaded.tolls().isEmpty()?loadBundled():downloaded)));
+  catalog=OfficialRotaBandeirasCatalog.apply(OfficialRioSantosFreeFlow.apply(OfficialReviewedTariffs.apply(catalog),OfficialRioSantosFreeFlow.OBSERVED));
+  return artespLocations().apply(OfficialNova381Catalog.apply(catalog,novaBundled(),OfficialNova381Catalog.SNAPSHOT_AT)).catalog();
+ }
+ private String novaBundled(){
+  try(InputStream in=context.getAssets().open("nova381-pedagios-2026-12-17.json")){
+   var out=new ByteArrayOutputStream();byte[] buffer=new byte[4096];int n;
+   while((n=in.read(buffer))!=-1){if(out.size()+n>100000)throw new IOException("tabela extensa");out.write(buffer,0,n);}
+   return new String(out.toByteArray(),StandardCharsets.UTF_8);
+  }catch(IOException e){throw new IllegalStateException("Tabela Nova 381 indisponível",e);}
  }
  public Optional<NationalCatalogManifest.Snapshot> manifest(){
   return NationalCatalogStorage.loadManifest(new File(context.getFilesDir(),SNAPSHOT).toPath());
@@ -100,6 +129,9 @@ public final class NationalCatalogRepository {
   for(String url:antt){
    try{
     String raw=download(url);
+    var parsed=br.com.pontopedagio.core.NationalPlazaCatalog.parseOfficialSnapshot(raw,now);
+    if(parsed.plazas().isEmpty()||parsed.rejected()>Math.max(5,parsed.plazas().size()/10))
+     throw new IllegalArgumentException("Inventário ANTT incompleto");
     payloads.add(new NationalCatalogSync.Payload("antt-"+payloads.size(),NationalTollCatalog.SourceKind.OFFICIAL_ANTT,url,raw));
     break;
    }catch(Exception ex){issues.add("ANTT: "+shortError(ex));}
@@ -120,7 +152,7 @@ public final class NationalCatalogRepository {
    return report(false,previous,0,0,0,result.message()+" "+String.join(" | ",issues),now);
   }
 
-  NationalTollCatalog.Catalog finalCatalog=result.catalog();
+  NationalTollCatalog.Catalog finalCatalog=PreserveVerifiedTolls.apply(result.catalog(),previous);
   List<NationalCatalogManifest.SourceReceipt> receipts=receipts(payloads,result.attempts());
   try{
    String officialRioSp=download(OfficialRioSpTariffOverlay.SOURCE_URL);
@@ -133,7 +165,54 @@ public final class NationalCatalogRepository {
    if(overlay.updated()==0)issues.add("ANTT RioSP: tabela sem correspondência no catálogo local");
   }catch(Exception ex){issues.add("ANTT RioSP: "+shortError(ex));}
 
-  finalCatalog=OfficialAnchietaImigrantesCatalog.apply(finalCatalog);
+  finalCatalog=OfficialMinasTollLocations.apply(VerifiedTollLocations.apply(OfficialAnchietaImigrantesCatalog.apply(finalCatalog)));
+  finalCatalog=OfficialRotaBandeirasCatalog.apply(OfficialRioSantosFreeFlow.apply(OfficialReviewedTariffs.apply(finalCatalog),OfficialRioSantosFreeFlow.OBSERVED));
+  try{
+   String raw=download(OfficialRotaBandeirasCatalog.URL);
+   finalCatalog=OfficialRotaBandeirasCatalog.reobserve(finalCatalog,raw,now);
+   receipts.add(NationalCatalogManifest.receipt("rota-bandeiras-tarifas",NationalTollCatalog.SourceKind.OFFICIAL_OPERATOR,
+    OfficialRotaBandeirasCatalog.URL,raw,true,8,"Tabela de tarifa integral conciliada"));
+  }catch(Exception ex){issues.add("Rota das Bandeiras: "+shortError(ex));}
+  try{
+   String raw=download(OfficialRotaBandeirasCatalog.PAP_URL);
+   finalCatalog=OfficialRotaBandeirasCatalog.reobservePap(finalCatalog,raw,now);
+   receipts.add(NationalCatalogManifest.receipt("rota-bandeiras-pap",NationalTollCatalog.SourceKind.OFFICIAL_OPERATOR,
+    OfficialRotaBandeirasCatalog.PAP_URL,raw,true,7,"Programa opcional separado da tarifa integral"));
+  }catch(Exception ex){issues.add("Ponto a Ponto Rota das Bandeiras: "+shortError(ex));}
+  try{
+   String raw=download(OfficialRioSantosFreeFlow.TARIFF_SOURCE);
+   String rules=download(OfficialRioSantosFreeFlow.RULE_SOURCE);
+   finalCatalog=OfficialRioSantosFreeFlow.reobserve(finalCatalog,raw,rules,now);
+   receipts.add(NationalCatalogManifest.receipt("riosantos-freeflow-tarifas",NationalTollCatalog.SourceKind.OFFICIAL_OPERATOR,
+    OfficialRioSantosFreeFlow.TARIFF_SOURCE,raw,true,3,"Tarifas e regra de horário conciliadas"));
+  }catch(Exception ex){issues.add("Rio-Santos Free Flow: "+shortError(ex));}
+  for(String url:List.of(OfficialReviewedTariffs.CRISTAIS,OfficialReviewedTariffs.RIO_MINAS,OfficialReviewedTariffs.FLUMINENSE,OfficialReviewedTariffs.ECOPONTE)){
+   try{
+    String raw=download(url);
+    finalCatalog=OfficialReviewedTariffs.reobserve(finalCatalog,url,raw,now);
+    receipts.add(NationalCatalogManifest.receipt("antt-tabela-"+receipts.size(),NationalTollCatalog.SourceKind.OFFICIAL_ANTT,
+     url,raw,true,url.equals(OfficialReviewedTariffs.CRISTAIS)?7:url.equals(OfficialReviewedTariffs.FLUMINENSE)?5:url.equals(OfficialReviewedTariffs.ECOPONTE)?1:12,"Tabela revisada sem alterações"));
+   }catch(Exception ex){issues.add("Tabela ANTT "+url+": "+shortError(ex));}
+  }
+  finalCatalog=OfficialNova381Catalog.apply(finalCatalog,novaBundled(),OfficialNova381Catalog.SNAPSHOT_AT);
+  try{
+   String raw=download(OfficialNova381Catalog.URL);
+   finalCatalog=OfficialNova381Catalog.apply(finalCatalog,raw,now);
+   int count=(int)finalCatalog.tolls().stream().filter(OfficialNova381Catalog::hasRule).count();
+   receipts.add(NationalCatalogManifest.receipt("nova381-tarifas",NationalTollCatalog.SourceKind.OFFICIAL_OPERATOR,
+    OfficialNova381Catalog.URL,raw,count>0,count,"Tabela por pórtico conciliada"));
+   audit.add("Nova 381: "+count+" pórticos conciliados");
+  }catch(Exception ex){issues.add("Nova 381: "+shortError(ex));}
+  var artesp=artespLocations().apply(finalCatalog);finalCatalog=artesp.catalog();
+  receipts.add(new NationalCatalogManifest.SourceReceipt("artesp-kmz-locais",NationalTollCatalog.SourceKind.OFFICIAL_STATE,
+   "https://dadosabertos.artesp.sp.gov.br/dataset/malha-rodoviaria","",true,artesp.updated(),
+   "Coordenadas conciliadas por identidade; conflitos: "+artesp.conflicts()));
+  int motivaLocations=(int)finalCatalog.tolls().stream().filter(TollSemantics::active).filter(t->OfficialMinasTollLocations.find(t).filter(s->s.source().equals(OfficialMinasTollLocations.ANTT)).isPresent()).count();
+  int eprLocations=(int)finalCatalog.tolls().stream().filter(TollSemantics::active).filter(t->OfficialMinasTollLocations.find(t).filter(s->s.source().equals(OfficialMinasTollLocations.EPR)).isPresent()).count();
+  receipts.add(new NationalCatalogManifest.SourceReceipt("antt-motiva-minas-locais",NationalTollCatalog.SourceKind.OFFICIAL_ANTT,
+   OfficialMinasTollLocations.ANTT,"",motivaLocations>0,motivaLocations,"Coordenadas Motiva conciliadas"));
+  receipts.add(new NationalCatalogManifest.SourceReceipt("artemig-epr-locais",NationalTollCatalog.SourceKind.OFFICIAL_STATE,
+   OfficialMinasTollLocations.EPR,"",eprLocations>0,eprLocations,"Coordenadas EPR conciliadas"));
   receipts.add(new NationalCatalogManifest.SourceReceipt("ecovias-siga-facil-2026",NationalTollCatalog.SourceKind.OFFICIAL_OPERATOR,
    OfficialAnchietaImigrantesCatalog.SOURCE,"",true,4,"Locais e tarifas conferidos em 17/12/2026"));
   var finalDiff=NationalCatalogSync.diff(previous,finalCatalog);
@@ -169,7 +248,8 @@ public final class NationalCatalogRepository {
   return report(accepted,safe,added,changed,removed,quality,"",message,now);
  }
  private RefreshReport report(boolean accepted,NationalTollCatalog.Catalog catalog,int added,int changed,int removed,NationalCatalogQuality.Report quality,String version,String message,Instant now){
-  boolean complete=catalog.nationalCoverage()&&quality.blockers()==0&&quality.duplicateCandidates()==0;
+  boolean complete=catalog.nationalCoverage()&&quality.blockers()==0&&quality.duplicateCandidates()==0&&
+   NationalCoverageAudit.inspect(catalog,now.atZone(ZoneId.of("America/Sao_Paulo")).toLocalDate()).activeWithGaps()==0;
   return new RefreshReport(accepted,complete,catalog.tolls().size(),Math.toIntExact(catalog.withCarTariff()),catalog.coveredUfs().size(),
    added,changed,removed,quality.coordinates(),quality.physical(),quality.freeFlow(),quality.blockers(),version,message,now);
  }
@@ -193,7 +273,9 @@ public final class NationalCatalogRepository {
  }
  private static String decode(byte[] bytes,String contentType){
   String type=contentType==null?"":contentType.toLowerCase(Locale.ROOT);
-  return new String(bytes,type.contains("iso-8859-1")?StandardCharsets.ISO_8859_1:StandardCharsets.UTF_8);
+  if(type.contains("iso-8859-1"))return new String(bytes,StandardCharsets.ISO_8859_1);
+  try{return StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString();}
+  catch(java.nio.charset.CharacterCodingException ex){return new String(bytes,StandardCharsets.ISO_8859_1);}
  }
  private static String shortError(Exception ex){
   String message=ex.getMessage();if(message==null||message.isBlank())return ex.getClass().getSimpleName();

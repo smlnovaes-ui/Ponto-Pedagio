@@ -103,7 +103,7 @@ public final class RouteCorridor {
   }catch(RuntimeException e){return p.road()+"|"+p.uf()+"|"+p.kmMeters()+"|"+NationalPlazaCatalog.norm(p.name());}
  }
 
- private static Optional<Cartografo.Direction> inferDirectionFromCatalog(OpenRouting.Geometry geometry,NationalPlazaCatalog.Plaza sample,NationalPlazaCatalog.Catalog catalog){
+ static Optional<Cartografo.Direction> inferDirectionFromCatalog(OpenRouting.Geometry geometry,NationalPlazaCatalog.Plaza sample,NationalPlazaCatalog.Catalog catalog){
   var base=GeoRouteMatcher.coordinate(sample);if(base.isEmpty())return Optional.empty();
   var anchors=new LinkedHashMap<String,NationalPlazaCatalog.Plaza>();
   for(var p:catalog.plazas()){

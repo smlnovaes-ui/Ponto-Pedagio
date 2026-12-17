@@ -18,7 +18,7 @@ public final class GeocodingClient{
   var missing=new AddressResolver.Result(AddressResolver.Status.NOT_FOUND,List.of());
   if(city==null||city.isBlank()||city.length()>100||uf==null||!NationalTollCatalog.ALL_UFS.contains(uf))return missing;
   try{
-   if(endpoint==null||!"https".equals(endpoint.getScheme())||endpoint.getHost()==null||endpoint.getUserInfo()!=null||endpoint.getQuery()!=null||endpoint.getFragment()!=null)return missing;
+   if(!RoutingEndpoint.baseAllowed(endpoint))return missing;
    URI uri=URI.create(endpoint.toString().replaceAll("/+$","")+"/search?format=jsonv2&addressdetails=1&countrycodes=br&limit=5&city="+enc(city)+"&state="+enc(STATES.get(uf)));
    String json=transport.get(uri);
    if(json==null||json.length()>1000000||!(new RoutingClient.Json(json).read() instanceof List<?> rows)||rows.size()>5)return missing;
@@ -38,7 +38,7 @@ public final class GeocodingClient{
   }catch(IOException|RuntimeException e){return missing;}
  }
  public static URI request(URI endpoint,Query q){
-  if(endpoint==null||!"https".equals(endpoint.getScheme())||endpoint.getHost()==null||endpoint.getUserInfo()!=null||endpoint.getQuery()!=null||endpoint.getFragment()!=null)throw new IllegalArgumentException("Geocodificador autorizado necessário");
+  if(!RoutingEndpoint.baseAllowed(endpoint))throw new IllegalArgumentException("Geocodificador autorizado necessário");
   return URI.create(endpoint.toString().replaceAll("/+$","")+"/search?format=jsonv2&addressdetails=1&countrycodes=br&limit=5&street="+enc(q.street())+"&city="+enc(q.city())+"&state="+enc(q.uf()));
  }
  public static AddressResolver.Result search(URI endpoint,Query q,RoutingClient.Transport transport){

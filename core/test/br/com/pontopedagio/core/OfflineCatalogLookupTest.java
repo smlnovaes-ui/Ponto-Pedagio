@@ -31,8 +31,9 @@ public final class OfflineCatalogLookupTest {
   var p1=NationalTollCatalog.findLocal(catalog,"Mairiporã","SP").stream().filter(t->t.verifiedTariff(1,date)!=null).toList();
   check(p1.size()==2&&p1.stream().map(NationalTollCatalog.Toll::direction).distinct().count()==2,"P1: duas posições, sentidos distintos");
   var caete=NationalTollCatalog.findLocal(catalog,"Caeté","MG").stream().filter(t->t.id().equals("nova381-p01")).findFirst().orElseThrow();
-  check(caete.type().equals("Free Flow")&&caete.verifiedTariff(1,date).equals(new BigDecimal("16.20")),"Caeté Free Flow e tarifa");
-  check(caete.verifiedTariff(2,date).equals(new BigDecimal("32.40")),"Caeté categoria 2");
+  check(caete.type().equals("Free Flow")&&caete.verifiedTariff(1,date).equals(new BigDecimal("15.5")),"Caeté Free Flow e tarifa oficial");
+  check(caete.verifiedTariff(2,date)==null&&caete.tariffs().get("nova381_caminhao_pequeno").compareTo(new BigDecimal("31.0"))==0,
+    "Preservar categoria da operadora sem inferir equivalência");
   var pocos=NationalTollCatalog.findLocal(catalog,"CMG146","MG").stream().filter(t->t.id().equals("eprsm-pp04")).findFirst().orElseThrow();
   check(pocos.verifiedTariff(1,date).equals(new BigDecimal("10.60")),"Alias rodoviário, estado e vigência");
   check(pocos.verifiedTariff(1,LocalDate.parse("2026-11-15"))==null&&pocos.verifiedTariff(2,date)==null,"Não retroagir vigência ou inferir categoria estadual");

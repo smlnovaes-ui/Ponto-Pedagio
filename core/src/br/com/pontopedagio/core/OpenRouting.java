@@ -10,7 +10,7 @@ public final class OpenRouting {
   public List<String> roads(){var out=new LinkedHashSet<String>();for(var step:steps)out.addAll(step.roads());return List.copyOf(out);}
  }
  public static URI request(URI endpoint,GeoRouteMatcher.Coordinate origin,GeoRouteMatcher.Coordinate destination){
-  if(endpoint==null||!"https".equals(endpoint.getScheme())||endpoint.getHost()==null||endpoint.getUserInfo()!=null||endpoint.getQuery()!=null||endpoint.getFragment()!=null)throw new IllegalArgumentException("Servidor HTTPS autorizado necessário");
+  if(!RoutingEndpoint.baseAllowed(endpoint))throw new IllegalArgumentException("Servidor HTTPS autorizado necessário");
   return URI.create(endpoint.toString().replaceAll("/+$","")+"/route/v1/driving/"+origin.lon()+","+origin.lat()+";"+destination.lon()+","+destination.lat()+"?alternatives=true&steps=true&geometries=polyline6&overview=full");
  }
  /** OSRM encoded polyline6. Reject malformed, oversized or outside-world points. */

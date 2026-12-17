@@ -14,7 +14,8 @@ public final class RoutingClient {
   try{return parse(transport.get(uri),origin,destination);}catch(IOException e){return new Result(Status.UNAVAILABLE,List.of(),"Roteamento indisponível");}
  }
  public static String https(URI uri)throws IOException{
-  var c=(javax.net.ssl.HttpsURLConnection)uri.toURL().openConnection();
+  if(!RoutingEndpoint.transportAllowed(uri))throw new IOException("Destino não autorizado");
+  var c=(java.net.HttpURLConnection)uri.toURL().openConnection();
   c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(15000);c.setRequestProperty("Accept","application/json");c.setRequestProperty("User-Agent","PontoPedagio/0.0.48");
   try{if(c.getResponseCode()!=200)throw new IOException("Resposta HTTP não aceita");
    try(var in=c.getInputStream();var out=new ByteArrayOutputStream()){byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(out.size()+n>4_000_000)throw new IOException("Resposta extensa");out.write(b,0,n);}return new String(out.toByteArray(),StandardCharsets.UTF_8);}

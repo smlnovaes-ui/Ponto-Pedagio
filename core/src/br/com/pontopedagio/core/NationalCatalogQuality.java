@@ -99,7 +99,7 @@ public final class NationalCatalogQuality {
 
    if(kind==TollSemantics.Kind.NON_CHARGE){
     issues.add(new Issue(Severity.INFO,IssueKind.NON_CHARGE_RECORD,toll.id(),
-     describe(toll)+" — registro técnico não tarifável; excluído do total da rota."));
+     describe(toll)+(toll.type().startsWith("Ponto a Ponto")?" — modalidade opcional; não somada à tarifa integral.":" — registro técnico não tarifável; excluído do total da rota.")));
     continue;
    }
 

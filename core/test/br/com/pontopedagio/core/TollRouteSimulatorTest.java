@@ -31,10 +31,10 @@ public class TollRouteSimulatorTest {
   var step=new RouteRoadHints.Step(Set.of("BR-116"),"BR-116",points,100);
   var geometry=new OpenRouting.Geometry(points,130000,7200,List.of(step));
   var catalog=new NationalTollCatalog.Catalog(List.of(
-   toll("moreira","Moreira César Sul",87000,"-22.93","-45.36","Crescente","17.10"),
-   toll("jacarei","Jacareí Sul",165100,"-23.304","-46.010","Crescente","8.20"),
-   toll("guararema","Guararema Sul",180700,"-23.34","-46.15","Crescente","4.60"),
-   toll("aruja","Arujá Sul",204300,"-23.418","-46.360","Crescente","4.60")
+   toll("moreira","Moreira César Sul",87000,"-22.9300","-45.3600","Crescente","17.10"),
+   toll("jacarei","Jacareí Sul",165100,"-23.3040","-46.0100","Crescente","8.20"),
+   toll("guararema","Guararema Sul",180700,"-23.3400","-46.1500","Crescente","4.60"),
+   toll("aruja","Arujá Sul",204300,"-23.4180","-46.3600","Crescente","4.60")
   ),Instant.EPOCH,0,Set.of("SP"));
   var simulation=TollRouteSimulator.simulate(geometry,catalog,LocalDate.of(2026,12,17));
   ok(simulation.physical().size()==4);
@@ -67,7 +67,7 @@ public class TollRouteSimulatorTest {
   var noCharge=new TollRouteSimulator.Simulation(List.of(),List.of(),BigDecimal.ZERO,0);
   var noChargeAssessment=TollRouteSimulator.assess(geometry,noCharge,catalog,LocalDate.of(2026,12,17));
   ok(!noChargeAssessment.readyForFixedTotal());ok(noChargeAssessment.blockers().get(0).contains("Nenhum ponto"));
-  var portal=toll("portal","Pórtico",180700,"-23.34","-46.15","Crescente","1.00");
+  var portal=toll("portal","Pórtico",180700,"-23.3400","-46.1500","Crescente","1.00");
   portal=new NationalTollCatalog.Toll(portal.id(),portal.name(),portal.concession(),portal.road(),portal.uf(),portal.municipality(),portal.kmMeters(),portal.latitude(),portal.longitude(),portal.regulator(),portal.direction(),"Free Flow",portal.status(),portal.tariffs(),portal.validFrom(),portal.validTo(),portal.sourceKind(),portal.sourceUrl(),portal.retrievedAt());
   var withPortal=new NationalTollCatalog.Catalog(List.of(catalog.tolls().get(0),catalog.tolls().get(1),catalog.tolls().get(2),catalog.tolls().get(3),portal),Instant.EPOCH,0,Set.of("SP"));
   var portalSimulation=new TollRouteSimulator.Simulation(simulation.physical(),List.of(new TollRouteSimulator.Passage(portal,1,1)),simulation.physicalTotal(),0);

@@ -33,7 +33,9 @@ public final class NationalPlazaCatalog {
    if(quote){if(ch=='"'){if(i+1<text.length()&&text.charAt(i+1)=='"'){cell.append('"');i++;}else{quote=false;closed=true;}}else cell.append(ch);continue;}
    if(ch=='"'&&cell.length()==0&&!closed){quote=true;continue;}
    if(ch==delimiter||ch=='\n'||ch=='\r'){row.add(cell.toString());cell.setLength(0);closed=false;if(ch!=delimiter){if(ch=='\r'&&i+1<text.length()&&text.charAt(i+1)=='\n')i++;rows.add(List.copyOf(row));row.clear();}continue;}
-   if(closed||ch=='"')throw new IllegalArgumentException("CSV malformado");cell.append(ch);
+   // The ANTT CSV contains unescaped quotes inside unquoted names (Free Flow).
+   // A quoted field must still end at a delimiter or line break.
+   if(closed)throw new IllegalArgumentException("CSV malformado");cell.append(ch);
   }
   if(quote)throw new IllegalArgumentException("CSV incompleto");if(cell.length()>0||!row.isEmpty()||closed){row.add(cell.toString());rows.add(List.copyOf(row));}return rows;
  }
@@ -137,6 +139,8 @@ public final class NationalPlazaCatalog {
  }
  private static LocalDate readDate(String value){
   if(value.isBlank())return null;
+  if(value.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}T.*(?:Z|[+-][0-9]{2}:[0-9]{2})"))
+   return OffsetDateTime.parse(value).toLocalDate();
   if(value.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}(?:[ T]00:00:00(?:\\.0+)?)?"))return LocalDate.parse(value.substring(0,10));
   return LocalDate.parse(value,DateTimeFormatter.ofPattern("dd/MM/uuuu").withResolverStyle(ResolverStyle.STRICT));
  }

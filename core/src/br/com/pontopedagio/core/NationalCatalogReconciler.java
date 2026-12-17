@@ -41,6 +41,13 @@ public final class NationalCatalogReconciler {
   int freeFlow=0,nonCharge=0,inactivated=0,exemptions=0;
   List<NationalTollCatalog.Toll> normalized=new ArrayList<>();
   for(var toll:catalog.tolls()){
+   // ANTT lists the two Moreira César directions separately at km 87.
+   // The RioSP physical plaza is one site, with one charge per passage.
+   if(knownMoreiraAlias(toll)){
+    toll=new NationalTollCatalog.Toll(toll.id(),"Moreira César",toll.concession(),toll.road(),toll.uf(),toll.municipality(),
+     86900,toll.latitude(),toll.longitude(),toll.regulator(),"Crescente e Decrescente",toll.type(),toll.status(),
+     toll.tariffs(),toll.validFrom(),toll.validTo(),toll.sourceKind(),toll.sourceUrl(),toll.retrievedAt());
+   }
    TollSemantics.Kind before=kindFromStoredType(toll.type());
    TollSemantics.Kind after=TollSemantics.kind(toll);
    if(after==TollSemantics.Kind.FREE_FLOW&&before!=after)freeFlow++;
@@ -57,7 +64,7 @@ public final class NationalCatalogReconciler {
    normalized.add(copy(toll,toll.id(),toll.name(),toll.concession(),toll.road(),toll.uf(),toll.municipality(),
     toll.kmMeters(),toll.latitude(),toll.longitude(),toll.regulator(),toll.direction(),
     TollSemantics.normalizedType(toll.name(),toll.type()),status,tariffs,toll.validFrom(),toll.validTo(),
-    toll.sourceKind(),sourceUrl,reconciledAt));
+    toll.sourceKind(),sourceUrl,toll.retrievedAt()));
   }
 
   Map<String,NationalTollCatalog.Toll> byAlias=new LinkedHashMap<>();
@@ -101,7 +108,7 @@ public final class NationalCatalogReconciler {
    metadata.kmMeters(),latitude,longitude,prefer(metadata.regulator(),other.regulator()),prefer(metadata.direction(),other.direction()),
    type,status,tariffs,validFrom,validTo,
    tariffOwner.hasTariff()||tariffOwner.carExempt()?tariffOwner.sourceKind():higher(a.sourceKind(),b.sourceKind()),
-   join(a.sourceUrl(),b.sourceUrl()),at);
+   join(a.sourceUrl(),b.sourceUrl()),tariffOwner.retrievedAt());
  }
 
  private static NationalTollCatalog.Toll tariffOwner(NationalTollCatalog.Toll a,NationalTollCatalog.Toll b){
@@ -161,6 +168,12 @@ public final class NationalCatalogReconciler {
    NationalPlazaCatalog.norm(toll.name()).equals("valinhos")&&
    NationalPlazaCatalog.norm(toll.municipality()).equals("valinhos")&&
    NationalPlazaCatalog.norm(toll.concession()).contains("autoban");
+ }
+ private static boolean knownMoreiraAlias(NationalTollCatalog.Toll t){
+  String name=NationalPlazaCatalog.norm(t.name()),concession=NationalPlazaCatalog.norm(t.concession()).replace("_","");
+  return t.uf().equals("SP")&&t.road().equals("BR-116")&&(t.kmMeters()==87000||t.kmMeters()==86900)&&
+   Set.of("moreira_cesar","moreira_cesar_norte","moreira_cesar_sul").contains(name)&&
+   concession.endsWith("riosp")&&NationalPlazaCatalog.norm(t.municipality()).equals("pindamonhangaba");
  }
 
  private static String coordinate(String preferred,String fallback,boolean latitude){

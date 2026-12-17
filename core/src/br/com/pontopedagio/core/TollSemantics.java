@@ -24,13 +24,14 @@ public final class TollSemantics {
 
  public static Kind kind(String name,String type){
   String value=NationalPlazaCatalog.norm(clean(type)+" "+clean(name));
-  if(value.contains("validador"))return Kind.NON_CHARGE;
+  if(value.contains("validador")||NationalPlazaCatalog.norm(clean(type)).contains("ponto_a_ponto_opcional"))return Kind.NON_CHARGE;
   if(value.contains("free_flow")||value.contains("freeflow")||value.contains("fluxo_livre")||
    value.contains("livre_passagem")||value.contains("portico_eletronico"))return Kind.FREE_FLOW;
   return Kind.PHYSICAL;
  }
 
  public static String normalizedType(String name,String type){
+  if(NationalPlazaCatalog.norm(clean(type)).contains("ponto_a_ponto_opcional"))return "Ponto a Ponto opcional — não cumulativo";
   return switch(kind(name,type)){
    case FREE_FLOW -> "Free Flow";
    case NON_CHARGE -> "Validador técnico — não tarifável";
@@ -45,6 +46,11 @@ public final class TollSemantics {
   String concession=NationalPlazaCatalog.norm(toll.concession());
   if(concession.contains("contrato_encerrado")||concession.contains("caducidade_declarada"))return false;
   return !legacyRioSpViuvaGraca(toll);
+ }
+
+ /** Explicit active status is required to confirm a charge. */
+ public static boolean confirmedActive(NationalTollCatalog.Toll toll){
+  return active(toll)&&java.util.Set.of("ativo","ativa","active").contains(NationalPlazaCatalog.norm(toll.status()));
  }
 
  public static String normalizedStatus(NationalTollCatalog.Toll toll){
