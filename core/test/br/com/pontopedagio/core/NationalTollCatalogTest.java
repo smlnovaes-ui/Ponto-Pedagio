@@ -17,6 +17,9 @@ public class NationalTollCatalogTest {
   var moreira=parsed.catalog().tolls().stream().filter(t->t.name().equals("Moreira César")).findFirst().orElseThrow();
   check(moreira.kmMeters()==32500);check(moreira.road().equals("BR-116"));check(moreira.tariffs().get("categoria_1").equals(new BigDecimal("17.10")));check(moreira.tariffs().get("categoria_2").equals(new BigDecimal("34.20")));
   check(moreira.carTariff().equals(new BigDecimal("17.10")));check(parsed.catalog().withTariff()==2);check(parsed.catalog().coveredUfs().equals(Set.of("SP","RJ")));
+  String liveApiShape="{\"total\":1,\"limit\":1,\"offset\":0,\"resultados\":[{\"id\":2587,\"grupo_controlador\":\"Grupo Pátria\",\"concessionaria\":\"CART (Concessionária Auto Raposo Tavares)\",\"rodovia\":\"SP-270/SP-225/SP-327\",\"uf\":\"SP\",\"esfera\":\"estadual\",\"praca\":\"Assis\",\"localizacao_raw\":\"Localização: SP-270, km 453+590\",\"categoria_raw\":\"CAT-9 (moto)\",\"categoria_num\":0,\"valor_rs\":6.65,\"isento\":0,\"situacao_concessao\":\"ativa\",\"fonte_url\":\"https://cartsp.com.br/tarifas\",\"data_referencia\":\"2026-08-28\"}]}";
+  var liveApi=NationalTollCatalog.parsePedagioInfo(liveApiShape,Instant.EPOCH,"https://pedagio.info/api/tarifas");
+  check(liveApi.catalog().tolls().size()==1);check(liveApi.catalog().withTariff()==1);check(liveApi.catalog().tolls().get(0).tariffs().get("categoria_0").equals(new BigDecimal("6.65")));
   String encoded=NationalTollCatalog.encode(parsed.catalog());var decoded=NationalTollCatalog.decode(encoded);
   check(decoded.tolls().size()==2);check(decoded.tolls().get(0).tariffs().equals(parsed.catalog().tolls().get(0).tariffs()));
   var old=parsed.catalog();
