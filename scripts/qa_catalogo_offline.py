@@ -58,14 +58,60 @@ def nodes():
     return ET.fromstring(dump)
 
 
+def _pixel_launcher_wait_node(contents):
+    """Return the safe action for the known emulator launcher ANR, if present.
+
+    This is intentionally limited to Pixel Launcher. An ANR from Ponto Pedágio
+    must remain a test failure instead of being dismissed by the harness.
+    """
+    labels = [
+        (node.get("text", "") or node.get("content-desc", "")).strip()
+        for node in contents.iter("node")
+    ]
+    launcher_anr = any(
+        "pixel launcher" in label.casefold()
+        and (
+            "isn't responding" in label.casefold()
+            or "is not responding" in label.casefold()
+            or "não está respondendo" in label.casefold()
+        )
+        for label in labels
+    )
+    if not launcher_anr:
+        return None
+    for node in contents.iter("node"):
+        label = (node.get("text", "") or node.get("content-desc", "")).strip().casefold()
+        if label in ("wait", "aguardar"):
+            return node
+    return None
+
+
+def _tap_node(node):
+    bounds = re.findall(r"\d+", node.attrib["bounds"])
+    if len(bounds) != 4:
+        raise ValueError(f"invalid UI bounds: {node.attrib.get('bounds')!r}")
+    a, b, c, d = map(int, bounds)
+    adb("shell", "input", "tap", str((a+c)//2), str((b+d)//2))
+
+
 def select(value):
     begin("UI_NAVIGATION", "select", f"rótulo {value!r}")
     for attempt in range(1, 8):
         try:
-            for n in nodes().iter("node"):
+            contents = nodes()
+            launcher_wait = _pixel_launcher_wait_node(contents)
+            if launcher_wait is not None:
+                log(f"RECOVER [INFRASTRUCTURE/pixel-launcher-anr] tentativa {attempt}: escolhendo Aguardar")
+                _tap_node(launcher_wait)
+                time.sleep(1)
+                resumed = adb("shell", "am", "start", "-W", "-n", f"{PKG}/br.com.pontopedagio.app.MainActivity")
+                if b"Status: ok" not in resumed:
+                    raise AssertionError(f"app não retomou após ANR do launcher: {resumed.decode(errors='replace')}")
+                time.sleep(2)
+                continue
+            for n in contents.iter("node"):
                 if value.casefold() in (n.get("text", "").casefold(), n.get("content-desc", "").casefold()):
-                    a, b, c, d = map(int, re.findall(r"\d+", n.attrib["bounds"]))
-                    adb("shell", "input", "tap", str((a+c)//2), str((b+d)//2))
+                    _tap_node(n)
                     time.sleep(1)
                     check(True, f"rótulo {value!r}, tentativa {attempt}")
                     return

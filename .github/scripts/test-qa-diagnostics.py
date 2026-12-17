@@ -24,6 +24,12 @@ elif args[:3] == ["shell", "am", "start"]:
 elif args[:3] == ["shell", "input", "tap"]:
     state.write_text(str(phase+1))
 elif args[:3] == ["exec-out", "uiautomator", "dump"]:
+    dump_count = Path("dump-count")
+    dumps = int(dump_count.read_text()) if dump_count.exists() else 0
+    dump_count.write_text(str(dumps + 1))
+    if scenario == "transient-xml" and dumps == 0:
+        print("ERROR: transient UI dump failure")
+        sys.exit(0)
     if scenario == "bad-xml": print("ERROR: UI dump failed"); sys.exit(0)
     if phase in (0, 4):
         labels = ["Menu de atendimentos e configurações"]
@@ -111,6 +117,13 @@ class Tests(unittest.TestCase):
         self.assertEqual(coverage, "partial")
         self.assertIn("WARN [TARIFF_COVERAGE/national-coverage]", log)
         self.assertIn("PASS [OFFLINE_PERSISTENCE/national-toll-catalog-v1.manifest]", log)
+
+    def test_transient_ui_dump_recovers(self):
+        rc, log, _, coverage = self.run_fake("national-catalog-qa.sh", "transient-xml")
+        self.assertEqual(rc, 0, log)
+        self.assertEqual(coverage, "partial")
+        self.assertIn("RETRY [INFRASTRUCTURE/ui-dump] tentativa=1/5", log)
+        self.assertIn("RECOVERED [INFRASTRUCTURE/ui-dump] tentativa=2/5", log)
 
     def test_failure_categories(self):
         for scenario, marker in (

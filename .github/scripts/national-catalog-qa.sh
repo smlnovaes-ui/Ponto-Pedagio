@@ -49,14 +49,34 @@ trap collect_debug EXIT
 # Preserve XML from every important stage; reject empty or malformed trees.
 dump_ui() {
   local file="$1" current_category="$category" current_step="$step" current_expected="$expected"
+  local attempt reason raw="$file.raw" candidate="$file.tmp"
   category=INFRASTRUCTURE; step=ui-dump; expected="hierarquia XML válida em $file (durante $current_category/$current_step)"
-  timeout 25 adb exec-out uiautomator dump /dev/tty | sed -n '/<?xml/,/<\/hierarchy>/p' | sed 's#</hierarchy>.*#</hierarchy>#' > "$file"
-  python3 - "$file" <<'PY'
+  for attempt in 1 2 3 4 5; do
+    reason=''
+    if ! timeout 25 adb exec-out uiautomator dump /dev/tty > "$raw" 2>"$file.adb.err"; then
+      reason="uiautomator/ADB falhou: $(tr '\n' ' ' < "$file.adb.err")"
+    else
+      sed -n '/<?xml/,/<\/hierarchy>/p' "$raw" | sed 's#</hierarchy>.*#</hierarchy>#' > "$candidate"
+      if python3 - "$candidate" 2>"$file.parse.err" <<'PY'
 import sys
 import xml.etree.ElementTree as ET
 ET.parse(sys.argv[1])
 PY
-  category="$current_category"; step="$current_step"; expected="$current_expected"
+      then
+        mv "$candidate" "$file"
+        if (( attempt > 1 )); then
+          log "RECOVERED [INFRASTRUCTURE/ui-dump] tentativa=$attempt/5; contexto=$current_category/$current_step"
+        fi
+        category="$current_category"; step="$current_step"; expected="$current_expected"
+        return 0
+      fi
+      reason="XML ausente ou malformado: $(tr '\n' ' ' < "$file.parse.err")"
+    fi
+    log "RETRY [INFRASTRUCTURE/ui-dump] tentativa=$attempt/5; contexto=$current_category/$current_step; motivo=$reason"
+    if (( attempt < 5 )); then sleep 1; fi
+  done
+  rm -f "$candidate"
+  fail "cinco tentativas sem hierarquia XML válida; último motivo=$reason; bruto=$raw"
 }
 ui_text() {
   python3 - "$1" <<'PY'
