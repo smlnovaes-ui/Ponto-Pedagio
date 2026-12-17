@@ -4,16 +4,51 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 import re
 import subprocess
+import os
+import sys
+import traceback
 import time
 import xml.etree.ElementTree as ET
 
 PKG = "br.com.pontopedagio.app.catalogoqa"
 OUT = Path("qa-catalog-evidence")
 OUT.mkdir(exist_ok=True)
+LOG = OUT / "diagnostics.log"
+LOG.write_text("", encoding="utf-8")
+stage = "INFRASTRUCTURE/start"
+expected = "emulador disponível"
+emulator_ready = False
+
+
+def log(message):
+    print(message, flush=True)
+    with LOG.open("a", encoding="utf-8") as handle:
+        handle.write(message + "\n")
+
+
+def begin(category, name, condition):
+    global stage, expected
+    stage, expected = f"{category}/{name}", condition
+    log(f"CHECK [{stage}] esperado: {expected}")
+
+
+def check(condition, observed):
+    if not condition:
+        raise AssertionError(f"esperado: {expected}; encontrado: {observed}")
+    log(f"PASS [{stage}] encontrado: {observed}")
+
 
 
 def adb(*args):
-    return subprocess.check_output(["adb", *args])
+    try:
+        return subprocess.check_output(["adb", *args], stderr=subprocess.PIPE, timeout=60)
+    except subprocess.CalledProcessError as exc:
+        message = f"ADB exit={exc.returncode}; args={args}; stderr={exc.stderr.decode(errors='replace')}"
+        log(f"ERROR [INFRASTRUCTURE/adb] {message}")
+        raise
+    except subprocess.TimeoutExpired:
+        log(f"ERROR [INFRASTRUCTURE/adb] timeout: {args}")
+        raise
 
 
 def nodes():
@@ -24,15 +59,17 @@ def nodes():
 
 
 def select(value):
-    for _ in range(7):
+    begin("UI_NAVIGATION", "select", f"rótulo {value!r}")
+    for attempt in range(1, 8):
         try:
             for n in nodes().iter("node"):
                 if value.casefold() in (n.get("text", "").casefold(), n.get("content-desc", "").casefold()):
                     a, b, c, d = map(int, re.findall(r"\d+", n.attrib["bounds"]))
                     adb("shell", "input", "tap", str((a+c)//2), str((b+d)//2))
+                    check(True, f"rótulo {value!r}, tentativa {attempt}")
                     return
-        except (TypeError, ET.ParseError, subprocess.CalledProcessError):
-            pass
+        except (TypeError, ET.ParseError, subprocess.CalledProcessError) as exc:
+            log(f"WAIT [{stage}] tentativa {attempt}: {exc}")
         time.sleep(.5)
     observed = []
     try:
@@ -51,42 +88,55 @@ def replace(value, new, delete_count=0):
 
 
 def result(name, *expected):
+    begin("TARIFF_COVERAGE", name, ", ".join(expected))
     contents = nodes()
     (OUT/f"{name}.xml").write_bytes(ET.tostring(contents, encoding="utf-8"))
     text = "\n".join(n.get("text", "").replace("\u00a0", " ").replace("\u202f", " ") for n in contents.iter("node"))
     for token in expected:
-        assert token in text, (name, token, text)
-    print(f"PASS {name}: {', '.join(expected)}", flush=True)
+        if token not in text:
+            raise AssertionError(f"token ausente: {token!r}; encontrado: {text}")
+    check(True, text)
     select("Voltar")
 
 
 try:
+    begin("INFRASTRUCTURE", "emulator", "serial emulator-*")
+    serial = adb("get-serialno").decode().strip()
+    check(serial.startswith("emulator-"), serial)
+    os.environ["ANDROID_SERIAL"] = serial
+    emulator_ready = True
+    begin("INFRASTRUCTURE", "disable-network", "modo avião ligado, Wi-Fi desligado e nenhuma rede ativa")
     adb("shell", "cmd", "connectivity", "airplane-mode", "enable")
     adb("shell", "svc", "wifi", "disable")
     adb("shell", "svc", "data", "disable")
-    assert adb("shell", "settings", "get", "global", "airplane_mode_on").strip() == b"1"
+    airplane = adb("shell", "settings", "get", "global", "airplane_mode_on").strip()
+    check(airplane == b"1", f"airplane_mode_on={airplane!r}")
     for _ in range(10):
         wifi = adb("shell", "cmd", "wifi", "status").decode()
         connectivity = adb("shell", "dumpsys", "connectivity").decode()
+        (OUT/"wifi-status.txt").write_text(wifi, encoding="utf-8")
+        (OUT/"connectivity.txt").write_text(connectivity, encoding="utf-8")
         default = re.search(r"Active default network:\s*(\S+)", connectivity, re.I)
-        if "wifi is disabled" in wifi.lower() and default and default[1].lower() in ("none", "null"):
+        if re.search(r"wi-?fi is disabled", wifi, re.I) and default and default[1].lower() in ("none", "null"):
             break
         time.sleep(1)
     else:
         raise AssertionError(f"Networks not disabled: {wifi!r}, default={default[1] if default else 'not reported'}")
-    print("PASS rede: modo avião ligado, Wi-Fi desligado e nenhuma rede ativa", flush=True)
+    check(True, f"{wifi.strip()}; default={default[1]}")
+    begin("INFRASTRUCTURE", "install", "APK instalado com Success")
     install = adb("install", "app/build/outputs/apk/debug/app-debug.apk").decode()
-    assert "Success" in install, install
+    check("Success" in install, install)
+    begin("INFRASTRUCTURE", "launch", "Status: ok")
     launched = adb("shell", "am", "start", "-W", "-n", f"{PKG}/br.com.pontopedagio.app.MainActivity").decode()
-    print(launched, flush=True)
-    assert "Status: ok" in launched, launched
+    check("Status: ok" in launched, launched)
     time.sleep(2)
     select("Menu de atendimentos e configurações")
     select("Base nacional de pedágios")
     replace("Praça ou rodovia", "Moreira")
+    begin("TARIFF_COVERAGE", "default-date", "data exibida igual à data local do emulador")
     date_field = next(n.get("text") for n in nodes().iter("node") if re.fullmatch(r"\d{4}-\d\d-\d\d", n.get("text", "")))
     device_now = datetime.fromtimestamp(int(adb("shell", "date", "+%s").strip()), ZoneInfo("America/Sao_Paulo"))
-    assert date_field == device_now.date().isoformat(), (date_field, device_now)
+    check(date_field == device_now.date().isoformat(), f"UI={date_field}; dispositivo={device_now}")
     if date_field != "2026-12-17":
         replace(date_field, "2026-12-17", 10)
     select("Consultar")
@@ -118,8 +168,33 @@ try:
     replace("Caete", "MG-459", 5)
     select("Consultar")
     result("sul-de-minas", "Monte Sião", "MG-459/MG", "Pórtico eletrônico", "Categoria 1 (automóvel): R$ 10,60", "16/11/2026")
-    assert adb("shell", f"run-as {PKG} sh -c 'test ! -e files/national-toll-catalog-v1.snapshot && echo APK-ASSET'").strip() == b"APK-ASSET"
+    begin("OFFLINE_PERSISTENCE", "apk-asset", "APK-ASSET; nenhum snapshot baixado previamente")
+    asset = adb("shell", f"run-as {PKG} sh -c 'test ! -e files/national-toll-catalog-v1.snapshot && echo APK-ASSET'").strip()
+    check(asset == b"APK-ASSET", repr(asset))
+    log("RESULT exit=0; todas as validações executadas")
+except Exception as exc:
+    log(f"FAIL [{stage}] esperado: {expected}; motivo: {type(exc).__name__}: {exc}")
+    log(traceback.format_exc())
+    log(f"RESULT falha; última etapa={stage}")
+    raise
 finally:
-    print(adb("logcat", "-b", "crash", "-d").decode(errors="replace"), flush=True)
-    (OUT/"logcat.txt").write_bytes(adb("logcat", "-d", "-t", "1200"))
-    (OUT/"tela.png").write_bytes(adb("exec-out", "screencap", "-p"))
+    # Collection must neither mask the original error nor touch physical devices.
+    if emulator_ready:
+        for filename, args in (
+            ("crash-logcat.txt", ("logcat", "-b", "crash", "-d")),
+            ("logcat.txt", ("logcat", "-d", "-t", "1200")),
+            ("tela.png", ("exec-out", "screencap", "-p")),
+        ):
+            try:
+                (OUT/filename).write_bytes(adb(*args))
+            except Exception as exc:
+                log(f"WARN [INFRASTRUCTURE/evidence] {filename}: {exc}")
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        try:
+            with open(summary, "a", encoding="utf-8") as handle:
+                handle.write("### QA catálogo offline\n\n```text\n")
+                handle.write("\n".join(LOG.read_text(encoding="utf-8").splitlines()[-35:]))
+                handle.write("\n```\n")
+        except OSError as exc:
+            print(f"WARN não foi possível gravar resumo: {exc}", file=sys.stderr)
