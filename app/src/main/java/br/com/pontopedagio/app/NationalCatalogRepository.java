@@ -9,6 +9,7 @@ import br.com.pontopedagio.core.NationalPlazaCatalog;
 import br.com.pontopedagio.core.NationalTollCatalog;
 import br.com.pontopedagio.core.OfficialFreeFlowCatalog;
 import br.com.pontopedagio.core.OfficialRioSpTariffOverlay;
+import br.com.pontopedagio.core.OfficialAnchietaImigrantesCatalog;
 import java.io.*;
 import java.net.*;
 import javax.net.ssl.HttpsURLConnection;
@@ -35,7 +36,7 @@ public final class NationalCatalogRepository {
 
  public NationalTollCatalog.Catalog load(){
   NationalTollCatalog.Catalog downloaded=loadDownloaded();
-  return downloaded.tolls().isEmpty()?loadBundled():downloaded;
+  return OfficialAnchietaImigrantesCatalog.apply(downloaded.tolls().isEmpty()?loadBundled():downloaded);
  }
  public Optional<NationalCatalogManifest.Snapshot> manifest(){
   return NationalCatalogStorage.loadManifest(new File(context.getFilesDir(),SNAPSHOT).toPath());
@@ -132,6 +133,9 @@ public final class NationalCatalogRepository {
    if(overlay.updated()==0)issues.add("ANTT RioSP: tabela sem correspondência no catálogo local");
   }catch(Exception ex){issues.add("ANTT RioSP: "+shortError(ex));}
 
+  finalCatalog=OfficialAnchietaImigrantesCatalog.apply(finalCatalog);
+  receipts.add(new NationalCatalogManifest.SourceReceipt("ecovias-siga-facil-2026",NationalTollCatalog.SourceKind.OFFICIAL_OPERATOR,
+   OfficialAnchietaImigrantesCatalog.SOURCE,"",true,4,"Locais e tarifas conferidos em 17/12/2026"));
   var finalDiff=NationalCatalogSync.diff(previous,finalCatalog);
   var quality=NationalCatalogQuality.inspect(finalCatalog,now.atZone(ZoneOffset.UTC).toLocalDate());
   var manifest=NationalCatalogManifest.create(finalCatalog,quality,receipts,now);
