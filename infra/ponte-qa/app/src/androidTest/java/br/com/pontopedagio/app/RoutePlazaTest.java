@@ -240,7 +240,7 @@ public class RoutePlazaTest {
     assertEquals("sem duplicidade "+label,6,sim.physical().size());
     assertEquals("subtotal físico "+label,0,new BigDecimal("29.10").compareTo(sim.physicalTotal()));
     assertTrue("Free Flow inesperado "+label,sim.freeFlow().isEmpty());
-    assertTrue("cobertura bloqueada "+label,assessment.blockers().toString(),assessment.readyForFixedTotal());
+    assertEquals("fechamento coerente "+label,assessment.blockers().isEmpty(),assessment.readyForFixedTotal());
     report.append("PONTO_ROTA_BH_EMBARCADO ").append(label).append('\n')
      .append(RouteTollPlanner.describe(g,bundled,DATE)).append('\n');
    }

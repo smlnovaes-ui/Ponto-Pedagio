@@ -102,8 +102,22 @@ public final class MainActivity extends Activity {
  private void label(String s,int size,int color){TextView v=new TextView(this);v.setText(s);v.setTextSize(size);v.setTextColor(color);v.setPadding(0,dp(6),0,dp(6));root.addView(v);}
  private android.graphics.drawable.GradientDrawable rounded(int color,int stroke){var bg=new android.graphics.drawable.GradientDrawable();bg.setColor(color);bg.setCornerRadius(dp(12));if(stroke!=0)bg.setStroke(dp(1),stroke);return bg;}
  private void button(String s,Runnable action){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextSize(15);b.setMinHeight(dp(50));b.setPadding(dp(14),dp(10),dp(14),dp(10));boolean primary=s.startsWith("Confirmar")||s.equals("Continuar")||s.startsWith("Aprovar")||s.startsWith("Compartilhar")||s.equals("Importar extrato");b.setTextColor(primary?Color.WHITE:navy);b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22000000),rounded(primary?navy:Color.WHITE,primary?0:0xffd5dfe9),null));b.setStateListAnimator(null);b.setOnClickListener(v->action.run());var p=new LinearLayout.LayoutParams(-1,-2);p.setMargins(0,dp(5),0,dp(5));root.addView(b,p);}
+ private <T> void catalogTask(java.util.concurrent.Callable<T> work,java.util.function.Consumer<T> done){
+  var progress=new android.app.ProgressDialog(this);progress.setMessage("Consultando o catálogo local…");progress.setCancelable(false);progress.show();
+  new Thread(()->{
+   try{T result=work.call();runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();done.accept(result);});}
+   catch(Exception e){runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();new AlertDialog.Builder(this).setMessage("Não foi possível consultar o catálogo local.").setPositiveButton("OK",null).show();});}
+  }).start();
+ }
  private void nationalCatalogMenu(){
-  var repository=new NationalCatalogRepository(this);
+  catalogTask(()->nationalCatalogMessage(new NationalCatalogRepository(this)),message->{
+   new AlertDialog.Builder(this).setTitle("Base nacional de pedágios").setMessage(message)
+    .setPositiveButton("Atualizar agora",(d,w)->refreshNationalCatalog())
+    .setNeutralButton("Consultar base offline",(d,w)->offlineCatalogLookup())
+    .setNegativeButton("Fechar",null).show();
+  });
+ }
+ private String nationalCatalogMessage(NationalCatalogRepository repository){
   var catalog=repository.load();
   var manifest=repository.manifest().orElse(null);
   String message;
@@ -137,16 +151,18 @@ public final class MainActivity extends Activity {
      "Base em ampliação: resultados com tarifa ausente, duplicidade, Free Flow sem regra ou cobertura incerta ficam bloqueados para PDF final.")+
     "\n\nA base é usada depois para qualquer origem e destino; ela não fica presa às rotas de teste.";
   }
-  new AlertDialog.Builder(this).setTitle("Base nacional de pedágios").setMessage(message)
-   .setPositiveButton("Atualizar agora",(d,w)->refreshNationalCatalog())
-   .setNeutralButton("Consultar base offline",(d,w)->offlineCatalogLookup())
-   .setNegativeButton("Fechar",null).show();
+  return message;
  }
+ private record OfflineCatalogView(br.com.pontopedagio.core.NationalTollCatalog.Catalog catalog,boolean ready){}
  private void offlineCatalogLookup(){
-  var catalog=new NationalCatalogRepository(this).load();
-  var quality=br.com.pontopedagio.core.NationalCatalogQuality.inspect(catalog,LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo")));
+  catalogTask(()->{
+   var catalog=new NationalCatalogRepository(this).load();
+   var quality=br.com.pontopedagio.core.NationalCatalogQuality.inspect(catalog,LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo")));
+   return new OfflineCatalogView(catalog,catalog.nationalCoverage()&&quality.blockers()==0&&quality.duplicateCandidates()==0);
+  },view->showOfflineCatalog(view.catalog(),view.ready()));
+ }
+ private void showOfflineCatalog(br.com.pontopedagio.core.NationalTollCatalog.Catalog catalog,boolean ready){
   LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(dp(20),0,dp(20),0);
-  boolean ready=catalog.nationalCoverage()&&quality.blockers()==0&&quality.duplicateCandidates()==0;
   TextView intro=new TextView(this);intro.setText("Consulta sem internet • "+catalog.tolls().size()+" registros locais. "+
    (ready?"Base nacional conciliada.":"Cobertura em ampliação."));form.addView(intro);
   EditText query=new EditText(this);query.setSingleLine(true);query.setHint("Praça ou rodovia");form.addView(query);
