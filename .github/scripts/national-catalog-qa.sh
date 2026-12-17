@@ -29,10 +29,10 @@ import sys
 import xml.etree.ElementTree as ET
 
 tree = ET.parse(sys.argv[1]).getroot()
-needle = sys.argv[2]
+needle = sys.argv[2].casefold()
 for node in tree.iter("node"):
     texts = (node.attrib.get("text", ""), node.attrib.get("content-desc", ""))
-    if any(needle in value for value in texts):
+    if any(needle in value.casefold() for value in texts):
         values = [int(value) for value in re.findall("[0-9]+", node.attrib.get("bounds", ""))]
         if len(values) == 4:
             print((values[0] + values[2]) // 2, (values[1] + values[3]) // 2)
