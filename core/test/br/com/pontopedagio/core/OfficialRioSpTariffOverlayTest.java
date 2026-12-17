@@ -18,8 +18,10 @@ public class OfficialRioSpTariffOverlayTest {
   String headers="";
   String values="";
   for(int p=1;p<=10;p++)headers+="<th>Praça "+p+"</th>";
+  headers+="<th></th>";
   long[] cents={460,460,460,820,820,1710,1470,490,490,490};
   for(long value:cents)values+="<td>"+String.format(java.util.Locale.ROOT,"%.2f",value/100d).replace('.',',')+"</td>";
+  values+="<td></td>";
   String html="<table><tr>"+headers+"</tr><tr><td>1</td><td>Automóvel, caminhonete e furgão</td><td>2</td><td>Simples</td><td>1,0</td>"+values+"</tr></table>";
   var source=new NationalTollCatalog.Catalog(List.of(
    toll("a","Arujá Sul",204300,new BigDecimal("4.50"),"Praça física"),
