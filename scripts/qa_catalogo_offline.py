@@ -65,13 +65,14 @@ try:
     assert adb("shell", "settings", "get", "global", "airplane_mode_on").strip() == b"1"
     for _ in range(10):
         wifi = adb("shell", "cmd", "wifi", "status").decode()
-        mobile = adb("shell", "settings", "get", "global", "mobile_data").strip()
-        if "Wifi is disabled" in wifi and mobile == b"0":
+        connectivity = adb("shell", "dumpsys", "connectivity").decode()
+        default = re.search(r"Active default network:\s*(\S+)", connectivity, re.I)
+        if "wifi is disabled" in wifi.lower() and default and default[1].lower() in ("none", "null"):
             break
         time.sleep(1)
     else:
-        raise AssertionError(f"Networks not disabled: {wifi!r}, mobile_data={mobile!r}")
-    print("PASS rede: modo avião ligado, Wi-Fi e dados móveis desligados", flush=True)
+        raise AssertionError(f"Networks not disabled: {wifi!r}, default={default[1] if default else 'not reported'}")
+    print("PASS rede: modo avião ligado, Wi-Fi desligado e nenhuma rede ativa", flush=True)
     install = adb("install", "app/build/outputs/apk/debug/app-debug.apk").decode()
     assert "Success" in install, install
     launched = adb("shell", "am", "start", "-W", "-n", f"{PKG}/br.com.pontopedagio.app.MainActivity").decode()
