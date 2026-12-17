@@ -109,7 +109,8 @@ public class RoutePlazaTest {
   var tariffCatalog=NationalTollCatalog.parseTeraserv(tariffRaw,Instant.now(),tariffSource).catalog();
   var officialTariffFile=new File(ctx.getFilesDir(),"riosp-tariffs.html");
   assertTrue("tabela oficial RioSP ausente",officialTariffFile.isFile());
-  String officialTariff=new String(Files.readAllBytes(officialTariffFile.toPath()),StandardCharsets.UTF_8);
+  // A página oficial RioSP declara ISO-8859-1; a atualização do app preserva essa codificação.
+  String officialTariff=new String(Files.readAllBytes(officialTariffFile.toPath()),StandardCharsets.ISO_8859_1);
   var rioSpOverlay=OfficialRioSpTariffOverlay.apply(tariffCatalog,officialTariff,Instant.now());
   assertTrue("tabela oficial RioSP não atualizou as praças esperadas",rioSpOverlay.updated()>=4);
   tariffCatalog=rioSpOverlay.catalog();

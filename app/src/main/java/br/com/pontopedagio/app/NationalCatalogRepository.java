@@ -138,9 +138,13 @@ public final class NationalCatalogRepository {
     byte[] buffer=new byte[8192];int n;
     while((n=in.read(buffer))!=-1){if(out.size()+n>MAX_BYTES)throw new IOException("resposta extensa");out.write(buffer,0,n);}
     if(out.size()==0)throw new IOException("resposta vazia");
-    return out.toString(StandardCharsets.UTF_8);
+    return decode(out.toByteArray(),https.getContentType());
    }
   }finally{https.disconnect();}
+ }
+ private static String decode(byte[] bytes,String contentType){
+  String type=contentType==null?"":contentType.toLowerCase(Locale.ROOT);
+  return new String(bytes,type.contains("iso-8859-1")?StandardCharsets.ISO_8859_1:StandardCharsets.UTF_8);
  }
  private static String shortError(Exception ex){
   String message=ex.getMessage();if(message==null||message.isBlank())return ex.getClass().getSimpleName();
