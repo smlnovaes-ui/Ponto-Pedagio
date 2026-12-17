@@ -48,6 +48,12 @@ public class TollRouteSimulatorTest {
   var wideAssessment=TollRouteSimulator.assess(geometry,wideCandidate,catalog,LocalDate.of(2026,12,17));
   ok(!wideAssessment.readyForFixedTotal());
   ok(wideAssessment.blockers().stream().anyMatch(b->b.contains("Jacareí")));
+  var far=toll("far","Jacareí distante",165100,"-23.304","-46.050","Crescente","8.20");
+  var noLocation=toll("unlocated","Praça sem posição",170000,"","","Crescente","5.00");
+  var uncertain=new NationalTollCatalog.Catalog(List.of(noLocation),Instant.EPOCH,0,Set.of("SP"));
+  ok(TollRouteSimulator.unlocatedOnRoads(geometry,uncertain).size()==1);
+  ok(!TollRouteSimulator.assess(geometry,simulation,uncertain,LocalDate.of(2026,12,17)).readyForFixedTotal());
+  ok(!TollRouteSimulator.hasLocalRoadEvidence(geometry,new TollRouteSimulator.Passage(far,1,4924)));
   var wrongSegment=new OpenRouting.Geometry(points,130000,7200,List.of(
    new RouteRoadHints.Step(Set.of("SP-150"),"SP-150",points,100),
    new RouteRoadHints.Step(Set.of("BR-116"),"BR-116",points.subList(0,2),1)));

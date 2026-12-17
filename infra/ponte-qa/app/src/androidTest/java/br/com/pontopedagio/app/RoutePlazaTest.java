@@ -190,12 +190,35 @@ public class RoutePlazaTest {
    assertTrue("Guararema ausente do banco local",hasPlaza(simulation,"guararema"));
    assertTrue("Arujá ausente do banco local",hasPlaza(simulation,"arujá"));
    assertEquals("tarifa de automóvel ausente na simulação local",0,simulation.physicalWithoutCarTariff());
-   BigDecimal officialExpected=rioSpOverlay.tableTariffs().get(1).add(rioSpOverlay.tableTariffs().get(3)).add(rioSpOverlay.tableTariffs().get(4)).add(rioSpOverlay.tableTariffs().get(6));
-   assertEquals("subtotal local diverge da tabela oficial RioSP",0,officialExpected.compareTo(simulation.physicalTotal()));
+   var saoPauloGeometry=LocalRoutingBridge.trip(2,lorena,saoPaulo,engine::routeRaw,false).outbound().alternatives().get(0);
+   BigDecimal confirmedSum=simulation.physical().stream()
+    .filter(p->TollRouteSimulator.hasLocalRoadEvidence(saoPauloGeometry,p))
+    .map(p->p.toll().verifiedTariff(1,DATE)).filter(Objects::nonNull).reduce(BigDecimal.ZERO,BigDecimal::add);
+   assertEquals("subtotal inclui passagem sem evidência local",0,confirmedSum.compareTo(simulation.physicalTotal()));
    report.append("STATUS PONTO_ROTA_LOCAL_DB_LORENA_SAO_PAULO_OK\n");
 
    // Simulações de ida entre centros municipais: todas usam exclusivamente o catálogo já salvo no aparelho.
    simulateStoredRoute(report,3,"LORENA_SANTOS",lorena,point("Santos","SP",-23.9608,-46.3336),engine,storedCatalog);
+   // Exercise the same bundled catalog used on a fresh install, in both directions.
+   NationalTollCatalog.Catalog bundled;
+   try(InputStream in=ctx.getAssets().open(NationalCatalogStorage.FILE_NAME);ByteArrayOutputStream bytes=new ByteArrayOutputStream()){
+    byte[] buffer=new byte[8192];int read;while((read=in.read(buffer))!=-1)bytes.write(buffer,0,read);
+    bundled=NationalTollCatalog.decode(bytes.toString(StandardCharsets.UTF_8.name()));
+   }
+   assertFalse("catálogo embarcado vazio",bundled.tolls().isEmpty());
+   var santos=point("Santos","SP",-23.9608,-46.3336);
+   var santosTrip=LocalRoutingBridge.trip(7,lorena,santos,engine::routeRaw,true);
+   assertEquals(RouteWorkflow.Status.ROUTE_CANDIDATES,santosTrip.outbound().status());
+   assertEquals(RouteWorkflow.Status.ROUTE_CANDIDATES,santosTrip.inbound().status());
+   for(var leg:List.of(santosTrip.outbound(),santosTrip.inbound())){
+    String label=leg==santosTrip.outbound()?"IDA":"VOLTA";
+    var g=leg.alternatives().get(0);
+    assertFalse("rodovias ausentes "+label,g.roads().isEmpty());
+    report.append("PONTO_ROTA_SANTOS_EMBARCADO ").append(label).append('\n')
+     .append(RouteTollPlanner.describe(g,bundled,DATE)).append('\n');
+    var missing=TollRouteSimulator.unlocatedOnRoads(g,bundled);
+    if(!missing.isEmpty())assertFalse("pontos sem posição liberados "+label,TollRouteSimulator.simulateAndAssess(g,bundled,DATE).readyForFixedTotal());
+   }
    simulateStoredRoute(report,4,"LORENA_POCOS_DE_CALDAS",lorena,point("Poços de Caldas","MG",-21.7875,-46.5614),engine,storedCatalog);
    simulateStoredRoute(report,5,"LORENA_JUIZ_DE_FORA",lorena,point("Juiz de Fora","MG",-21.7642,-43.3503),engine,storedCatalog);
    simulateStoredRoute(report,6,"LORENA_VITORIA_ES",lorena,point("Vitória","ES",-20.3155,-40.3128),engine,storedCatalog);

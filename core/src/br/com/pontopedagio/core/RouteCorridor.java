@@ -82,7 +82,6 @@ public final class RouteCorridor {
   var result=new ArrayList<Candidate>();
   for(var group:ordered){
    var first=group.get(0);var routeDirection=expected.get(first.plaza().road()+"|"+first.plaza().uf());
-   if(routeDirection==null)continue;
    var valid=group.stream().filter(c->charges(c.plaza().direction(),routeDirection)).sorted(Comparator.comparingDouble(Candidate::offset)).toList();
    if(!valid.isEmpty())result.add(valid.get(0));
   }
@@ -91,8 +90,8 @@ public final class RouteCorridor {
 
  private static boolean charges(String raw,Cartografo.Direction direction){
   String value=NationalPlazaCatalog.norm(raw).replace('_',' ').replaceAll("\\s+"," ").strip();
-  boolean both=Set.of("ambos","both","crescente decrescente","decrescente crescente","crescente e decrescente","decrescente e crescente").contains(value);
-  return both||value.equals(direction==Cartografo.Direction.CRESCENTE?"crescente":"decrescente");
+  boolean both=Set.of("ambos","both","bidirecional","bidirectional","dois sentidos","crescente decrescente","decrescente crescente","crescente e decrescente","decrescente e crescente").contains(value);
+  return both||(direction!=null&&value.equals(direction==Cartografo.Direction.CRESCENTE?"crescente":"decrescente"));
  }
 
  private static String siteKey(NationalPlazaCatalog.Plaza p){

@@ -47,8 +47,22 @@ public final class RouteTollPlanner {
    out.append("• ").append(t.name()).append(" — ").append(t.road()).append("/").append(t.uf()).append(" km ").append(km.format(t.kmMeters()/1000d))
     .append(" — ").append(t.carExempt()?"Isento para automóvel":tariff==null?"Tarifa não confirmada":money.format(tariff));
    if(tariff!=null)out.append(" (desde ").append(t.validFrom()).append(")");
+   if(!TollRouteSimulator.hasLocalRoadEvidence(geometry,passage))out.append(" · passagem não confirmada, fora do subtotal");
    out.append(" · ").append(t.direction()).append("\n");
    if(!t.sourceUrl().isBlank())out.append("  Fonte: ").append(t.sourceUrl()).append("\n");
+  }
+  var unlocated=TollRouteSimulator.unlocatedOnRoads(geometry,catalog);
+  if(!unlocated.isEmpty()){
+   out.append("\nCadastros nas mesmas rodovias sem localização confirmada\n");
+   out.append("A passagem por estes pontos ainda precisa ser verificada.\n");
+   for(var t:unlocated.stream().limit(30).toList()){
+    var tariff=t.verifiedTariff(1,day);
+    out.append("• ").append(t.name()).append(" — ").append(t.road()).append("/").append(t.uf())
+     .append(" km ").append(km.format(t.kmMeters()/1000d));
+    if(NationalCatalogQuality.freeFlow(t))out.append(" · Free Flow");
+    out.append(tariff==null?" · tarifa a confirmar":" · referência "+money.format(tariff)).append("\n");
+   }
+   if(unlocated.size()>30)out.append("Mais ").append(unlocated.size()-30).append(" registros no catálogo.\n");
   }
   out.append("\nFree Flow — possíveis passagens\n");
   if(sim.freeFlow().isEmpty())out.append("Nenhum identificado na geometria disponível.\n");

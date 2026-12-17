@@ -50,7 +50,7 @@ public final class TollRouteSimulator {
    if(NationalCatalogQuality.freeFlow(toll)){freeFlow.add(passage);continue;}
    physical.add(passage);
    BigDecimal tariff=toll.verifiedTariff(1,day);
-   if(tariff!=null)total=total.add(tariff);
+   if(tariff!=null){if(hasLocalRoadEvidence(geometry,passage))total=total.add(tariff);}
    else if(!toll.carExempt())missing++;
   }
   // A Free Flow catalog may contain several entry/exit relations for one gantry.
@@ -78,6 +78,9 @@ public final class TollRouteSimulator {
    blockers.add(simulation.physicalWithoutCarTariff()+" praça(s) física(s) sem tarifa de automóvel.");
   if(!simulation.freeFlow().isEmpty())
    blockers.add("Há "+simulation.freeFlow().size()+" pórtico(s) Free Flow; a regra de entrada/saída precisa ser resolvida antes do total final.");
+  var unlocated=unlocatedOnRoads(geometry,catalog);
+  if(!unlocated.isEmpty())
+   blockers.add("Há "+unlocated.size()+" registro(s) nas rodovias da rota sem coordenadas válidas. A passagem precisa ser conferida.");
 
   Set<String> crossed=new HashSet<>();
   for(Passage passage:simulation.physical()){
@@ -94,7 +97,7 @@ public final class TollRouteSimulator {
  }
 
  // Distant, rounded coordinates may discover candidates but never confirm a charge.
- private static boolean hasLocalRoadEvidence(OpenRouting.Geometry geometry,Passage passage){
+ public static boolean hasLocalRoadEvidence(OpenRouting.Geometry geometry,Passage passage){
   if(passage.offset()>MAX_CONFIRMED_OFFSET_METERS)return false;
   var toll=passage.toll();
   try{
@@ -113,6 +116,18 @@ public final class TollRouteSimulator {
    }
   }catch(IllegalArgumentException ignored){ /* No valid coordinate means no confirmation. */ }
   return false;
+ }
+
+ /** Road membership alone is a lead. These records must never enter the charged subtotal. */
+ public static List<NationalTollCatalog.Toll> unlocatedOnRoads(OpenRouting.Geometry geometry,NationalTollCatalog.Catalog catalog){
+  var roads=new HashSet<>(geometry.roads());
+  return catalog.tolls().stream()
+   .filter(t->roads.contains(t.road())&&TollSemantics.active(t)&&!NationalCatalogQuality.nonCharge(t))
+   .filter(t->{
+    var p=new NationalPlazaCatalog.Plaza(t.concession(),t.name(),t.road(),t.uf(),t.kmMeters(),t.municipality(),
+     t.type(),t.direction(),NationalPlazaCatalog.Status.ACTIVE,t.validTo(),null,t.latitude(),t.longitude(),t.retrievedAt());
+    return GeoRouteMatcher.coordinate(p).isEmpty();
+   }).sorted(Comparator.comparing(NationalTollCatalog.Toll::road).thenComparingInt(NationalTollCatalog.Toll::kmMeters)).toList();
  }
 
  private static String key(String name,String road,String uf,int km){

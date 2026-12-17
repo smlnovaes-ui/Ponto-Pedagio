@@ -19,6 +19,7 @@ android {
    // This QA module exercises the core and Valhalla route contract only.
    // Do not pull the production document/OCR stack into the routing test.
    java.srcDirs = ['../../../core/src']
+   assets.srcDirs = ['../../../app/src/main/assets']
    res.srcDirs = ['../../../app/src/main/res']
   }
  }
