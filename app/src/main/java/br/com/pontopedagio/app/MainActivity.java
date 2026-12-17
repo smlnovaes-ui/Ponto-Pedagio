@@ -231,7 +231,7 @@ public final class MainActivity extends Activity {
    });
   }).start();
  }
- private void menu(){String[] options={"Atendimentos salvos","Histórico de PDFs","Novo atendimento","Diagnóstico dos especialistas","Memória de aliases públicos","Serviços de mapas (configuração técnica)","Base nacional de pedágios","Consultar base offline","Simular rota e pedágios"};new AlertDialog.Builder(this).setTitle("Ponto Pedágio").setItems(options,(d,w)->{switch(w){case 0->draftMenu();case 1->historyMenu();case 2->{persist();resetDraft();draftId=java.util.UUID.randomUUID().toString();show();}case 3->specialistDiagnostic();case 4->learningMenu();case 5->routeSettings();case 6->nationalCatalogMenu();case 7->offlineCatalogLookup();case 8->routeTollForm();}}).setNegativeButton("Fechar",null).show();}
+ private void menu(){String[] options={"Atendimentos salvos","Histórico de PDFs","Novo atendimento","Diagnóstico dos especialistas","Memória de aliases públicos","Serviços de mapas (configuração técnica)","Base nacional de pedágios","Consultar base offline","Simular rota e pedágios","Google Routes · teste local"};new AlertDialog.Builder(this).setTitle("Ponto Pedágio").setItems(options,(d,w)->{switch(w){case 0->draftMenu();case 1->historyMenu();case 2->{persist();resetDraft();draftId=java.util.UUID.randomUUID().toString();show();}case 3->specialistDiagnostic();case 4->learningMenu();case 5->routeSettings();case 6->nationalCatalogMenu();case 7->offlineCatalogLookup();case 8->routeTollForm();case 9->googleRoutesForm();}}).setNegativeButton("Fechar",null).show();}
 
  private void routeTollForm(){
   LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(dp(20),0,dp(20),0);
@@ -646,6 +646,81 @@ public final class MainActivity extends Activity {
      new AlertDialog.Builder(this).setTitle("Selecione a identidade pública correta").setItems(names,(a,b)->new AlertDialog.Builder(this).setMessage("Salvar "+value+" como sugestão para "+names[b]+"? A identificação continuará exigindo validação.").setNegativeButton("Cancelar",null).setPositiveButton("Aprovar alias",(x,y)->{try{learning().approve(value,matches.get(b),catalog,true);Toast.makeText(this,"Sugestão registrada.",Toast.LENGTH_LONG).show();}catch(Exception e){Toast.makeText(this,"Sugestão não registrada: verifique conflito, catálogo e formato.",Toast.LENGTH_LONG).show();}}).show()).setNegativeButton("Cancelar",null).show();});
    }catch(Exception e){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())Toast.makeText(this,"Catálogo indisponível.",Toast.LENGTH_LONG).show();});}}).start();
   }).show();
+ }
+ private void googleRoutesForm(){
+  LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
+  EditText origin=new EditText(this),destination=new EditText(this);
+  origin.setSingleLine(true);destination.setSingleLine(true);
+  origin.setHint("Origem, ex. Lorena/SP");destination.setHint("Destino, ex. Santos/SP");
+  form.addView(origin);form.addView(destination);
+  AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Google Routes · teste local")
+   .setMessage("Envia os endereços ao Google pelo servidor local USB. A consulta pode consumir cota da API. Configure o servidor antes de pesquisar.")
+   .setView(form).setNegativeButton("Cancelar",null).setPositiveButton("Consultar ida e volta",null).create();
+  dialog.setOnShowListener(v->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button->{
+   String a=origin.getText().toString().strip(),b=destination.getText().toString().strip();
+   if(a.length()<2||a.length()>250){origin.setError("Informe a origem");return;}
+   if(b.length()<2||b.length()>250){destination.setError("Informe o destino");return;}
+   dialog.dismiss();googleRoutesQuery(a,b);
+  }));dialog.show();
+ }
+ private void googleRoutesQuery(String origin,String destination){
+  var progress=new android.app.ProgressDialog(this);progress.setMessage("Consultando ida e volta no Google…");progress.setCancelable(false);progress.show();
+  new Thread(()->{
+   String message;boolean success=false;
+   java.net.HttpURLConnection connection=null;
+   try{
+    var payload=new org.json.JSONObject().put("origin",origin).put("destination",destination).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    connection=(java.net.HttpURLConnection)new java.net.URL("http://127.0.0.1:8766/round-trip").openConnection();
+    connection.setInstanceFollowRedirects(false);connection.setConnectTimeout(5000);connection.setReadTimeout(65000);
+    connection.setRequestMethod("POST");connection.setDoOutput(true);connection.setRequestProperty("Content-Type","application/json");
+    connection.setFixedLengthStreamingMode(payload.length);
+    try(var out=connection.getOutputStream()){out.write(payload);}
+    int status=connection.getResponseCode();
+    try(var in=status==200?connection.getInputStream():connection.getErrorStream()){
+     if(in==null)throw new java.io.IOException("Resposta vazia");
+     var bytes=new java.io.ByteArrayOutputStream();byte[] buf=new byte[4096];int n;
+     while((n=in.read(buf))!=-1){if(bytes.size()+n>65536)throw new java.io.IOException("Resposta extensa");bytes.write(buf,0,n);}
+     var json=new org.json.JSONObject(bytes.toString("UTF-8"));
+     if(status!=200)message=json.optString("error","Consulta indisponível.");
+     else{
+      message="Estimativas do Google Routes · tarifa sem tag\n\n"+
+       googleLeg("Ida",json.getJSONObject("outbound"))+"\n\n"+
+       googleLeg("Volta",json.getJSONObject("inbound"))+
+       "\n\nValores sujeitos à confirmação oficial. A API não discrimina cada praça nesta resposta.";
+      success=true;
+     }
+    }
+   }catch(Exception e){message="Servidor local indisponível. Inicie o servidor Google Routes e configure o encaminhamento USB na porta 8766. Nenhum valor foi confirmado.";}
+   finally{if(connection!=null)connection.disconnect();}
+   final String result=message;final boolean ok=success;
+   runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();
+    var resultDialog=new AlertDialog.Builder(this).setTitle("Google Routes").setMessage(result).setPositiveButton("Fechar",null);
+    if(ok)resultDialog.setNeutralButton("Abrir Google Maps",(d,w)->{
+     var uri=new android.net.Uri.Builder().scheme("https").authority("www.google.com").path("/maps/dir/")
+      .appendQueryParameter("api","1").appendQueryParameter("origin",origin)
+      .appendQueryParameter("destination",destination).appendQueryParameter("travelmode","driving").build();
+     try{startActivity(new Intent(Intent.ACTION_VIEW,uri));}catch(Exception e){Toast.makeText(this,"Mapa indisponível.",Toast.LENGTH_LONG).show();}
+    });
+    resultDialog.show();
+   });
+  }).start();
+ }
+ private String googleLeg(String label,org.json.JSONObject leg)throws org.json.JSONException{
+  String distance=String.format(Locale.forLanguageTag("pt-BR"),"%.1f km",leg.optDouble("distanceMeters",0)/1000.0);
+  String duration=leg.optString("duration","não informada");
+  if(duration.endsWith("s"))try{duration=String.format(Locale.ROOT,"%.0f min",Double.parseDouble(duration.substring(0,duration.length()-1))/60);}catch(NumberFormatException ignored){}
+  String status=leg.optString("tollStatus");String price="sem indicação de pedágio na resposta";
+  if(status.equals("unknown"))price="pedágio indicado, valor desconhecido";
+  if(status.equals("estimated")){
+   var amounts=leg.getJSONArray("prices");var values=new ArrayList<String>();
+   for(int i=0;i<amounts.length();i++){
+    var item=amounts.getJSONObject(i);
+    var value=new java.math.BigDecimal(item.optString("units","0")).add(java.math.BigDecimal.valueOf(item.optLong("nanos",0),9));
+    values.add(item.optString("currency")+" "+value.setScale(2,java.math.RoundingMode.HALF_UP).toPlainString());
+   }
+   price=String.join(" + ",values);
+  }
+  return label+" · "+distance+" · "+duration+"\nPedágio estimado: "+price;
  }
  private void routeSettings(){
   var prefs=getSharedPreferences("routing",MODE_PRIVATE);
