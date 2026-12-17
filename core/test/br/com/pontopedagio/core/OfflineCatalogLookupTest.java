@@ -26,7 +26,7 @@ public final class OfflineCatalogLookupTest {
     java.util.Map.of("categoria_2",new BigDecimal("34.20")),LocalDate.parse("2026-01-01"),null,
     NationalTollCatalog.SourceKind.OFFICIAL_ANTT,"https://antt.gov.br",p6.retrievedAt());
   check(truckOnly.carTariff()==null&&truckOnly.verifiedTariff(1,date)==null,"Never reuse a truck tariff for a car");
-  check(catalog.tolls().stream().filter(t->t.verifiedTariff(1,date)!=null).count()==27,"27 registros oficiais com tarifa de automóvel");
+  check(catalog.tolls().stream().filter(t->t.verifiedTariff(1,date)!=null).count()==36,"36 registros oficiais com tarifa de automóvel");
   check(NationalTollCatalog.findLocal(catalog,"cambuí","MG").stream().filter(t->t.verifiedTariff(1,date)!=null).count()==1,"Cambuí sem duplicata tarifada");
   var p1=NationalTollCatalog.findLocal(catalog,"Mairiporã","SP").stream().filter(t->t.verifiedTariff(1,date)!=null).toList();
   check(p1.size()==2&&p1.stream().map(NationalTollCatalog.Toll::direction).distinct().count()==2,"P1: duas posições, sentidos distintos");
@@ -36,6 +36,15 @@ public final class OfflineCatalogLookupTest {
   var pocos=NationalTollCatalog.findLocal(catalog,"CMG146","MG").stream().filter(t->t.id().equals("eprsm-pp04")).findFirst().orElseThrow();
   check(pocos.verifiedTariff(1,date).equals(new BigDecimal("10.60")),"Alias rodoviário, estado e vigência");
   check(pocos.verifiedTariff(1,LocalDate.parse("2026-11-15"))==null&&pocos.verifiedTariff(2,date)==null,"Não retroagir vigência ou inferir categoria estadual");
+  var guararema=NationalTollCatalog.findLocal(catalog,"Guararema","SP").stream()
+    .filter(t->t.verifiedTariff(1,date)!=null).toList();
+  check(guararema.stream().filter(t->t.road().equals("BR-116")&&new BigDecimal("4.60").equals(t.verifiedTariff(1,date))).count()==2,
+    "Guararema da Dutra: duas posições com o preço da tarifa oficial");
+  check(guararema.stream().filter(t->t.road().equals("SP-070")&&new BigDecimal("5.70").equals(t.verifiedTariff(1,date))).count()==1,
+    "Não misturar Guararema da Dutra com a SP-070");
+  var itatiaia=NationalTollCatalog.findLocal(catalog,"Itatiaia","RJ");
+  check(itatiaia.stream().filter(t->new BigDecimal("14.70").equals(t.verifiedTariff(1,date))).count()==2,
+    "Tarifa nos dois sentidos sem alterar a posição original do cadastro");
   var nextDay=p6.evidenceDate().plusDays(1);
   check(p6.evidenceDate().equals(date), "A coleta após 00:00 UTC ainda foi em 16/12 no Brasil");
   check(p6.verifiedTariff(1,nextDay)==null&&new BigDecimal("17.10").equals(p6.lastKnownOfficialTariff(1,nextDay)),
