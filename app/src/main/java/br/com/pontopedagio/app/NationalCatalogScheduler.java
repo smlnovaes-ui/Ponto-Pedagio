@@ -20,7 +20,7 @@ public final class NationalCatalogScheduler {
   WorkManager manager=WorkManager.getInstance(app);
   manager.enqueueUniquePeriodicWork("ponto-pedagio-national-catalog",ExistingPeriodicWorkPolicy.KEEP,work);
   if(new NationalCatalogRepository(app).shouldRefresh()){
-   OneTimeWorkRequest initial=new OneTimeWorkRequest.Builder(NationalCatalogRefreshWorker.class).setConstraints(constraints).build();
+   OneTimeWorkRequest initial=new OneTimeWorkRequest.Builder(NationalCatalogRefreshWorker.class).setConstraints(constraints).setInitialDelay(2,TimeUnit.MINUTES).build();
    manager.enqueueUniqueWork("ponto-pedagio-national-catalog-initial",androidx.work.ExistingWorkPolicy.KEEP,initial);
   }
  }
