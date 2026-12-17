@@ -4,6 +4,7 @@ import android.content.Context;
 import br.com.pontopedagio.core.NationalCatalogSync;
 import br.com.pontopedagio.core.NationalPlazaCatalog;
 import br.com.pontopedagio.core.NationalTollCatalog;
+import br.com.pontopedagio.core.OfficialRioSpTariffOverlay;
 import java.io.*;
 import java.net.*;
 import javax.net.ssl.HttpsURLConnection;
@@ -19,7 +20,8 @@ import java.util.*;
 public final class NationalCatalogRepository {
  public static final String PEDAGIO_INFO_URL="https://pedagio.info/api/tarifas?limit=1000&offset=0";
  public static final String TERASERV_URL="https://www.teraserv.com.br/ferramentas/pedagios/pracas.json";
- private static final String SNAPSHOT="national-toll-catalog-v1.snapshot";
+ public static final String SNAPSHOT_FILE="national-toll-catalog-v1.snapshot";
+ private static final String SNAPSHOT=SNAPSHOT_FILE;
  private static final int MAX_BYTES=16_000_000;
  private static final Object REFRESH_LOCK=new Object();
  private final Context context;
@@ -98,15 +100,26 @@ public final class NationalCatalogRepository {
   if(!result.accepted()){
    return report(false,previous,0,0,0,0,0,result.message()+" "+String.join(" | ",issues),now);
   }
+
+  NationalTollCatalog.Catalog finalCatalog=result.catalog();
   try{
-   writeAtomically(result.catalog());
+   String officialRioSp=download(OfficialRioSpTariffOverlay.SOURCE_URL);
+   var overlay=OfficialRioSpTariffOverlay.apply(finalCatalog,officialRioSp,now);
+   finalCatalog=overlay.catalog();
+   audit.add("ANTT RioSP: "+overlay.updated()+" tarifas físicas atualizadas");
+   if(overlay.updated()==0)issues.add("ANTT RioSP: tabela sem correspondência no catálogo local");
+  }catch(Exception ex){issues.add("ANTT RioSP: "+shortError(ex));}
+
+  var finalDiff=NationalCatalogSync.diff(previous,finalCatalog);
+  try{
+   writeAtomically(finalCatalog);
   }catch(IOException ex){
    return report(false,previous,0,0,0,0,0,"Não foi possível gravar a base: "+shortError(ex),now);
   }
   String message=result.message();
   if(!audit.isEmpty())message+=" Auditoria: "+String.join(" | ",audit)+".";
   if(!issues.isEmpty())message+=" Fontes não utilizadas: "+String.join(" | ",issues);
-  return report(true,result.catalog(),result.diff().added(),result.diff().changed(),result.diff().removed(),result.catalog().tolls().size(),Math.toIntExact(result.catalog().withCarTariff()),message,now);
+  return report(true,finalCatalog,finalDiff.added(),finalDiff.changed(),finalDiff.removed(),finalCatalog.tolls().size(),Math.toIntExact(finalCatalog.withCarTariff()),message,now);
  }
 
  private RefreshReport report(boolean accepted,NationalTollCatalog.Catalog c,int added,int changed,int removed,int records,int withTariff,String message,Instant now){

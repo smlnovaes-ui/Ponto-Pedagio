@@ -19,13 +19,37 @@ public final class RouteCorridor {
     if(len>0&&len<=10000){
      double x=GeoRouteMatcher.x(a,coordinate.get()),y=GeoRouteMatcher.y(a,coordinate.get());
      double t=Math.max(0,Math.min(1,(x*dx+y*dy)/(len*len))),off=Math.hypot(x-t*dx,y-t*dy),pos=cumulative+t*len;
-     if(off<=tolerance){if(Double.isNaN(first))first=pos;else if(pos-first>2*tolerance)repeated=true;if(off<best){best=off;along=pos;}}
+     double allowed=effectiveTolerance(p,coordinate.get(),tolerance);
+     if(off<=allowed){if(Double.isNaN(first))first=pos;else if(pos-first>2*allowed)repeated=true;if(off<best){best=off;along=pos;}}
     }
     cumulative+=len;
    }
    if(Double.isFinite(best))out.add(new Candidate(p,along,best,repeated,true));
   }
   out.sort(Comparator.comparingDouble(Candidate::distanceAlong));return List.copyOf(out);
+ }
+
+ /**
+  * Allows for the precision actually published in the national source. ANTT
+  * contains valid coordinates rounded to one or two decimal places; for those
+  * rows, the road and direction checks below remain mandatory.
+  */
+ private static double effectiveTolerance(NationalPlazaCatalog.Plaza plaza,GeoRouteMatcher.Coordinate coordinate,double base){
+  double latitude=coordinateResolution(plaza.latitude(),true,coordinate.lat());
+  double longitude=coordinateResolution(plaza.longitude(),false,coordinate.lat());
+  double published=Math.hypot(latitude,longitude);
+  return Math.max(base,Math.min(12_000d,published));
+ }
+ private static double coordinateResolution(String raw,boolean latitude,double latitudeAtPoint){
+  if(raw==null)return 12_000d;
+  String value=raw.strip().replace(',','.');int point=value.indexOf('.');
+  if(point<0)return 12_000d;
+  int decimals=0;
+  for(int i=point+1;i<value.length()&&Character.isDigit(value.charAt(i));i++)decimals++;
+  if(decimals==0)return 12_000d;
+  double meters=111_195d*Math.pow(10d,-decimals);
+  if(!latitude)meters*=Math.max(.15d,Math.abs(Math.cos(Math.toRadians(latitudeAtPoint))));
+  return meters;
  }
 
  /**

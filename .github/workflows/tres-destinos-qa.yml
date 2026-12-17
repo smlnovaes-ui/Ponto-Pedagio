@@ -52,6 +52,7 @@ jobs:
           ANTT_DATASTORE_API='https://dados.antt.gov.br/api/3/action/datastore_search?resource_id=9aa29243-c54c-4084-bc3d-c44a75c9bd7e&limit=1000'
           ANTT_JSON_URL='https://dados.antt.gov.br/dataset/a7e1e12d-f8e8-40cd-bc1f-57973a4a4a6d/resource/d400debd-8058-4971-9625-8b614b08cf9c/download/dados-dos-praas-de-pedgio.json'
           TERASERV_URL='https://www.teraserv.com.br/ferramentas/pedagios/pracas.json'
+          RIOSP_TARIFF_URL='https://www.gov.br/antt/pt-br/assuntos/rodovias/concessionarias/lista-de-concessoes/ccr-rio-sp/tarifas-de-pedagio'
           : > /tmp/antt-catalog.json
           : > /tmp/antt-catalog-source.txt
           for endpoint in "$ANTT_CSV_URL" "$ANTT_DATASTORE_DUMP" "$ANTT_DATASTORE_API" "$ANTT_JSON_URL" "$TERASERV_URL"; do
@@ -122,6 +123,10 @@ jobs:
           print('Teraserv snapshot:',len(rows),'records',p.stat().st_size,'bytes')
           Path('/tmp/teraserv-catalog-source.txt').write_text(os.environ['TERASERV_URL']+'\n',encoding='utf-8')
           PY
+          curl --fail --location --retry 3 --retry-delay 3 --connect-timeout 20 --max-time 90 \
+            -A 'PontoPedagio-QA/1.0' -H 'Accept: text/html' \
+            "$RIOSP_TARIFF_URL" -o /tmp/riosp-tariffs.html
+          grep -qF '<table' /tmp/riosp-tariffs.html
       - name: Prepare route and plaza engine configuration
         run: |
           python - <<'PY'
@@ -156,6 +161,7 @@ jobs:
             adb shell -T 'run-as br.com.pontopedagio.qa sh -c "cat > files/antt-catalog-source.txt"' < /tmp/antt-catalog-source.txt
             adb shell -T 'run-as br.com.pontopedagio.qa sh -c "cat > files/teraserv-catalog.json"' < /tmp/teraserv-catalog.json
             adb shell -T 'run-as br.com.pontopedagio.qa sh -c "cat > files/teraserv-catalog-source.txt"' < /tmp/teraserv-catalog-source.txt
+            adb shell -T 'run-as br.com.pontopedagio.qa sh -c "cat > files/riosp-tariffs.html"' < /tmp/riosp-tariffs.html
             mkdir -p qa-dist
             adb shell am instrument -w -r -e class br.com.pontopedagio.app.RoutePlazaTest br.com.pontopedagio.qa.test/androidx.test.runner.AndroidJUnitRunner | tee qa-dist/native-result.txt
             adb exec-out run-as br.com.pontopedagio.qa cat files/rota-pracas.txt > qa-dist/rota-pracas.txt
@@ -165,7 +171,7 @@ jobs:
             grep -F "IDA COUNT" qa-dist/rota-pracas.txt
             grep -F "VOLTA COUNT" qa-dist/rota-pracas.txt
             grep -F "STATUS ROUTE_PLAZA_PHYSICAL_100" qa-dist/rota-pracas.txt
-            grep -F "STATUS LORENA_SAO_PAULO_TARIFFS_OK" qa-dist/rota-pracas.txt
+            grep -F "STATUS PONTO_ROTA_LOCAL_DB_LORENA_SAO_PAULO_OK" qa-dist/rota-pracas.txt
             grep -E 'OK \([0-9]+ tests?\)' qa-dist/native-result.txt
       - uses: actions/upload-artifact@v4
         if: always()
