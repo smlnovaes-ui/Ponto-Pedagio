@@ -4,7 +4,9 @@ import java.time.*;
 public final class LocalRouteSmoke {
  public static void main(String[] args)throws Exception{
   Path assets=Path.of(args[0]);
-  var catalog=NationalTollCatalog.decode(Files.readString(assets.resolve("national-toll-catalog-v1.snapshot")));
+  var catalog=BundledCatalog.apply(NationalTollCatalog.decode(Files.readString(assets.resolve("national-toll-catalog-v1.snapshot"))),
+   OfficialArtespLocations.parse(Files.readString(assets.resolve("artesp-locais-v1.tsv"))),
+   Files.readString(assets.resolve("nova381-pedagios-2026-12-17.json")));
   for(String destination: new String[]{"Santos/SP","Belo Horizonte/MG","São Paulo/SP","Poços de Caldas/MG","Juiz de Fora/MG","Vitória/ES"}){
    var trip=LocalRouteCache.roundTrip("Lorena/SP",destination,p->Files.readString(assets.resolve(p))).orElseThrow(
     ()->new IllegalStateException("Rota ausente ou inválida: "+destination));

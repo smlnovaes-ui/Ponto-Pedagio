@@ -9,6 +9,9 @@ public final class NationalCoverageAuditCli {
  public static void main(String[] args)throws Exception{
   if(args.length!=3)throw new IllegalArgumentException("catalogo data pasta_saida");
   var catalog=NationalTollCatalog.decode(Files.readString(Path.of(args[0])));
+  var assets=Path.of(args[0]).toAbsolutePath().getParent();
+  catalog=BundledCatalog.apply(catalog,OfficialArtespLocations.parse(Files.readString(assets.resolve("artesp-locais-v1.tsv"))),
+   Files.readString(assets.resolve("nova381-pedagios-2026-12-17.json")));
   var report=NationalCoverageAudit.inspect(catalog,LocalDate.parse(args[1]));
   var dir=Path.of(args[2]);Files.createDirectories(dir);
   var out=new StringBuilder("prioridade\tuf\trodovia\tkm\tid\tpraca\tconcessao\ttipo\tsituacao\tlocalizacao\tdistancia_lorena_km\tlacunas\tfonte_tarifa_tipo\tfonte_tarifa\n");

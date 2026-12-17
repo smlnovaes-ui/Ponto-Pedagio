@@ -56,9 +56,8 @@ public final class NationalCatalogRepository {
 
  public NationalTollCatalog.Catalog load(){
   NationalTollCatalog.Catalog downloaded=loadDownloaded();
-  var catalog=OfficialMinasTollLocations.apply(VerifiedTollLocations.apply(OfficialAnchietaImigrantesCatalog.apply(downloaded.tolls().isEmpty()?loadBundled():downloaded)));
-  catalog=OfficialRotaBandeirasCatalog.apply(OfficialRioSantosFreeFlow.apply(OfficialReviewedTariffs.apply(catalog),OfficialRioSantosFreeFlow.OBSERVED));
-  return artespLocations().apply(OfficialNova381Catalog.apply(catalog,novaBundled(),OfficialNova381Catalog.SNAPSHOT_AT)).catalog();
+  return br.com.pontopedagio.core.BundledCatalog.apply(
+   downloaded.tolls().isEmpty()?loadBundled():downloaded,artespLocations(),novaBundled());
  }
  private String novaBundled(){
   try(InputStream in=context.getAssets().open("nova381-pedagios-2026-12-17.json")){

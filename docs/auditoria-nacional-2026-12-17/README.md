@@ -1,20 +1,20 @@
 # Auditoria do catálogo Ponto Rota
 
-Conferência do catálogo embarcado em 17/12/2026 para automóvel, com tarifa integral. A auditoria abrange os 445 registros disponíveis, distribuídos por 13 UFs. A presença de uma UF no catálogo não comprova cobertura completa do estado.
+Conferência do catálogo local após aplicar as evidências embarcadas em 17/12/2026 para automóvel, com tarifa integral. A auditoria aplica as mesmas evidências locais usadas pelo aplicativo na primeira abertura. A auditoria abrange os 446 registros disponíveis, distribuídos por 13 UFs. A presença de uma UF no catálogo não comprova cobertura completa do estado.
 
 ## Resultado
 
 | Indicador | Registros |
 | --- | ---: |
-| Ativos com pelo menos uma lacuna | 374 |
-| Com lacuna dentro de 1.000 km de Lorena | 223 |
+| Ativos com pelo menos uma lacuna | 376 |
+| Com lacuna dentro de 1.000 km de Lorena | 225 |
 | Com lacuna e raio indeterminado | 123 |
 | Localização ausente | 94 |
 | Localização arredondada | 29 |
 | Tarifa de automóvel ausente | 64 |
 | Tarifa de automóvel sem confirmação na data | 281 |
-| Regra Free Flow pendente | 107 |
-| Sentido pendente | 134 |
+| Regra Free Flow pendente | 105 |
+| Sentido pendente | 136 |
 
 As categorias de lacunas se sobrepõem. O raio usa distância geodésica a partir de -22,7309, -45,1246. Coordenadas ausentes ou com menos de quatro casas decimais ficam indeterminadas para a classificação do raio. O valor calculado em linha reta não representa distância rodoviária.
 
@@ -32,7 +32,7 @@ As categorias de lacunas se sobrepõem. O raio usa distância geodésica a parti
 
 ## Situação de homologação
 
-A auditoria de cobertura ainda identifica 374 registros ativos com lacunas. Desses, 223 estão dentro do raio de 1.000 km e 123 têm raio indeterminado. O contador legado de bloqueios de tarifa usa critérios diferentes e não representa a cobertura completa. Os 69 bloqueios mencionados anteriormente não podem ser considerados homologados apenas pelo contador legado zerado.
+A auditoria de cobertura ainda identifica 376 registros ativos com lacunas. Desses, 225 estão dentro do raio de 1.000 km e 123 têm raio indeterminado. O contador legado de bloqueios de tarifa usa critérios diferentes e não representa a cobertura completa. Os 69 bloqueios mencionados anteriormente não podem ser considerados homologados apenas pelo contador legado zerado.
 
 ## Arquivos
 
@@ -59,4 +59,4 @@ Execute `sh scripts/audit_national_catalog.sh 2026-12-17` e `sh core/test.sh`. O
 
 A verificação tarifária vale até a data da última observação da fonte. A atualização online aceita tabelas revisadas sem alteração. Uma tabela alterada exige nova conciliação. Acesso HTTP à ANTT retornou 403 neste ambiente, por isso a atualização automática dessas páginas ainda precisa de teste no Android.
 
-O catálogo continua em ampliação. Para Free Flow com cobrança por entrada e saída, é necessário cadastrar a matriz tarifária e a regra de percurso antes de fechar o total. A auditoria de lacunas não prova que todas as cobranças existentes foram inventariadas. A homologação no emulador e os dois workflows remotos permanecem pendentes neste ambiente.
+O catálogo continua em ampliação. Para Free Flow com cobrança por entrada e saída, é necessário cadastrar a matriz tarifária e a regra de percurso antes de fechar o total. A auditoria de lacunas não prova que todas as cobranças existentes foram inventariadas. A homologação em emulador deve ser conferida nos resultados dos workflows de QA.
