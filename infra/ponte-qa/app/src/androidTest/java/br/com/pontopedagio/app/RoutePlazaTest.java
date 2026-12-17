@@ -48,6 +48,26 @@ public class RoutePlazaTest {
   return groups.size();
  }
 
+ private record TariffLeg(int plazas,int withTariff){}
+ private static TariffLeg writeTariffLeg(StringBuilder out,String label,List<RouteCorridor.Candidate> candidates,List<NationalTollCatalog.Toll> tolls){
+  var groups=new LinkedHashMap<String,List<RouteCorridor.Candidate>>();
+  for(var c:candidates)groups.computeIfAbsent(key(c.plaza()),ignored->new ArrayList<>()).add(c);
+  out.append(label).append(" COUNT ").append(groups.size()).append('\n');
+  int n=0,withTariff=0;
+  for(var group:groups.values()){
+   var c=group.get(0);var p=c.plaza();
+   var toll=tolls.stream().filter(t->t.road().equals(p.road())&&t.uf().equals(p.uf())&&t.kmMeters()==p.kmMeters()&&t.name().equals(p.name())).findFirst().orElse(null);
+   String tariff=toll==null||toll.carTariff()==null?"sem tarifa":"R$ "+toll.carTariff().toPlainString();
+   if(toll!=null&&toll.carTariff()!=null)withTariff++;
+   out.append(label).append(" PRACA ").append(++n).append(" | ").append(p.name()).append(" | ").append(p.road())
+    .append(" | km=").append(String.format(Locale.ROOT,"%.3f",p.kmMeters()/1000.0))
+    .append(" | ").append(p.municipality()).append("/").append(p.uf())
+    .append(" | tarifa auto=").append(tariff).append(" | offset=")
+    .append(String.format(Locale.ROOT,"%.1f",c.offset())).append("m\n");
+  }
+  return new TariffLeg(groups.size(),withTariff);
+ }
+
  @Test public void discoversPlazasByRouteLeg() throws Exception {
   var ctx=InstrumentationRegistry.getInstrumentation().getTargetContext();
   var origin=point("Guaratinguetá","SP",-22.8092638,-45.1927257);
@@ -62,6 +82,15 @@ public class RoutePlazaTest {
    ?NationalTollCatalog.toPlazaCatalog(NationalTollCatalog.parseTeraserv(rawCatalog,Instant.now(),catalogSource).catalog())
    :NationalPlazaCatalog.parseOfficialSnapshot(rawCatalog,Instant.now());
   assertFalse("catálogo de praças vazio",catalog.plazas().isEmpty());
+  var tariffSnapshot=new File(ctx.getFilesDir(),"teraserv-catalog.json");
+  assertTrue("catálogo estruturado de tarifas ausente",tariffSnapshot.isFile());
+  var tariffRaw=new String(Files.readAllBytes(tariffSnapshot.toPath()),StandardCharsets.UTF_8);
+  var tariffSourceFile=new File(ctx.getFilesDir(),"teraserv-catalog-source.txt");
+  var tariffSource=tariffSourceFile.isFile()?new String(Files.readAllBytes(tariffSourceFile.toPath()),StandardCharsets.UTF_8).strip():"https://www.teraserv.com.br/ferramentas/pedagios/pracas.json";
+  var tariffCatalog=NationalTollCatalog.parseTeraserv(tariffRaw,Instant.now(),tariffSource).catalog();
+  var tariffPlazas=NationalTollCatalog.toPlazaCatalog(tariffCatalog);
+  assertFalse("catálogo estruturado de tarifas vazio",tariffPlazas.plazas().isEmpty());
+  assertTrue("catálogo estruturado sem tarifa de automóvel",tariffCatalog.withTariff()>0);
 
   var report=new StringBuilder();
   report.append("STATUS ROUTE_PLAZA_QA\n");
@@ -71,6 +100,8 @@ public class RoutePlazaTest {
   report.append("CATALOGO_BYTES ").append(rawCatalog.getBytes(StandardCharsets.UTF_8).length).append('\n');
   report.append("CATALOGO_TIPO ").append(teraserv?"TERASERV_ESTRUTURADO":"ANTT_OFICIAL").append('\n');
   report.append("CATALOGO_PRACAS ").append(catalog.plazas().size()).append('\n');
+  report.append("CATALOGO_TARIFAS_FONTE ").append(tariffSource).append('\n');
+  report.append("CATALOGO_TARIFAS ").append(tariffCatalog.tolls().size()).append(" praças, ").append(tariffCatalog.withTariff()).append(" com tarifa\n");
 
   try(var engine=new Valhalla(new File(ctx.getFilesDir(),"valhalla-test.json").getAbsolutePath())){
    var trip=LocalRoutingBridge.trip(1,origin,destination,engine::routeRaw,true);
@@ -91,6 +122,21 @@ public class RoutePlazaTest {
    assertTrue("nenhuma praça encontrada na ida",idaCount>0);
    assertTrue("nenhuma praça encontrada na volta",voltaCount>0);
    report.append("STATUS ROUTE_PLAZA_PHYSICAL_100\n");
+
+   var lorena=point("Lorena","SP",-22.7309,-45.1246);
+   var saoPaulo=point("São Paulo","SP",-23.5505,-46.6333);
+   var lsp=LocalRoutingBridge.trip(2,lorena,saoPaulo,engine::routeRaw,true);
+   assertEquals(RouteWorkflow.Status.ROUTE_CANDIDATES,lsp.outbound().status());
+   assertEquals(RouteWorkflow.Status.ROUTE_CANDIDATES,lsp.inbound().status());
+   var lspIda=RouteCorridor.discoverPhysical(lsp.outbound().alternatives().get(0),tariffPlazas,DATE,150);
+   var lspVolta=RouteCorridor.discoverPhysical(lsp.inbound().alternatives().get(0),tariffPlazas,DATE,150);
+   var lspIdaStats=writeTariffLeg(report,"LORENA_SP_IDA",lspIda,tariffCatalog.tolls());
+   var lspVoltaStats=writeTariffLeg(report,"LORENA_SP_VOLTA",lspVolta,tariffCatalog.tolls());
+   assertTrue("nenhuma praça encontrada Lorena → São Paulo",lspIdaStats.plazas()>0);
+   assertTrue("nenhuma praça encontrada São Paulo → Lorena",lspVoltaStats.plazas()>0);
+   assertTrue("sem tarifa de automóvel Lorena → São Paulo",lspIdaStats.withTariff()>0);
+   assertTrue("sem tarifa de automóvel São Paulo → Lorena",lspVoltaStats.withTariff()>0);
+   report.append("STATUS LORENA_SAO_PAULO_TARIFFS_OK\n");
   }
 
   Files.write(new File(ctx.getFilesDir(),"rota-pracas.txt").toPath(),
