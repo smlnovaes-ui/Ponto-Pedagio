@@ -230,7 +230,7 @@ try:
     result("nova-381", "Caeté", "Free Flow", "Categoria 1 (automóvel): R$ 16,20", "06/08/2026")
     replace("Caete", "MG-459", 5)
     select("Consultar")
-    result("sul-de-minas", "Monte Sião", "MG-459/MG", "Pórtico eletrônico", "Categoria 1 (automóvel): R$ 10,60", "16/11/2026")
+    result("sul-de-minas", "Monte Sião", "MG-459/MG", "Free Flow", "Categoria 1 (automóvel): R$ 10,60", "16/11/2026")
     begin("OFFLINE_PERSISTENCE", "apk-asset", "APK-ASSET; nenhum snapshot baixado previamente")
     asset = adb("shell", f"run-as {PKG} sh -c 'test ! -e files/national-toll-catalog-v1.snapshot && echo APK-ASSET'").strip()
     check(asset == b"APK-ASSET", repr(asset))
