@@ -15,7 +15,7 @@ collect_debug() {
 trap collect_debug EXIT
 
 dump_ui() {
-  adb exec-out uiautomator dump /dev/tty > "$1"
+  adb exec-out uiautomator dump /dev/tty | sed -n '/<?xml/,/<\/hierarchy>/p' | sed 's#</hierarchy>.*#</hierarchy>#' > "$1"
 }
 
 tap_label() {
