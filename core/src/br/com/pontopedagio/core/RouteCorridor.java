@@ -41,12 +41,12 @@ public final class RouteCorridor {
   return Math.max(base,Math.min(12_000d,published));
  }
  private static double coordinateResolution(String raw,boolean latitude,double latitudeAtPoint){
-  if(raw==null)return 12_000d;
+  if(raw==null)return 0d;
   String value=raw.strip().replace(',','.');int point=value.indexOf('.');
-  if(point<0)return 12_000d;
+  if(point<0)return 0d;
   int decimals=0;
   for(int i=point+1;i<value.length()&&Character.isDigit(value.charAt(i));i++)decimals++;
-  if(decimals==0)return 12_000d;
+  if(decimals==0)return 0d;
   double meters=111_195d*Math.pow(10d,-decimals);
   if(!latitude)meters*=Math.max(.15d,Math.abs(Math.cos(Math.toRadians(latitudeAtPoint))));
   return meters;
