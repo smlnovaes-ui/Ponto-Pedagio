@@ -68,7 +68,7 @@ for attempt in $(seq 1 150); do
 done
 test "$updated" = 1
 cp /tmp/status.xml "$OUT/online-result.xml"
-grep -Eq '[1-9][0-9]* tarifas de referência' "$OUT/online-result.xml"
+grep -Eq '[1-9][0-9]* tarifas de automóvel de referência' "$OUT/online-result.xml"
 tap_label "OK"
 
 adb shell svc wifi disable || true
@@ -83,7 +83,9 @@ tap_label "Menu de atendimentos e configurações"
 tap_label "Base nacional de pedágios"
 dump_ui "$OUT/offline-result.xml"
 grep -Fq "Registros locais:" "$OUT/offline-result.xml"
-grep -Eq 'Tarifas de referência: [1-9][0-9]*' "$OUT/offline-result.xml"
+grep -Eq 'Tarifas de automóvel de referência: [1-9][0-9]*' "$OUT/offline-result.xml"
+grep -Fq 'Recorte prioritário: 1.000 km de Lorena/SP' "$OUT/offline-result.xml"
+grep -Fq 'Sem coordenadas na fonte:' "$OUT/offline-result.xml"
 ! grep -Fq "Nenhuma base local foi instalada ainda." "$OUT/offline-result.xml"
 adb exec-out run-as "$PACKAGE" cat files/national-toll-catalog-v1.snapshot > "$OUT/national-toll-catalog-v1.snapshot"
 test -s "$OUT/national-toll-catalog-v1.snapshot"

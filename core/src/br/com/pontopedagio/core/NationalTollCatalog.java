@@ -57,10 +57,11 @@ public final class NationalTollCatalog {
    if(kmMeters<0)throw new IllegalArgumentException("KM inválido");
   }
   public boolean hasTariff(){return !tariffs.isEmpty();}
+  /** Tarifa cheia de automóvel/passeio. Nunca usa outra categoria como substituta. */
   public BigDecimal carTariff(){
    for(String key:List.of("categoria_1","categoria_1_automovel","1","carro","automovel"))
     if(tariffs.containsKey(key))return tariffs.get(key);
-   return tariffs.values().stream().findFirst().orElse(null);
+   return null;
   }
  }
 
@@ -77,6 +78,34 @@ public final class NationalTollCatalog {
    if(rejected<0)throw new IllegalArgumentException("rejeitados inválidos");
   }
   public long withTariff(){return tolls.stream().filter(Toll::hasTariff).count();}
+  /** Conta somente as praças com tarifa explícita de automóvel/passeio. */
+  public long withCarTariff(){return tolls.stream().filter(t->t.carTariff()!=null).count();}
+  public record RadiusCoverage(int withCoordinates,int withinRadius,int withinRadiusWithCarTariff,int withoutCoordinates){
+   public RadiusCoverage{
+    if(withCoordinates<0||withinRadius<0||withinRadiusWithCarTariff<0||withoutCoordinates<0||withinRadius>withCoordinates||withinRadiusWithCarTariff>withinRadius)
+     throw new IllegalArgumentException("cobertura de raio inválida");
+   }
+  }
+  /**
+   * Mede o recorte geográfico sem ocultar registros que chegaram sem coordenada.
+   * Estes registros continuam no catálogo e podem ser usados por rota/rodovia.
+   */
+  public RadiusCoverage radiusCoverage(double latitude,double longitude,double radiusKm){
+   if(!validLatitude(latitude)||!validLongitude(longitude)||!Double.isFinite(radiusKm)||radiusKm<0)
+    throw new IllegalArgumentException("centro ou raio inválido");
+   int withCoordinates=0,withinRadius=0,withinRadiusWithCarTariff=0,withoutCoordinates=0;
+   for(Toll toll:tolls){
+    Double tollLatitude=parseCoordinateForRadius(toll.latitude(),true);
+    Double tollLongitude=parseCoordinateForRadius(toll.longitude(),false);
+    if(tollLatitude==null||tollLongitude==null){withoutCoordinates++;continue;}
+    withCoordinates++;
+    if(greatCircleKm(latitude,longitude,tollLatitude,tollLongitude)<=radiusKm){
+     withinRadius++;
+     if(toll.carTariff()!=null)withinRadiusWithCarTariff++;
+    }
+   }
+   return new RadiusCoverage(withCoordinates,withinRadius,withinRadiusWithCarTariff,withoutCoordinates);
+  }
   public boolean nationalCoverage(){return coveredUfs.containsAll(ALL_UFS);}
  }
 
@@ -94,6 +123,22 @@ public final class NationalTollCatalog {
 
  private static final Pattern KM=Pattern.compile("(?i)(?:km\\s*)?([0-9]{1,4}(?:[.,][0-9]{1,3})?)");
  private static final Pattern KM_PLUS=Pattern.compile("(?i)([0-9]{1,4})\\s*[+]\\s*([0-9]{1,3})");
+
+ private static boolean validLatitude(double value){return Double.isFinite(value)&&value>=-90d&&value<=90d;}
+ private static boolean validLongitude(double value){return Double.isFinite(value)&&value>=-180d&&value<=180d;}
+ private static Double parseCoordinateForRadius(String raw,boolean latitude){
+  if(raw==null||raw.isBlank())return null;
+  try{
+   double value=Double.parseDouble(raw.strip().replace(',','.'));
+   return latitude?validLatitude(value)?value:null:validLongitude(value)?value:null;
+  }catch(NumberFormatException ignored){return null;}
+ }
+ private static double greatCircleKm(double latitudeA,double longitudeA,double latitudeB,double longitudeB){
+  double latA=Math.toRadians(latitudeA),latB=Math.toRadians(latitudeB);
+  double dLat=latB-latA,dLon=Math.toRadians(longitudeB-longitudeA);
+  double haversine=Math.sin(dLat/2d)*Math.sin(dLat/2d)+Math.cos(latA)*Math.cos(latB)*Math.sin(dLon/2d)*Math.sin(dLon/2d);
+  return 6371.0088d*2d*Math.asin(Math.min(1d,Math.sqrt(haversine)));
+ }
 
  public static ParseResult parsePedagioInfo(String raw,Instant retrievedAt,String sourceUrl){
   Objects.requireNonNull(raw);Objects.requireNonNull(retrievedAt);

@@ -23,6 +23,7 @@ import br.com.pontopedagio.core.AssociationLedger;
 
 public final class MainActivity extends Activity {
  private final int navy=Color.rgb(23,54,93);
+ private static final double LORENA_LATITUDE=-22.7338d, LORENA_LONGITUDE=-45.1243d, PRIORITY_RADIUS_KM=1000d;
  private boolean showExcluded=false; private LinearLayout root; private Intake intake=new Intake();
  private final ArrayList<String> fields=new ArrayList<>(),answers=new ArrayList<>();
  private String pendingShare="",documentKind="",documentUri="",statementText="";
@@ -103,7 +104,21 @@ public final class MainActivity extends Activity {
  private void button(String s,Runnable action){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextSize(15);b.setMinHeight(dp(50));b.setPadding(dp(14),dp(10),dp(14),dp(10));boolean primary=s.startsWith("Confirmar")||s.equals("Continuar")||s.startsWith("Aprovar")||s.startsWith("Compartilhar")||s.equals("Importar extrato");b.setTextColor(primary?Color.WHITE:navy);b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22000000),rounded(primary?navy:Color.WHITE,primary?0:0xffd5dfe9),null));b.setStateListAnimator(null);b.setOnClickListener(v->action.run());var p=new LinearLayout.LayoutParams(-1,-2);p.setMargins(0,dp(5),0,dp(5));root.addView(b,p);}
  private void nationalCatalogMenu(){
   var catalog=new NationalCatalogRepository(this).load();
-  String message=catalog.tolls().isEmpty()?"Nenhuma base local foi instalada ainda.":("Registros locais: "+catalog.tolls().size()+"\nTarifas de referência: "+catalog.withTariff()+"\nUFs cobertas: "+catalog.coveredUfs().size()+"/27\nÚltima coleta: "+catalog.retrievedAt()+"\n\n"+(catalog.nationalCoverage()?"A base precisa confirmar vigência oficial antes de emitir PDF.":"Cobertura parcial: ela localiza candidatas, mas não emite PDF sem confirmar praça, sentido, vigência e valor oficial.")+"\n\nA base é usada depois para qualquer origem e destino; ela não fica presa às rotas de teste.");
+  String message;
+  if(catalog.tolls().isEmpty())message="Nenhuma base local foi instalada ainda.";
+  else{
+   var scope=catalog.radiusCoverage(LORENA_LATITUDE,LORENA_LONGITUDE,PRIORITY_RADIUS_KM);
+   message="Registros locais: "+catalog.tolls().size()+
+    "\nTarifas de automóvel de referência: "+catalog.withCarTariff()+
+    "\nUFs cobertas: "+catalog.coveredUfs().size()+"/27"+
+    "\nÚltima coleta: "+catalog.retrievedAt()+
+    "\n\nRecorte prioritário: 1.000 km de Lorena/SP"+
+    "\nPraças com coordenadas dentro do recorte: "+scope.withinRadius()+
+    "\nCom tarifa de automóvel no recorte: "+scope.withinRadiusWithCarTariff()+
+    "\nSem coordenadas na fonte: "+scope.withoutCoordinates()+" (mantidas na base; não entram na contagem do raio)."+
+    "\n\n"+(catalog.nationalCoverage()?"A base precisa confirmar vigência oficial antes de emitir PDF.":"Cobertura parcial: ela localiza candidatas, mas não emite PDF sem confirmar praça, sentido, vigência e valor oficial.")+
+    "\n\nA base é usada depois para qualquer origem e destino; ela não fica presa às rotas de teste.";
+  }
   new AlertDialog.Builder(this).setTitle("Base nacional de pedágios").setMessage(message).setPositiveButton("Atualizar agora",(d,w)->refreshNationalCatalog()).setNegativeButton("Fechar",null).show();
  }
  private void refreshNationalCatalog(){

@@ -56,7 +56,7 @@ public final class NationalCatalogRepository {
   try{
    String raw=download(TERASERV_URL);
    var parsed=NationalTollCatalog.parseTeraserv(raw,now,TERASERV_URL);
-   audit.add("Teraserv: "+parsed.rawRows()+" linhas, "+parsed.catalog().tolls().size()+" praças, "+parsed.catalog().withTariff()+" com tarifa");
+   audit.add("Teraserv: "+parsed.rawRows()+" linhas, "+parsed.catalog().tolls().size()+" praças, "+parsed.catalog().withCarTariff()+" com tarifa");
    payloads.add(new NationalCatalogSync.Payload("teraserv",NationalTollCatalog.SourceKind.AUXILIARY,TERASERV_URL,raw,NationalCatalogSync.Format.TERASERV));
   }catch(Exception ex){issues.add("Teraserv: "+shortError(ex));}
 
@@ -69,7 +69,7 @@ public final class NationalCatalogRepository {
     String raw=download(pageUrl);
     if(!pageHashes.add(raw.hashCode())){completePages=true;break;}
     var parsed=NationalTollCatalog.parsePedagioInfo(raw,now,pageUrl);
-    audit.add("pedagio.info p."+page+": "+parsed.rawRows()+" linhas, "+parsed.catalog().tolls().size()+" praças, "+parsed.catalog().withTariff()+" com tarifa");
+    audit.add("pedagio.info p."+page+": "+parsed.rawRows()+" linhas, "+parsed.catalog().tolls().size()+" praças, "+parsed.catalog().withCarTariff()+" com tarifa");
     payloads.add(new NationalCatalogSync.Payload("pedagio.info-"+page,NationalTollCatalog.SourceKind.AUXILIARY,pageUrl,raw));
     if(parsed.rawRows()<1000){completePages=true;break;}
    }catch(Exception ex){issues.add("pedagio.info página "+page+": "+shortError(ex));break;}
@@ -106,7 +106,7 @@ public final class NationalCatalogRepository {
   String message=result.message();
   if(!audit.isEmpty())message+=" Auditoria: "+String.join(" | ",audit)+".";
   if(!issues.isEmpty())message+=" Fontes não utilizadas: "+String.join(" | ",issues);
-  return report(true,result.catalog(),result.diff().added(),result.diff().changed(),result.diff().removed(),result.catalog().tolls().size(),Math.toIntExact(result.catalog().withTariff()),message,now);
+  return report(true,result.catalog(),result.diff().added(),result.diff().changed(),result.diff().removed(),result.catalog().tolls().size(),Math.toIntExact(result.catalog().withCarTariff()),message,now);
  }
 
  private RefreshReport report(boolean accepted,NationalTollCatalog.Catalog c,int added,int changed,int removed,int records,int withTariff,String message,Instant now){
