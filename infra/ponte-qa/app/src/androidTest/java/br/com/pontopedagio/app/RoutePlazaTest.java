@@ -205,6 +205,11 @@ public class RoutePlazaTest {
     byte[] buffer=new byte[8192];int read;while((read=in.read(buffer))!=-1)bytes.write(buffer,0,read);
     bundled=NationalTollCatalog.decode(bytes.toString(StandardCharsets.UTF_8.name()));
    }
+   try(InputStream artesp=ctx.getAssets().open("artesp-locais-v1.tsv");
+       InputStream nova=ctx.getAssets().open("nova381-pedagios-2026-12-17.json")){
+    bundled=BundledCatalog.apply(bundled,OfficialArtespLocations.parse(new String(artesp.readAllBytes(),StandardCharsets.UTF_8)),
+     new String(nova.readAllBytes(),StandardCharsets.UTF_8));
+   }
    assertFalse("catálogo embarcado vazio",bundled.tolls().isEmpty());
    var santos=point("Santos","SP",-23.9608,-46.3336);
    var santosTrip=LocalRoutingBridge.trip(7,lorena,santos,engine::routeRaw,true);
@@ -219,6 +224,8 @@ public class RoutePlazaTest {
     assertEquals("praças físicas Lorena/Santos "+label,4,santosSimulation.physical().size());
     assertEquals("subtotal físico "+label,0,new BigDecimal("34.30").compareTo(santosSimulation.physicalTotal()));
     assertEquals("Free Flow Anchieta "+label,0,new BigDecimal("20.30").compareTo(santosSimulation.fixedFreeFlowTotal()));
+    assertEquals("uma passagem Siga Fácil "+label,1,santosSimulation.freeFlow().stream()
+     .filter(p->p.toll().id().startsWith("ecovias-siga-facil-2026-")).count());
     assertEquals("Rodoanel Leste/Sul "+label,2,RodoanelSpmarSections.estimate(g,DATE).size());
     assertFalse("alças pendentes não podem liberar total fixo "+label,assessment.readyForFixedTotal());
     report.append("PONTO_ROTA_SANTOS_EMBARCADO ").append(label).append('\n')
