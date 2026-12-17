@@ -18,6 +18,7 @@ import java.util.*;
  */
 public final class NationalCatalogRepository {
  public static final String PEDAGIO_INFO_URL="https://pedagio.info/api/tarifas?limit=1000&offset=0";
+ public static final String TERASERV_URL="https://www.teraserv.com.br/ferramentas/pedagios/pracas.json";
  private static final String SNAPSHOT="national-toll-catalog-v1.snapshot";
  private static final int MAX_BYTES=16_000_000;
  private static final Object REFRESH_LOCK=new Object();
@@ -51,6 +52,13 @@ public final class NationalCatalogRepository {
   List<NationalCatalogSync.Payload> payloads=new ArrayList<>();
   List<String> issues=new ArrayList<>();
   List<String> audit=new ArrayList<>();
+
+  try{
+   String raw=download(TERASERV_URL);
+   var parsed=NationalTollCatalog.parseTeraserv(raw,now,TERASERV_URL);
+   audit.add("Teraserv: "+parsed.rawRows()+" linhas, "+parsed.catalog().tolls().size()+" praças, "+parsed.catalog().withTariff()+" com tarifa");
+   payloads.add(new NationalCatalogSync.Payload("teraserv",NationalTollCatalog.SourceKind.AUXILIARY,TERASERV_URL,raw,NationalCatalogSync.Format.TERASERV));
+  }catch(Exception ex){issues.add("Teraserv: "+shortError(ex));}
 
   String pageBase=PEDAGIO_INFO_URL.substring(0,PEDAGIO_INFO_URL.indexOf("offset="));
   Set<Integer> pageHashes=new HashSet<>();
