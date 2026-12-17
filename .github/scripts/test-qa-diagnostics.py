@@ -38,11 +38,12 @@ elif args[:3] == ["exec-out", "uiautomator", "dump"]:
             labels = ["Consultando fontes"]
         else:
             tariffs = "0 tarifas de automóvel de referência" if scenario == "zero" else "358 tarifas de automóvel de referência"
-            labels = ["Base nacional atualizada", tariffs, "OK"]
+            labels = ["Base nacional atualizada", tariffs, "Pendências bloqueantes: 0", "OK"]
     else:
         labels = ["Registros locais: 445", "Tarifas de automóvel de referência: 358",
                   "UFs cobertas: 13/27", "Recorte prioritário: 1.000 km de Lorena/SP",
-                  "Sem coordenadas na fonte: 0"]
+                  "Sem coordenadas na fonte: 0", "Pendências bloqueantes: 0",
+                  "Pendências bloqueantes dentro do recorte: 0", "Possíveis duplicidades: 0"]
         if scenario == "empty":
             labels.append("Nenhuma base local foi instalada ainda.")
     print("<?xml version='1.0'?><hierarchy>" + "".join(
@@ -70,11 +71,28 @@ case "$SCENARIO" in
 esac
 echo "BUILD SUCCESSFUL"
 '''
+FAKE_JAVA = r'''#!/usr/bin/env python3
+import sys
+from pathlib import Path
+args = sys.argv[1:]
+if "br.com.pontopedagio.core.NationalCatalogAuditCli" in args:
+    cli = args.index("br.com.pontopedagio.core.NationalCatalogAuditCli")
+    Path(args[cli+6]).write_text("severity\tkind\ttoll_id\tdetail\n")
+    blocked = __import__("os").environ["SCENARIO"] == "blockers"
+    print("manifest_matches=true")
+    print("records=445")
+    print("blockers=" + ("1" if blocked else "0"))
+    print("blockers_within_radius=" + ("1" if blocked else "0"))
+    print("duplicate_candidates=0")
+    sys.exit(2 if blocked else 0)
+sys.exit(0)
+'''
 class Tests(unittest.TestCase):
     def run_fake(self, script, scenario):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
-            for name, contents in (("adb", FAKE_ADB), ("gradle", FAKE_GRADLE), ("sleep", "#!/bin/sh\nexit 0\n")):
+            for name, contents in (("adb", FAKE_ADB), ("gradle", FAKE_GRADLE), ("java", FAKE_JAVA),
+                                   ("rg", "#!/bin/sh\nexit 0\n"), ("sleep", "#!/bin/sh\nexit 0\n")):
                 p = root / name
                 p.write_text(contents)
                 p.chmod(0o755)
@@ -103,6 +121,7 @@ class Tests(unittest.TestCase):
             ("network", "INFRASTRUCTURE/disable-network"),
             ("empty", "OFFLINE_PERSISTENCE/no-empty-catalog"),
             ("checksum", "OFFLINE_PERSISTENCE/national-toll-catalog-v1.snapshot"),
+            ("blockers", "CATALOG_BLOCKERS/snapshot-audit"),
         ):
             with self.subTest(scenario=scenario):
                 rc, log, _, _ = self.run_fake("national-catalog-qa.sh", scenario)

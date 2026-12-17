@@ -60,7 +60,9 @@ public final class RouteCorridor {
   */
  public static List<Candidate> discoverPhysical(OpenRouting.Geometry geometry,NationalPlazaCatalog.Catalog catalog,LocalDate day,double tolerance){
   Objects.requireNonNull(geometry);if(geometry.roads().isEmpty())return List.of();
-  var candidates=discover(geometry,catalog,day,tolerance).stream().filter(c->geometry.roads().contains(c.plaza().road())).toList();
+  var candidates=discover(geometry,catalog,day,tolerance).stream()
+   .filter(c->c.plaza().status()==NationalPlazaCatalog.Status.ACTIVE)
+   .filter(c->geometry.roads().contains(c.plaza().road())).toList();
   if(candidates.isEmpty())return List.of();
   var sites=new LinkedHashMap<String,List<Candidate>>();
   for(var c:candidates)sites.computeIfAbsent(siteKey(c.plaza()),ignored->new ArrayList<>()).add(c);

@@ -152,6 +152,8 @@ done
 
 begin TARIFF_COVERAGE online-tariffs 'quantidade positiva de tarifas de automóvel de referência'
 assert_ui "$OUT/online-result.xml" '[1-9][0-9]* tarifas de automóvel de referência' -Eq
+begin CATALOG_BLOCKERS online-zero-blockers 'Pendências bloqueantes: 0'
+assert_ui "$OUT/online-result.xml" "$expected" -Fq
 begin UI_NAVIGATION dismiss-update 'OK'
 tap_label "$expected"
 
@@ -191,6 +193,12 @@ begin TARIFF_COVERAGE priority-radius 'Recorte prioritário: 1.000 km de Lorena/
 assert_ui "$OUT/offline-result.xml" "$expected" -Fq
 begin TARIFF_COVERAGE missing-coordinates 'Sem coordenadas na fonte:'
 assert_ui "$OUT/offline-result.xml" "$expected" -Fq
+begin CATALOG_BLOCKERS offline-zero-blockers 'Pendências bloqueantes: 0'
+assert_ui "$OUT/offline-result.xml" "$expected" -Fq
+begin CATALOG_BLOCKERS priority-zero-blockers 'Pendências bloqueantes dentro do recorte: 0'
+assert_ui "$OUT/offline-result.xml" "$expected" -Fq
+begin CATALOG_BLOCKERS zero-duplicates 'Possíveis duplicidades: 0'
+assert_ui "$OUT/offline-result.xml" "$expected" -Fq
 begin OFFLINE_PERSISTENCE no-empty-catalog 'mensagem de ausência da base não existe'
 assert_ui "$OUT/offline-result.xml" 'Nenhuma base local foi instalada ainda.' absent
 
@@ -222,6 +230,19 @@ pull_catalog_file() {
 }
 pull_catalog_file national-toll-catalog-v1.snapshot
 pull_catalog_file national-toll-catalog-v1.manifest
+
+begin CATALOG_BLOCKERS snapshot-audit 'snapshot persistido com zero bloqueios no raio de 1.000 km e zero bloqueios nacionais'
+audit_classes="$OUT/audit-classes"
+mkdir -p "$audit_classes"
+java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -d "$audit_classes" $(rg --files core/src core/tool -g '*.java')
+java -cp "$audit_classes" br.com.pontopedagio.core.NationalCatalogAuditCli \
+  "$OUT/national-toll-catalog-v1.snapshot" "$(date -u +%F)" -22.7338 -45.1243 1000 \
+  "$OUT/blockers.tsv" true false "$OUT/national-toll-catalog-v1.manifest" | tee "$OUT/catalog-audit.txt"
+grep -Fqx 'manifest_matches=true' "$OUT/catalog-audit.txt" || fail "$(cat "$OUT/catalog-audit.txt")"
+grep -Fqx 'blockers=0' "$OUT/catalog-audit.txt" || fail "$(cat "$OUT/catalog-audit.txt")"
+grep -Fqx 'blockers_within_radius=0' "$OUT/catalog-audit.txt" || fail "$(cat "$OUT/catalog-audit.txt")"
+grep -Fqx 'duplicate_candidates=0' "$OUT/catalog-audit.txt" || fail "$(cat "$OUT/catalog-audit.txt")"
+pass "$(tr '\n' ' ' < "$OUT/catalog-audit.txt")"
 
 begin TARIFF_COVERAGE national-coverage 'classificar cobertura 27/27 ou parcial, sem confundir com aprovação nacional'
 coverage="$(ui_text "$OUT/offline-result.xml" | grep -oE 'UFs cobertas: [0-9]+/27' || true)"

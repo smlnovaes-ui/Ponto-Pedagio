@@ -18,6 +18,16 @@ public class NationalCatalogManifestTest {
   ok(NationalCatalogManifest.matches(restored,catalog));
   ok(!NationalCatalogManifest.matches(restored,NationalCatalogStorage.empty()));
   ok(restored.shortSummary().contains("1 registros"));
+  var prices=new LinkedHashMap<String,BigDecimal>();
+  prices.put("categoria_9",new BigDecimal("41.40"));prices.put("categoria_2",new BigDecimal("9.20"));prices.put("categoria_1",new BigDecimal("4.60"));
+  var multi=new NationalTollCatalog.Toll("p2","Praça 2","Concessionária","BR-116","SP","Lorena",2000,"-22.7","-45.1","ANTT","Decrescente","Praça física","Ativa",
+   prices,LocalDate.of(2026,1,1),null,NationalTollCatalog.SourceKind.OFFICIAL_ANTT,"https://fonte",Instant.EPOCH);
+  var multiCatalog=new NationalTollCatalog.Catalog(List.of(multi),Instant.EPOCH,0,Set.of("SP"));
+  var encoded=NationalTollCatalog.encode(multiCatalog);
+  var decoded=NationalTollCatalog.decode(encoded);
+  ok(encoded.equals(NationalTollCatalog.encode(decoded)));
+  var multiManifest=NationalCatalogManifest.create(multiCatalog,NationalCatalogQuality.inspect(multiCatalog,LocalDate.of(2026,12,17)),List.of(),Instant.EPOCH);
+  ok(NationalCatalogManifest.matches(multiManifest,decoded));
   System.out.println(n+" verificações do manifesto de catálogo aprovadas");
  }
 }

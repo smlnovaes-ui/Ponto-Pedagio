@@ -60,7 +60,7 @@ public final class NationalPlazaCatalog {
     Status status=switch(norm(v.apply("situacao"))){case "ativo","ativa"->Status.ACTIVE;case "inativo","inativa","desativado","desativada"->Status.INACTIVE;default->Status.UNKNOWN;};
     LocalDate end=readDate(v.apply("data_da_inativacao"));
     if(status==Status.ACTIVE&&end!=null)status=Status.UNKNOWN;
-    String year=v.apply("ano_do_pnv_snv");Integer ref=year.isEmpty()?null:Integer.valueOf(year);
+    String year=v.apply("ano_do_pnv_snv");Integer ref=year.isEmpty()?null:new BigDecimal(year).intValueExact();
     result.add(new Plaza(concession,name,road,uf,km,city,v.apply("tipo_de_pista"),v.apply("sentido"),status,end,ref,v.apply("latitude"),v.apply("longitude"),retrievedAt));
    }catch(RuntimeException ex){rejected++;}
   }

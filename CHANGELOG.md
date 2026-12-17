@@ -1,4 +1,12 @@
 # Histórico
+## 0.0.70 — conciliação dos bloqueios nacionais (17/12/2026)
+- Classificação única para praça física, Free Flow e validador técnico não tarifável; nomes explícitos deixam de gerar tarifa convencional ausente.
+- Conciliação auditável de aliases BR/UF somente com nome, município, km e número de rodovia coincidentes; conflitos de tarifa preservam a base anterior.
+- Contratos encerrados/caducados e dois pontos legados de Viúva Graça são mantidos como históricos inativos, sem ocultar as concessões sucessoras.
+- Isenção de automóveis em Trairão representada como passagem livre, distinta de tarifa monetária de R$ 0.
+- Diagnóstico por raio de 1.000 km de Lorena e gate do snapshot persistido exigem zero bloqueios nacionais, zero no recorte e zero duplicidades.
+- Regressão JVM e testes determinísticos dos caminhos de diagnóstico ampliados; homologação Android executada pela CI.
+
 - QA Ponte: PDF e prévia sem bloco de fontes ou finalidade; evidências verificadas separadamente no artefato de auditoria. Sem mudança no APK estável.
 ## QA Ponte Rio–Niterói (branch experimental, sem alteração do APK estável)
 - Prova instrumentada com fontes do app e biblioteca nativa; corredor oficial e sentido, tarifa e PDF com fontes. Atendimento sintético e bloqueios; resultado condicionado à CI.

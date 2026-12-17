@@ -42,12 +42,13 @@ public final class TollRouteSimulator {
   var plazas=NationalTollCatalog.toPlazaCatalog(catalog);
   for(var candidate:RouteCorridor.discoverPhysical(geometry,plazas,day,baseTolerance)){
    var plaza=candidate.plaza();var toll=byPlaza.get(key(plaza.name(),plaza.road(),plaza.uf(),plaza.kmMeters()));
-   if(toll==null||!seen.add(toll.id()))continue;
+   if(toll==null||NationalCatalogQuality.nonCharge(toll)||!seen.add(toll.id()))continue;
    var passage=new Passage(toll,candidate.distanceAlong(),candidate.offset());
    if(NationalCatalogQuality.freeFlow(toll)){freeFlow.add(passage);continue;}
    physical.add(passage);
    BigDecimal tariff=toll.carTariff();
-   if(tariff==null)missing++;else total=total.add(tariff);
+   if(tariff!=null)total=total.add(tariff);
+   else if(!toll.carExempt())missing++;
   }
   return new Simulation(physical,freeFlow,total,missing);
  }

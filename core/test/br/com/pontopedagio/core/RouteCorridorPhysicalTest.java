@@ -21,6 +21,11 @@ public class RouteCorridorPhysicalTest{
   ok(out.size()==2);ok(out.stream().allMatch(c->NationalPlazaCatalog.norm(c.plaza().direction()).equals("crescente")));
   var back=RouteCorridor.discoverPhysical(reverse,catalog,LocalDate.of(2026,12,16),80);
   ok(back.size()==2);ok(back.stream().allMatch(c->NationalPlazaCatalog.norm(c.plaza().direction()).equals("decrescente")));
+  var inactive=new NationalPlazaCatalog.Plaza("histórica","P1 antiga","BR-116","SP",10000,"Cidade","dupla","Crescente",
+   NationalPlazaCatalog.Status.INACTIVE,LocalDate.of(2025,1,1),2025,"-23","-46.00000",Instant.EPOCH);
+  var withInactive=new NationalPlazaCatalog.Catalog(List.of(inactive,p1,p1Reverse,p2,p2Duplicate,p2Reverse),0,Instant.EPOCH);
+  var activeOnly=RouteCorridor.discoverPhysical(forward,withInactive,LocalDate.of(2026,12,16),80);
+  ok(activeOnly.size()==2);ok(activeOnly.stream().allMatch(c->c.plaza().status()==NationalPlazaCatalog.Status.ACTIVE));
   var anchorLow=plaza("Âncora baixa",9000,"Crescente","-46.03000");
   var anchorHigh=plaza("Âncora alta",12000,"Crescente","-45.97000");
   var single=new NationalPlazaCatalog.Catalog(List.of(p1,p1Reverse,anchorLow,anchorHigh),0,Instant.EPOCH);

@@ -109,26 +109,93 @@ public final class MainActivity extends Activity {
   String message;
   if(catalog.tolls().isEmpty())message="Nenhuma base local foi instalada ainda.";
   else{
+   var today=LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo"));
    var scope=catalog.radiusCoverage(LORENA_LATITUDE,LORENA_LONGITUDE,PRIORITY_RADIUS_KM);
-   var quality=br.com.pontopedagio.core.NationalCatalogQuality.inspect(catalog,LocalDate.now());
+   var quality=br.com.pontopedagio.core.NationalCatalogQuality.inspect(catalog,today);
+   var priority=br.com.pontopedagio.core.NationalCatalogQuality.radiusStatus(catalog,today,LORENA_LATITUDE,LORENA_LONGITUDE,PRIORITY_RADIUS_KM);
    message="Registros locais: "+catalog.tolls().size()+
     "\nTarifas de automóvel de referência: "+catalog.withCarTariff()+
     "\nUFs cobertas: "+catalog.coveredUfs().size()+"/27"+
     "\nÚltima coleta: "+catalog.retrievedAt()+
     "\nVersão local: "+(manifest==null?"sem manifesto validado":manifest.version())+
     "\nIntegridade: "+(manifest==null?"não confirmada":"hash do catálogo confirmado")+
-    "\nPraças físicas: "+quality.physical()+" | Pórticos Free Flow: "+quality.freeFlow()+
+    "\nPraças físicas: "+quality.physical()+" | Registros/regras Free Flow: "+quality.freeFlow()+
+    "\nValidadores técnicos não tarifáveis: "+quality.nonCharge()+" | Isenções de automóvel: "+quality.carExemptions()+
     "\nPendências bloqueantes: "+quality.blockers()+" | Possíveis duplicidades: "+quality.duplicateCandidates()+
     "\n\nRecorte prioritário: 1.000 km de Lorena/SP"+
-    "\nPraças com coordenadas dentro do recorte: "+scope.withinRadius()+
+    "\nRegistros com coordenadas dentro do recorte: "+scope.withinRadius()+
     "\nCom tarifa de automóvel no recorte: "+scope.withinRadiusWithCarTariff()+
+    "\nPendências bloqueantes dentro do recorte: "+priority.blockersWithinRadius()+
+    "\nPendências fora do recorte: "+priority.blockersOutsideRadius()+" | sem coordenadas: "+priority.blockersWithoutCoordinates()+
     "\nSem coordenadas na fonte: "+scope.withoutCoordinates()+" (mantidas na base; não entram na contagem do raio)."+
     "\n\n"+(catalog.nationalCoverage()&&quality.blockers()==0&&quality.duplicateCandidates()==0?
      "Base nacional consistente para simulações; o PDF ainda exige confirmação da rota, do sentido e da vigência da tarifa.":
      "Base em ampliação: resultados com tarifa ausente, duplicidade, Free Flow sem regra ou cobertura incerta ficam bloqueados para PDF final.")+
     "\n\nA base é usada depois para qualquer origem e destino; ela não fica presa às rotas de teste.";
   }
-  new AlertDialog.Builder(this).setTitle("Base nacional de pedágios").setMessage(message).setPositiveButton("Atualizar agora",(d,w)->refreshNationalCatalog()).setNegativeButton("Fechar",null).show();
+  new AlertDialog.Builder(this).setTitle("Base nacional de pedágios").setMessage(message)
+   .setPositiveButton("Atualizar agora",(d,w)->refreshNationalCatalog())
+   .setNeutralButton("Consultar base offline",(d,w)->offlineCatalogLookup())
+   .setNegativeButton("Fechar",null).show();
+ }
+ private void offlineCatalogLookup(){
+  var catalog=new NationalCatalogRepository(this).load();
+  var quality=br.com.pontopedagio.core.NationalCatalogQuality.inspect(catalog,LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo")));
+  LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(dp(20),0,dp(20),0);
+  boolean ready=catalog.nationalCoverage()&&quality.blockers()==0&&quality.duplicateCandidates()==0;
+  TextView intro=new TextView(this);intro.setText("Consulta sem internet • "+catalog.tolls().size()+" registros locais. "+
+   (ready?"Base nacional conciliada.":"Cobertura em ampliação."));form.addView(intro);
+  EditText query=new EditText(this);query.setSingleLine(true);query.setHint("Praça ou rodovia");form.addView(query);
+  EditText uf=new EditText(this);uf.setSingleLine(true);uf.setHint("UF (opcional)");form.addView(uf);
+  EditText day=new EditText(this);day.setSingleLine(true);day.setHint("Data (AAAA-MM-DD)");
+  day.setText(java.time.LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo")).toString());form.addView(day);
+  EditText vehicle=new EditText(this);vehicle.setSingleLine(true);vehicle.setInputType(InputType.TYPE_CLASS_NUMBER);
+  vehicle.setHint("Categoria da tabela (1: automóvel)");vehicle.setText("1");form.addView(vehicle);
+  AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Base nacional de pedágios").setView(form)
+   .setPositiveButton("Consultar",null).setNeutralButton("Atualizar base",(d,w)->refreshNationalCatalog()).setNegativeButton("Fechar",null).create();
+  dialog.setOnShowListener(v->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button->{
+   try{
+    var date=java.time.LocalDate.parse(day.getText().toString().strip());
+    int category=Integer.parseInt(vehicle.getText().toString().strip());
+    if(category<1||category>99)throw new IllegalArgumentException("Informe uma categoria válida");
+    var results=br.com.pontopedagio.core.NationalTollCatalog.findLocal(catalog,query.getText().toString(),uf.getText().toString());
+    showCatalogResults(results,category,date);
+   }catch(java.time.format.DateTimeParseException e){day.setError("Use AAAA-MM-DD");}
+    catch(NumberFormatException e){vehicle.setError("Informe o número da categoria");}
+    catch(IllegalArgumentException e){query.setError(e.getMessage());}
+  }));
+  dialog.show();
+ }
+ private void showCatalogResults(java.util.List<br.com.pontopedagio.core.NationalTollCatalog.Toll> results,int category,java.time.LocalDate date){
+  var pt=new java.util.Locale("pt","BR");
+  var km=new java.text.DecimalFormat("0.###",java.text.DecimalFormatSymbols.getInstance(pt));
+  var money=java.text.NumberFormat.getCurrencyInstance(pt);
+  var fmt=java.time.format.DateTimeFormatter.ofPattern("dd/MM/uuuu");
+  var text=new StringBuilder(results.isEmpty()?"Sem registros nesse filtro. Isso não comprova ausência de pedágio.":"Data consultada: "+fmt.format(date));
+  for(int i=0;i<Math.min(results.size(),60);i++){
+   var t=results.get(i);var tariff=t.verifiedTariff(category,date);boolean exempt=category==1&&t.carExempt();
+   text.append("\n\n").append(t.name()).append(" • ").append(t.road()).append("/").append(t.uf())
+    .append(" km ").append(km.format(t.kmMeters()/1000.0)).append("\n").append(t.municipality())
+    .append(" • ").append(t.concession());
+   if(!t.type().isBlank())text.append(" • ").append(t.type());
+   if(!t.direction().isBlank())text.append(" • Sentido: ").append(t.direction());
+   text.append("\nCategoria ").append(category);
+   if(category==1)text.append(" (automóvel)");
+   text.append(": ").append(exempt?"passagem livre (isenção oficial)":tariff==null?"tarifa não verificada":money.format(tariff));
+   if(tariff==null&&!exempt){
+    var lastKnown=t.lastKnownOfficialTariff(category,date);
+    if(lastKnown!=null)text.append("\nÚltima tarifa oficial conhecida: ").append(money.format(lastKnown))
+     .append(" (fonte consultada em ").append(fmt.format(t.evidenceDate()))
+     .append("). Valor para a data não confirmado.");
+   }
+   if(tariff!=null){
+    text.append("\nVigência: desde ").append(fmt.format(t.validFrom()));
+    if(t.validTo()!=null)text.append(" até ").append(fmt.format(t.validTo()));
+   }
+   if(!t.sourceUrl().isBlank())text.append("\nFonte: ").append(t.regulator().isBlank()?t.sourceKind().name():t.regulator()).append(" • ").append(t.sourceUrl());
+  }
+  if(results.size()>60)text.append("\n\nExibindo 60 registros. Refine o filtro.");
+  new AlertDialog.Builder(this).setTitle("Resultado da consulta local").setMessage(text.toString()).setPositiveButton("Voltar",null).show();
  }
  private void refreshNationalCatalog(){
   var progress=new android.app.ProgressDialog(this);progress.setMessage("Baixando, conciliando e validando a base nacional…");progress.setCancelable(false);progress.show();

@@ -34,20 +34,32 @@ public final class NationalCatalogRepository {
  public NationalCatalogRepository(Context context){this.context=context.getApplicationContext();}
 
  public NationalTollCatalog.Catalog load(){
-  return NationalCatalogStorage.load(new File(context.getFilesDir(),SNAPSHOT).toPath());
+  NationalTollCatalog.Catalog downloaded=loadDownloaded();
+  return downloaded.tolls().isEmpty()?loadBundled():downloaded;
  }
  public Optional<NationalCatalogManifest.Snapshot> manifest(){
   return NationalCatalogStorage.loadManifest(new File(context.getFilesDir(),SNAPSHOT).toPath());
  }
+ private NationalTollCatalog.Catalog loadBundled(){
+  try(InputStream in=context.getAssets().open(SNAPSHOT);ByteArrayOutputStream out=new ByteArrayOutputStream()){
+   byte[] buffer=new byte[8192];int n;
+   while((n=in.read(buffer))!=-1){if(out.size()+n>MAX_BYTES)throw new IOException("snapshot extensa");out.write(buffer,0,n);}
+   var snapshot=NationalTollCatalog.decode(new String(out.toByteArray(),StandardCharsets.UTF_8));
+   return snapshot.rejected()==0?snapshot:empty();
+  }catch(Exception ignored){return empty();}
+ }
+ public NationalTollCatalog.Catalog loadDownloaded(){
+  var file=new File(context.getFilesDir(),SNAPSHOT).toPath();
+  return NationalCatalogStorage.loadManifest(file).isPresent()?NationalCatalogStorage.load(file):empty();
+ }
 
  public boolean shouldRefresh(){
-  NationalTollCatalog.Catalog catalog=load();
+  NationalTollCatalog.Catalog catalog=loadDownloaded();
   return catalog.tolls().isEmpty()||Duration.between(catalog.retrievedAt(),Instant.now()).compareTo(Duration.ofDays(30))>=0;
  }
  public RefreshReport refresh(){
   synchronized(REFRESH_LOCK){return refreshLocked();}
  }
-
  private RefreshReport refreshLocked(){
   Instant now=Instant.now();
   NationalTollCatalog.Catalog previous=load();

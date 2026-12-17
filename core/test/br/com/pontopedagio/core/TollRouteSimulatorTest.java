@@ -63,6 +63,12 @@ public class TollRouteSimulatorTest {
   var portalSimulation=new TollRouteSimulator.Simulation(simulation.physical(),List.of(new TollRouteSimulator.Passage(portal,1,1)),simulation.physicalTotal(),0);
   var portalAssessment=TollRouteSimulator.assess(geometry,portalSimulation,withPortal,LocalDate.of(2026,12,17));
   ok(!portalAssessment.readyForFixedTotal());ok(portalAssessment.blockers().stream().anyMatch(s->s.contains("Free Flow")));
+  var exempt=new NationalTollCatalog.Toll("exempt","Praça com passagem livre","RioSP","BR-116","SP","SP",87000,"-22.93","-45.36","ANTT","Crescente","Praça física","Ativa",
+   Map.of(TollSemantics.CAR_EXEMPTION_MARKER,BigDecimal.ZERO),null,null,NationalTollCatalog.SourceKind.OFFICIAL_OPERATOR,"https://fonte/isencao",Instant.EPOCH);
+  var validator=new NationalTollCatalog.Toll("validator","Validador 7011","RioSP","BR-116","SP","SP",165100,"-23.3","-46.01","ANTT","Crescente","Praça física","Ativa",
+   Map.of(),null,null,NationalTollCatalog.SourceKind.OFFICIAL_ANTT,"https://fonte/validador",Instant.EPOCH);
+  var resolved=TollRouteSimulator.simulate(geometry,new NationalTollCatalog.Catalog(List.of(exempt,validator),Instant.EPOCH,0,Set.of("SP")),LocalDate.of(2026,12,17));
+  ok(resolved.physical().size()==1);ok(resolved.freeFlow().isEmpty());ok(resolved.physicalWithoutCarTariff()==0);ok(resolved.physicalTotal().compareTo(BigDecimal.ZERO)==0);
   System.out.println(n+" verificações da simulação local do catálogo aprovadas");
  }
 }

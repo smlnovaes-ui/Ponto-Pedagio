@@ -74,7 +74,7 @@ public final class OfficialRioSpTariffOverlay {
   if(name.startsWith("itaguai"))return 10;
   return 0;
  }
- private static boolean isFreeFlow(NationalTollCatalog.Toll toll){return NationalPlazaCatalog.norm(toll.type()).equals("free_flow");}
+ private static boolean isFreeFlow(NationalTollCatalog.Toll toll){return TollSemantics.kind(toll)!=TollSemantics.Kind.PHYSICAL;}
  private static boolean isRioSp(NationalTollCatalog.Toll toll){
   String concession=NationalPlazaCatalog.norm(toll.concession()).replace("_","");
   return concession.contains("riosp")||toll.sourceUrl().toLowerCase(Locale.ROOT).contains("ccr-rio-sp");

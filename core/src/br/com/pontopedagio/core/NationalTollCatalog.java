@@ -56,13 +56,35 @@ public final class NationalTollCatalog {
    retrievedAt=retrievedAt==null?Instant.EPOCH:retrievedAt;
    if(kmMeters<0)throw new IllegalArgumentException("KM inválido");
   }
-  public boolean hasTariff(){return !tariffs.isEmpty();}
+  public boolean hasTariff(){return tariffs.keySet().stream().anyMatch(key->!key.equals(TollSemantics.CAR_EXEMPTION_MARKER));}
   /** Tarifa cheia de automóvel/passeio. Nunca usa outra categoria como substituta. */
-  public BigDecimal carTariff(){
-   for(String key:List.of("categoria_1","categoria_1_automovel","1","carro","automovel"))
-    if(tariffs.containsKey(key))return tariffs.get(key);
+  public BigDecimal carTariff(){return categoryTariff(1);}
+  public BigDecimal categoryTariff(int category){
+   if(category<1)return null;
+   var keys=category==1?List.of("categoria_1","categoria_1_automovel","1","carro","automovel"):
+     List.of("categoria_"+category,Integer.toString(category));
+   for(String key:keys)if(tariffs.containsKey(key))return tariffs.get(key);
    return null;
   }
+  public LocalDate evidenceDate(){
+   return retrievedAt.atZone(java.time.ZoneId.of("America/Sao_Paulo")).toLocalDate();
+  }
+  public BigDecimal verifiedTariff(int category,LocalDate date){
+   if(date==null||validFrom==null||date.isBefore(validFrom)||(validTo!=null&&date.isAfter(validTo))
+     ||date.isAfter(evidenceDate())
+     ||sourceUrl.isBlank()||!Set.of(SourceKind.OFFICIAL_ANTT,SourceKind.OFFICIAL_STATE,SourceKind.OFFICIAL_OPERATOR).contains(sourceKind))
+    return null;
+   return categoryTariff(category);
+  }
+  /** Historical reference for the local lookup UI only, never evidence for the requested date. */
+  public BigDecimal lastKnownOfficialTariff(int category,LocalDate date){
+   var collected=evidenceDate();
+   if(date==null||!date.isAfter(collected)||(validTo!=null&&date.isAfter(validTo)))return null;
+   return verifiedTariff(category,collected);
+  }
+  /** Categoria 1 explicitamente livre de cobrança; não é uma tarifa fictícia de R$ 0. */
+  public boolean carExempt(){return TollSemantics.carExempt(this);}
+  public boolean carChargeResolved(){return carTariff()!=null||carExempt();}
  }
 
  public record Catalog(
@@ -168,18 +190,19 @@ public final class NationalTollCatalog {
     builder.regulator=first(row,"orgao_regulador","regulador","esfera");
     builder.direction=first(row,"sentido","direcao","direction");
     builder.type=first(row,"tipo","tipo_de_cobranca","forma_de_cobranca","modalidade");
-    if(builder.type.isBlank())builder.type=containsFreeFlow(builder.name)?"Free Flow":"Praça física";
+    builder.type=TollSemantics.normalizedType(builder.name,builder.type);
     builder.status=first(row,"situacao","status");
     if(builder.status.isBlank())builder.status="Ativa";
     builder.sourceUrl=first(row,"fonte_url","source_url","fonte","url");
     if(builder.sourceUrl.isBlank())builder.sourceUrl=sourceUrl;
-    builder.kind=sourceUrl.contains("pedagio.info")?SourceKind.AUXILIARY:SourceKind.OFFICIAL_OPERATOR;
+    builder.kind=kindFromSource(builder.sourceUrl,sourceUrl.contains("pedagio.info")?SourceKind.AUXILIARY:SourceKind.OFFICIAL_OPERATOR);
     builder.validFrom=readDate(first(row,"vigencia","data_referencia","valid_from","inicio_vigencia"));
     builder.validTo=readDate(first(row,"fim_vigencia","valid_to"));
     String category=category(row);
     BigDecimal tariffValue=readMoney(first(row,"valor_rs","valor","tarifa","preco","price"));
     boolean exempt=truthy(first(row,"isento","exempt"));
-    if(!category.isBlank()&&tariffValue!=null&&!exempt)builder.tariffs.put(category,tariffValue);
+    if(!category.isBlank()&&exempt&&category.equals("categoria_1"))builder.tariffs.put(TollSemantics.CAR_EXEMPTION_MARKER,BigDecimal.ZERO);
+    else if(!category.isBlank()&&tariffValue!=null)builder.tariffs.put(category,tariffValue);
    }catch(RuntimeException ex){rejected++;}
   }
   List<Toll> out=grouped.values().stream().map(Builder::build).toList();
@@ -217,19 +240,22 @@ public final class NationalTollCatalog {
     if(builder.longitude.isBlank()&&!longitude.isBlank())builder.longitude=longitude;
     builder.regulator=first(row,"regulador","orgao_regulador","esfera");
     builder.direction=first(row,"sentido","direcao","direction");
-    builder.type=truthy(first(row,"free_flow","fluxo_livre"))?"Free Flow":"Praça física";
+    builder.type=TollSemantics.normalizedType(builder.name,
+     truthy(first(row,"free_flow","fluxo_livre"))?"Free Flow":"Praça física");
     builder.status=first(row,"situacao","status");
     if(builder.status.isBlank())builder.status="Ativa";
     builder.sourceUrl=first(row,"fonte","fonte_url","source_url","url");
     if(builder.sourceUrl.isBlank())builder.sourceUrl=sourceUrl;
-    builder.kind=SourceKind.AUXILIARY;
+    builder.kind=kindFromSource(builder.sourceUrl,SourceKind.AUXILIARY);
     builder.validFrom=readDate(first(row,"tarifa_data","data_referencia","valid_from","vigencia"));
     Object tariffRows=row.get("tarifas");
     if(tariffRows instanceof List<?> tariffs)for(Object tariffRow:tariffs)if(tariffRow instanceof Map<?,?> tariffMap){
      Map<String,Object> tariff=normalizeMap(tariffMap);
      String category=teraservCategory(tariff);
      BigDecimal amount=readMoney(first(tariff,"valor","valor_rs","tarifa","preco","price"));
-     if(!category.isBlank()&&amount!=null&&!truthy(first(tariff,"isento","exempt")))builder.tariffs.putIfAbsent(category,amount);
+     boolean exempt=truthy(first(tariff,"isento","exempt"));
+     if(category.equals("categoria_1")&&exempt)builder.tariffs.putIfAbsent(TollSemantics.CAR_EXEMPTION_MARKER,BigDecimal.ZERO);
+     else if(!category.isBlank()&&amount!=null)builder.tariffs.putIfAbsent(category,amount);
     }
     BigDecimal car=readMoney(first(row,"tarifa_automovel","tarifa_carro","valor_automovel"));
     if(car!=null)builder.tariffs.put("categoria_1",car);
@@ -258,7 +284,7 @@ public final class NationalTollCatalog {
    rows.add(new Toll(
     identityOf(p.name(),p.road(),p.uf(),p.kmMeters(),p.municipality()),
     p.name(),p.concession(),p.road(),p.uf(),p.municipality(),p.kmMeters(),p.latitude(),p.longitude(),
-    "ANTT",p.direction(),"Praça física",p.status().name(),Map.of(),
+    "ANTT",p.direction(),TollSemantics.normalizedType(p.name(),p.lane()),p.status().name(),Map.of(),
     null,p.deactivation(),SourceKind.OFFICIAL_ANTT,sourceUrl,source.retrievedAt()));
   }
   Set<String> ufs=new LinkedHashSet<>();rows.forEach(t->ufs.add(t.uf()));
@@ -273,9 +299,6 @@ public final class NationalTollCatalog {
    for(Toll incoming:catalog.tolls()){
     String key=identity(incoming);
     Toll existing=merged.get(key);
-    if(existing==null&&freeFlow(incoming))for(var entry:merged.entrySet())if(sameFreeFlowLocation(entry.getValue(),incoming)){
-     key=entry.getKey();existing=entry.getValue();break;
-    }
     if(existing==null){merged.put(key,incoming);continue;}
     Map<String,BigDecimal> tariffs=new LinkedHashMap<>(existing.tariffs());
     tariffs.putAll(incoming.tariffs());
@@ -308,6 +331,26 @@ public final class NationalTollCatalog {
     t.type(),t.direction(),status,t.validTo(),null,t.latitude(),t.longitude(),t.retrievedAt()));
   }
   return new NationalPlazaCatalog.Catalog(rows,catalog.rejected(),catalog.retrievedAt());
+ }
+
+ /** The app's consultation searches existing local records; it never calls a network source. */
+ public static List<Toll> findLocal(Catalog catalog,String text,String uf){
+  String state=clean(uf).toUpperCase(Locale.ROOT);
+  if(!state.isEmpty()&&!ALL_UFS.contains(state))throw new IllegalArgumentException("UF inválida");
+  String term=NationalPlazaCatalog.norm(clean(text));
+  if(term.isEmpty()&&state.isEmpty())throw new IllegalArgumentException("Informe rodovia, praça ou UF");
+  String roadQuery="";
+  try{roadQuery=NationalPlazaCatalog.normalizeRoad(clean(text));}catch(IllegalArgumentException ignored){}
+  if(roadQuery.isEmpty()){
+   var ext=Pattern.compile("(?i)(MGC|CMG)[ -]?([0-9]{1,3})").matcher(clean(text));
+   if(ext.matches())roadQuery=String.format(Locale.ROOT,"MGC-%03d",Integer.parseInt(ext.group(2)));
+  }
+  final String road=roadQuery;
+  return catalog.tolls().stream().filter(t->state.isEmpty()||state.equals(t.uf())).filter(t->
+   term.isEmpty()||(!road.isEmpty()&&road.equals(t.road()))||
+   NationalPlazaCatalog.norm(t.name()+" "+t.municipality()+" "+t.concession()).contains(term))
+   .sorted(Comparator.comparing(Toll::uf).thenComparing(Toll::road).thenComparingInt(Toll::kmMeters))
+   .toList();
  }
 
  public static String identity(Toll toll){return identityOf(toll.name(),toll.road(),toll.uf(),toll.kmMeters(),toll.municipality());}
@@ -418,23 +461,18 @@ public final class NationalTollCatalog {
   try{return LocalDate.parse(v,DateTimeFormatter.ofPattern("dd/MM/uuuu"));}catch(RuntimeException ignored){return null;}
  }
  private static boolean truthy(String value){return Set.of("1","true","sim","yes","isento").contains(NationalPlazaCatalog.norm(value));}
- private static boolean containsFreeFlow(String value){String n=NationalPlazaCatalog.norm(value);return n.contains("free_flow")||n.contains("fluxo_livre");}
- private static String tariffs(Map<String,BigDecimal> values){var out=new StringBuilder();for(var e:values.entrySet()){if(out.length()>0)out.append(',');out.append(e.getKey()).append('=').append(e.getValue().toPlainString());}return out.toString();}
+ private static String tariffs(Map<String,BigDecimal> values){var out=new StringBuilder();for(var e:new TreeMap<>(values).entrySet()){if(out.length()>0)out.append(',');out.append(e.getKey()).append('=').append(e.getValue().toPlainString());}return out.toString();}
  private static Map<String,BigDecimal> parseTariffs(String value){var out=new LinkedHashMap<String,BigDecimal>();for(String part:value.split(",")){int ix=part.indexOf('=');if(ix<=0)continue;try{out.put(part.substring(0,ix),new BigDecimal(part.substring(ix+1)));}catch(RuntimeException ignored){}}return out;}
  private static String b64(String value){return Base64.getEncoder().encodeToString(value.getBytes(StandardCharsets.UTF_8));}
  private static String unb64(String value){return new String(Base64.getDecoder().decode(value),StandardCharsets.UTF_8);}
- private static boolean freeFlow(Toll toll){
-  String type=NationalPlazaCatalog.norm(toll.type());
-  return type.contains("free_flow")||type.contains("fluxo_livre")||type.contains("livre_passagem");
- }
- private static boolean sameFreeFlowLocation(Toll a,Toll b){
-  if(!freeFlow(a)||!freeFlow(b)||!a.road().equals(b.road())||!a.uf().equals(b.uf())||Math.abs(a.kmMeters()-b.kmMeters())>100)return false;
-  String left=NationalPlazaCatalog.norm(a.direction()),right=NationalPlazaCatalog.norm(b.direction());
-  return left.isBlank()||right.isBlank()||left.equals(right)||left.contains("ambos")||right.contains("ambos");
- }
-
  private static String identityOf(String name,String road,String uf,int km,String municipality){return NationalPlazaCatalog.norm(road)+"|"+uf+"|"+km+"|"+NationalPlazaCatalog.norm(name)+"|"+NationalPlazaCatalog.norm(municipality);}
  private static String joinSources(String a,String b){if(a.equals(b)||b.isBlank())return a;if(a.isBlank())return b;return a+" | "+b;}
+ private static SourceKind kindFromSource(String source,SourceKind fallback){
+  String value=source==null?"":source.toLowerCase(Locale.ROOT);
+  if(value.contains("gov.br/antt")||value.contains("dados.antt.gov.br")||value.contains("anttlegis.antt.gov.br"))return SourceKind.OFFICIAL_ANTT;
+  if(value.contains("artesp.sp.gov.br")||value.contains("agergs.rs.gov.br")||value.contains("agepar.pr.gov.br"))return SourceKind.OFFICIAL_STATE;
+  return fallback;
+ }
  private static String prefer(String a,String b){return a==null||a.isBlank()?b:a;}
  private static String clean(String v){return v==null?"":v.strip();}
  private static boolean blank(String v){return v==null||v.isBlank();}

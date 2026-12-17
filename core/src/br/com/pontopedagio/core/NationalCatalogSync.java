@@ -55,6 +55,15 @@ public final class NationalCatalogSync {
    return new Result(false,preserved,new Diff(0,0,0),quality(preserved,now),attempts,"Nenhuma fonte nacional válida; base anterior preservada.");
   }
   var merged=NationalTollCatalog.merge(parsed,now);
+  NationalCatalogReconciler.Result reconciliation;
+  try{reconciliation=NationalCatalogReconciler.reconcile(merged,now);}
+  catch(RuntimeException ex){
+   NationalTollCatalog.Catalog preserved=preserved(previous);
+   String detail=ex.getMessage()==null?ex.getClass().getSimpleName():ex.getMessage();
+   return new Result(false,preserved,new Diff(0,0,0),quality(preserved,now),attempts,
+    "Conciliação nacional rejeitada; base anterior preservada: "+detail);
+  }
+  merged=reconciliation.catalog();
   if(merged.tolls().isEmpty()){
    NationalTollCatalog.Catalog preserved=preserved(previous);
    return new Result(false,preserved,new Diff(0,0,0),quality(preserved,now),attempts,"Catálogo vazio; base anterior preservada.");
@@ -67,7 +76,8 @@ public final class NationalCatalogSync {
   NationalCatalogQuality.Report quality=quality(merged,now);
   String coverage=merged.nationalCoverage()?"cobertura das 27 UFs":"cobertura parcial: "+merged.coveredUfs().size()+"/27 UFs";
   String tariff=merged.withCarTariff()+" tarifas de automóvel de referência";
-  return new Result(true,merged,diff,quality,attempts,"Base aceita: "+merged.tolls().size()+" praças, "+tariff+", "+coverage+". "+quality.summary());
+  return new Result(true,merged,diff,quality,attempts,"Base aceita: "+merged.tolls().size()+" registros, "+tariff+", "+coverage+
+   ". Conciliação: "+reconciliation.summary()+". "+quality.summary());
  }
 
  private static NationalTollCatalog.Catalog withProvenance(NationalTollCatalog.Catalog catalog,Payload payload,Instant now){
