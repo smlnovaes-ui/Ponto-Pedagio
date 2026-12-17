@@ -44,7 +44,10 @@ public final class SourceDiscovery {
   var out=new LinkedHashMap<URI,Link>();for(var a:anchors(directory)){
    if(!allowed(a.uri())||!a.uri().getPath().startsWith(ROOT.getPath()))continue;String rest=a.uri().getPath().substring(ROOT.getPath().length()).replaceFirst("/$","");
    if(!rest.matches("[a-zA-Z0-9_-]+"))continue;
-   String label=norm(a.label());if(!(" "+label+" ").contains(" "+query+" ")&&!label.equals(query))continue;
+   String label=norm(a.label()),compactLabel=label.replace(" ",""),compactQuery=query.replace(" ","");
+   boolean tokenMatch=(" "+label+" ").contains(" "+query+" ")||label.equals(query);
+   boolean compactMatch=compactQuery.length()>=5&&(compactLabel.contains(compactQuery)||compactQuery.contains(compactLabel));
+   if(!tokenMatch&&!compactMatch)continue;
    out.putIfAbsent(a.uri(),new Link(a.label(),a.uri(),Kind.CONCESSION,directory.url(),status(a.label())));
   }return List.copyOf(out.values());
  }
