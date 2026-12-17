@@ -21,17 +21,26 @@ public class NationalTollCatalogTest {
   var liveApi=NationalTollCatalog.parsePedagioInfo(liveApiShape,Instant.EPOCH,"https://pedagio.info/api/tarifas");
   check(liveApi.catalog().tolls().size()==1);check(liveApi.catalog().withTariff()==1);check(liveApi.catalog().tolls().get(0).tariffs().get("categoria_0").equals(new BigDecimal("6.65")));
   String teraserv="{\"versao\":\"2026-12-16\",\"pracas\":["+
-   "{\"praca\":\"P1 - Pedro Canário\",\"uf\":\"ES\",\"rodovia\":\"BR-101\",\"km\":1,\"municipio\":\"Pedro Canário\",\"sentido\":\"Crescente/Decrescente\",\"free_flow\":false,\"concessao\":\"Ecovias Capixaba\",\"regulador\":\"ANTT\",\"tarifa_automovel\":5.2,\"tarifas\":[{\"categoria\":\"1\",\"valor\":5.2},{\"categoria\":\"2\",\"valor\":10.4}],\"tarifa_data\":\"2026-03-02\",\"fonte\":\"https://www.gov.br/antt/\"},"+
+   "{\"praca\":\"P1 - Pedro Canário\",\"uf\":\"ES\",\"rodovia\":\"BR-101\",\"km\":1,\"municipio\":\"Pedro Canário\",\"latitude\":-18.3,\"longitude\":-39.95,\"sentido\":\"Crescente/Decrescente\",\"free_flow\":false,\"concessao\":\"Ecovias Capixaba\",\"regulador\":\"ANTT\",\"tarifa_automovel\":5.2,\"tarifas\":[{\"categoria\":\"1\",\"valor\":5.2},{\"categoria\":\"2\",\"valor\":10.4}],\"tarifa_data\":\"2026-03-02\",\"fonte\":\"https://www.gov.br/antt/\"},"+
    "{\"praca\":\"Free Flow Pelotas\",\"uf\":\"RS\",\"rodovia\":\"BR-116\",\"km\":230.5,\"municipio\":\"Pelotas\",\"free_flow\":true,\"concessao\":\"Ecopistas\",\"regulador\":\"ANTT\",\"tarifa_automovel\":4.5,\"tarifas\":[{\"categoria\":\"Passeio\",\"valor\":4.5}],\"tarifa_data\":\"2026-03-02\",\"fonte\":\"https://www.gov.br/antt/\"}]}";
   var structured=NationalTollCatalog.parseTeraserv(teraserv,Instant.EPOCH,"https://www.teraserv.com.br/ferramentas/pedagios/pracas.json");
   check(structured.rawRows()==2);check(structured.rejected()==0);check(structured.catalog().tolls().size()==2);check(structured.catalog().withTariff()==2);
   var pedro=structured.catalog().tolls().stream().filter(t->t.name().contains("Pedro Canário")).findFirst().orElseThrow();
   check(pedro.carTariff().equals(new BigDecimal("5.20")));check(pedro.tariffs().get("categoria_2").equals(new BigDecimal("10.40")));
+  check(pedro.latitude().equals("-18.3"));check(pedro.longitude().equals("-39.95"));
+  var structuredPlaza=NationalTollCatalog.toPlazaCatalog(structured.catalog()).plazas().stream().filter(p->p.name().contains("Pedro Canário")).findFirst().orElseThrow();
+  check(structuredPlaza.latitude().equals("-18.3"));check(structuredPlaza.longitude().equals("-39.95"));
   check(structured.catalog().tolls().stream().anyMatch(t->t.type().equals("Free Flow")));
   var teraservSync=NationalCatalogSync.synchronize(List.of(new NationalCatalogSync.Payload("teraserv",NationalTollCatalog.SourceKind.AUXILIARY,"https://www.teraserv.com.br/ferramentas/pedagios/pracas.json",teraserv,NationalCatalogSync.Format.TERASERV)),null,Instant.EPOCH);
   check(teraservSync.accepted());check(teraservSync.catalog().withTariff()==2);
   String encoded=NationalTollCatalog.encode(parsed.catalog());var decoded=NationalTollCatalog.decode(encoded);
   check(decoded.tolls().size()==2);check(decoded.tolls().get(0).tariffs().equals(parsed.catalog().tolls().get(0).tariffs()));
+  String[] legacyFields={"legacy","Moreira César","Via A","BR-116","SP","Lorena","32500","ANTT","","Praça física","Ativa","categoria_1=17.10","","","AUXILIARY","https://fonte/a","1970-01-01T00:00:00Z"};
+  StringBuilder legacySnapshot=new StringBuilder("PONTO_PEDAGIO_CATALOGO_V1\\n1970-01-01T00:00:00Z\\n");
+  for(int i=0;i<legacyFields.length;i++){if(i>0)legacySnapshot.append('\\t');legacySnapshot.append(Base64.getEncoder().encodeToString(legacyFields[i].getBytes(java.nio.charset.StandardCharsets.UTF_8)));}
+  legacySnapshot.append('\\n');
+  var decodedLegacy=NationalTollCatalog.decode(legacySnapshot.toString());
+  check(decodedLegacy.tolls().size()==1);check(decodedLegacy.tolls().get(0).latitude().isBlank());check(decodedLegacy.tolls().get(0).carTariff().equals(new BigDecimal("17.10")));
   var old=parsed.catalog();
   String smaller="{\"results\":[{\"rodovia\":\"BR-116\",\"uf\":\"SP\",\"municipio\":\"Lorena\",\"praca\":\"Moreira César\",\"km_m\":\"32.5\",\"categoria_num\":1,\"valor_rs\":\"18,00\"}]}";
   var rejected=NationalCatalogSync.synchronize(List.of(new NationalCatalogSync.Payload("aux",NationalTollCatalog.SourceKind.AUXILIARY,"https://pedagio.info",smaller)),old,Instant.EPOCH);
