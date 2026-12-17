@@ -36,9 +36,9 @@ public class NationalTollCatalogTest {
   String encoded=NationalTollCatalog.encode(parsed.catalog());var decoded=NationalTollCatalog.decode(encoded);
   check(decoded.tolls().size()==2);check(decoded.tolls().get(0).tariffs().equals(parsed.catalog().tolls().get(0).tariffs()));
   String[] legacyFields={"legacy","Moreira César","Via A","BR-116","SP","Lorena","32500","ANTT","","Praça física","Ativa","categoria_1=17.10","","","AUXILIARY","https://fonte/a","1970-01-01T00:00:00Z"};
-  StringBuilder legacySnapshot=new StringBuilder("PONTO_PEDAGIO_CATALOGO_V1\\n1970-01-01T00:00:00Z\\n");
-  for(int i=0;i<legacyFields.length;i++){if(i>0)legacySnapshot.append('\\t');legacySnapshot.append(Base64.getEncoder().encodeToString(legacyFields[i].getBytes(java.nio.charset.StandardCharsets.UTF_8)));}
-  legacySnapshot.append('\\n');
+  StringBuilder legacySnapshot=new StringBuilder("PONTO_PEDAGIO_CATALOGO_V1\n1970-01-01T00:00:00Z\n");
+  for(int i=0;i<legacyFields.length;i++){if(i>0)legacySnapshot.append('\t');legacySnapshot.append(Base64.getEncoder().encodeToString(legacyFields[i].getBytes(java.nio.charset.StandardCharsets.UTF_8)));}
+  legacySnapshot.append('\n');
   var decodedLegacy=NationalTollCatalog.decode(legacySnapshot.toString());
   check(decodedLegacy.tolls().size()==1);check(decodedLegacy.tolls().get(0).latitude().isBlank());check(decodedLegacy.tolls().get(0).carTariff().equals(new BigDecimal("17.10")));
   var old=parsed.catalog();
