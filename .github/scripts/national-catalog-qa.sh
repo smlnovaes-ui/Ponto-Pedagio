@@ -111,9 +111,10 @@ assert_ui() {
   pass "$observed"
 }
 tap_label() {
-  local label="$1" tree="$OUT/tap-$step.xml" point
-  dump_ui "$tree"
-  if ! point="$(python3 - "$tree" "$label" <<'PY'
+  local label="$1" tree="$OUT/tap-$step.xml" point attempt
+  for attempt in $(seq 1 15); do
+    dump_ui "$tree"
+    if point="$(python3 - "$tree" "$label" <<'PYUI'
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -125,16 +126,21 @@ for node in ET.parse(sys.argv[1]).iter("node"):
         if len(values) == 4:
             print((values[0] + values[2]) // 2, (values[1] + values[3]) // 2)
             raise SystemExit(0)
-raise SystemExit("Node not found: " + needle)
-PY
+raise SystemExit(1)
+PYUI
 )"; then
-    fail "rótulo ausente: $label; tela: $(ui_text "$tree")"
-  fi
-  read -r x y <<< "$point"
-  timeout 15 adb shell input tap "$x" "$y"
-  sleep 1
-  pass "rótulo '$label' em ($point)"
+      read -r x y <<< "$point"
+      timeout 15 adb shell input tap "$x" "$y"
+      sleep 1
+      pass "rótulo '$label' em ($point), tentativa=$attempt"
+      return 0
+    fi
+    log "WAIT [UI_NAVIGATION/$step] rótulo '$label' ainda ausente; tentativa=$attempt/15"
+    sleep 2
+  done
+  fail "rótulo ausente: $label; tela: $(ui_text "$tree")"
 }
+
 launch() {
   local result
   result="$(timeout 25 adb shell am start -W -n "$PACKAGE/$ACTIVITY")"

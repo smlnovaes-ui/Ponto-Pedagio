@@ -41,7 +41,10 @@ elif args[:3] == ["exec-out", "uiautomator", "dump"] or args[:2] == ["exec-out",
     elif phase in (1, 5):
         labels = ["Base nacional de pedágios"]
     elif phase == 2:
-        labels = ["Atualizar agora"]
+        delay = Path("label-delay")
+        count = int(delay.read_text()) if delay.exists() else 0
+        delay.write_text(str(count+1))
+        labels = ["Consultando o catálogo local…"] if scenario == "delayed-label" and count < 2 else ["Atualizar agora"]
     elif phase == 3:
         if scenario == "rejected":
             labels = ["Atualização não aplicada", "fonte indisponível"]
@@ -129,6 +132,12 @@ class Tests(unittest.TestCase):
         self.assertEqual(coverage, "partial")
         self.assertIn("RETRY [INFRASTRUCTURE/ui-dump] tentativa=1/5", log)
         self.assertIn("RECOVERED [INFRASTRUCTURE/ui-dump] tentativa=2/5", log)
+
+    def test_wait_for_async_label(self):
+        rc, log, _, coverage = self.run_fake("national-catalog-qa.sh", "delayed-label")
+        self.assertEqual(rc, 0, log)
+        self.assertEqual(coverage, "partial")
+        self.assertIn("WAIT [UI_NAVIGATION/start-update]", log)
 
     def test_file_dump_fallback(self):
         rc, log, _, coverage = self.run_fake("national-catalog-qa.sh", "file-only")
