@@ -4,6 +4,7 @@ import android.content.Context;
 import br.com.pontopedagio.core.NationalCatalogSync;
 import br.com.pontopedagio.core.NationalPlazaCatalog;
 import br.com.pontopedagio.core.NationalTollCatalog;
+import br.com.pontopedagio.core.NationalCatalogStorage;
 import br.com.pontopedagio.core.OfficialRioSpTariffOverlay;
 import java.io.*;
 import java.net.*;
@@ -20,7 +21,7 @@ import java.util.*;
 public final class NationalCatalogRepository {
  public static final String PEDAGIO_INFO_URL="https://pedagio.info/api/tarifas?limit=1000&offset=0";
  public static final String TERASERV_URL="https://www.teraserv.com.br/ferramentas/pedagios/pracas.json";
- public static final String SNAPSHOT_FILE="national-toll-catalog-v1.snapshot";
+ public static final String SNAPSHOT_FILE=NationalCatalogStorage.FILE_NAME;
  private static final String SNAPSHOT=SNAPSHOT_FILE;
  private static final int MAX_BYTES=16_000_000;
  private static final Object REFRESH_LOCK=new Object();
@@ -30,13 +31,7 @@ public final class NationalCatalogRepository {
  public NationalCatalogRepository(Context context){this.context=context.getApplicationContext();}
 
  public NationalTollCatalog.Catalog load(){
-  File file=new File(context.getFilesDir(),SNAPSHOT);
-  if(!file.isFile())return empty();
-  try{
-   if(file.length()>MAX_BYTES)throw new IOException("snapshot extensa");
-   String data=new String(Files.readAllBytes(file.toPath()),StandardCharsets.UTF_8);
-   return NationalTollCatalog.decode(data);
-  }catch(Exception ignored){return empty();}
+  return NationalCatalogStorage.load(new File(context.getFilesDir(),SNAPSHOT).toPath());
  }
 
  public boolean shouldRefresh(){
@@ -128,13 +123,7 @@ public final class NationalCatalogRepository {
  private NationalTollCatalog.Catalog empty(){return new NationalTollCatalog.Catalog(List.of(),Instant.EPOCH,0,Set.of());}
 
  private void writeAtomically(NationalTollCatalog.Catalog catalog)throws IOException{
-  Path dir=context.getFilesDir().toPath();Files.createDirectories(dir);
-  Path target=dir.resolve(SNAPSHOT),tmp=Files.createTempFile(dir,"national-toll-",".tmp");
-  try{
-   Files.write(tmp,NationalTollCatalog.encode(catalog).getBytes(StandardCharsets.UTF_8),StandardOpenOption.TRUNCATE_EXISTING);
-   try{Files.move(tmp,target,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}
-   catch(AtomicMoveNotSupportedException ex){Files.move(tmp,target,StandardCopyOption.REPLACE_EXISTING);}
-  }finally{Files.deleteIfExists(tmp);}
+  NationalCatalogStorage.writeAtomically(new File(context.getFilesDir(),SNAPSHOT).toPath(),catalog);
  }
 
  private static String download(String address)throws IOException{

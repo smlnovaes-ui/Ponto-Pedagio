@@ -69,8 +69,8 @@ public class RoutePlazaTest {
   return new TariffLeg(groups.size(),withTariff);
  }
 
- private static boolean hasPlaza(TollRouteSimulator.Simulation simulation,String normalizedName){
-  return simulation.physical().stream().anyMatch(p->NationalPlazaCatalog.norm(p.toll().name()).contains(normalizedName));
+ private static boolean hasPlaza(TollRouteSimulator.Simulation simulation,String name){
+  return simulation.physical().stream().anyMatch(p->p.toll().name().toLowerCase(Locale.ROOT).contains(name));
  }
 
  private static void writeStoredSimulation(StringBuilder out,TollRouteSimulator.Simulation simulation){
@@ -154,19 +154,18 @@ public class RoutePlazaTest {
    var lsp=LocalRoutingBridge.trip(2,lorena,saoPaulo,engine::routeRaw,true);
    assertEquals(RouteWorkflow.Status.ROUTE_CANDIDATES,lsp.outbound().status());
    assertEquals(RouteWorkflow.Status.ROUTE_CANDIDATES,lsp.inbound().status());
-   var localSnapshot=new File(ctx.getFilesDir(),NationalCatalogRepository.SNAPSHOT_FILE);
-   Files.write(localSnapshot.toPath(),NationalTollCatalog.encode(tariffCatalog).getBytes(StandardCharsets.UTF_8));
-   var database=new NationalCatalogRepository(ctx);
-   var storedCatalog=database.load();
+   var localSnapshot=new File(ctx.getFilesDir(),NationalCatalogStorage.FILE_NAME);
+   NationalCatalogStorage.writeAtomically(localSnapshot.toPath(),tariffCatalog);
+   var storedCatalog=NationalCatalogStorage.load(localSnapshot.toPath());
    assertEquals("catálogo salvo localmente não foi recarregado",tariffCatalog.tolls().size(),storedCatalog.tolls().size());
 
    var simulation=TollRouteSimulator.simulate(lsp.outbound().alternatives().get(0),storedCatalog,DATE);
    writeStoredSimulation(report,simulation);
    assertEquals("a simulação local não retornou as quatro praças da Dutra",4,simulation.physical().size());
-   assertTrue("Moreira César ausente do banco local",hasPlaza(simulation,"moreira_cesar"));
-   assertTrue("Jacareí ausente do banco local",hasPlaza(simulation,"jacarei"));
+   assertTrue("Moreira César ausente do banco local",hasPlaza(simulation,"moreira césar"));
+   assertTrue("Jacareí ausente do banco local",hasPlaza(simulation,"jacareí"));
    assertTrue("Guararema ausente do banco local",hasPlaza(simulation,"guararema"));
-   assertTrue("Arujá ausente do banco local",hasPlaza(simulation,"aruja"));
+   assertTrue("Arujá ausente do banco local",hasPlaza(simulation,"arujá"));
    assertEquals("tarifa de automóvel ausente na simulação local",0,simulation.physicalWithoutCarTariff());
    BigDecimal officialExpected=rioSpOverlay.tableTariffs().get(1).add(rioSpOverlay.tableTariffs().get(3)).add(rioSpOverlay.tableTariffs().get(4)).add(rioSpOverlay.tableTariffs().get(6));
    assertEquals("subtotal local diverge da tabela oficial RioSP",0,officialExpected.compareTo(simulation.physicalTotal()));
