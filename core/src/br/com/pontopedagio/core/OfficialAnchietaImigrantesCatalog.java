@@ -7,13 +7,13 @@ import java.util.*;
 /** Siga Fácil replaces the two physical tolls from 1 December 2026. */
 public final class OfficialAnchietaImigrantesCatalog {
  private OfficialAnchietaImigrantesCatalog(){}
- public static final String SOURCE="https://www.ecoviasimigrantes.com.br/noticias/releases-institucionais/pedagio-eletronico-comeca-a-operar-no-sistema-anchieta-imigrantes-a-0h-de-1o-de-dezembro-267057";
+ public static final String SOURCE="https://www.ecoviasimigrantes.com.br/servicos/tarifas-pedagio";
  private static final LocalDate START=LocalDate.of(2026,12,1);
  // Date of the source verification. A later date requires renewed tariff evidence.
  private static final Instant VERIFIED=Instant.parse("2026-12-17T16:00:00Z");
  private record Site(String road,int km,String direction){}
  private static final List<Site> SITES=List.of(new Site("SP-150",33000,"Litoral"),new Site("SP-150",33000,"Capital"),
-  new Site("SP-160",29000,"Litoral"),new Site("SP-160",37000,"Capital"));
+  new Site("SP-160",29300,"Litoral"),new Site("SP-160",37300,"Capital"));
 
  public static NationalTollCatalog.Catalog apply(NationalTollCatalog.Catalog catalog){
   Objects.requireNonNull(catalog);var rows=new ArrayList<NationalTollCatalog.Toll>();
@@ -34,7 +34,7 @@ public final class OfficialAnchietaImigrantesCatalog {
    String id="ecovias-siga-facil-2026-"+s.road()+"-"+s.direction();
    if(!ids.add(id))continue;
    // The operator publishes kilometre markers, without precise coordinates.
-   rows.add(new NationalTollCatalog.Toll(id,"Siga Fácil km "+s.km()/1000+" sentido "+s.direction(),"Ecovias Imigrantes",
+   rows.add(new NationalTollCatalog.Toll(id,"Siga Fácil km "+(s.km()%1000==0?Integer.toString(s.km()/1000):String.format(Locale.ROOT,"%d+%03d",s.km()/1000,s.km()%1000))+" sentido "+s.direction(),"Ecovias Imigrantes",
     s.road(),"SP","",s.km(),"","","ARTESP",s.direction(),"Free Flow","Ativa",Map.of("categoria_1",new BigDecimal("20.30")),
     START,null,NationalTollCatalog.SourceKind.OFFICIAL_OPERATOR,SOURCE,VERIFIED));
   }
