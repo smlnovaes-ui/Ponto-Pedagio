@@ -51,20 +51,20 @@ jobs:
               target="$1"
               adb exec-out uiautomator dump /dev/tty > /tmp/ui.xml
               point=$(python3 - "$target" <<'PY'
-import re, sys, xml.etree.ElementTree as ET
-needle = sys.argv[1]
-root = ET.parse("/tmp/ui.xml").getroot()
-for node in root.iter("node"):
-    values = [node.attrib.get("text", ""), node.attrib.get("content-desc", "")]
-    if any(needle in value for value in values):
-        match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
-        if match:
-            x1, y1, x2, y2 = map(int, match.groups())
-            print((x1+x2)//2, (y1+y2)//2)
-            raise SystemExit(0)
-raise SystemExit("Node not found: " + needle)
-PY
-)
+            import re, sys, xml.etree.ElementTree as ET
+            needle = sys.argv[1]
+            root = ET.parse("/tmp/ui.xml").getroot()
+            for node in root.iter("node"):
+                values = [node.attrib.get("text", ""), node.attrib.get("content-desc", "")]
+                if any(needle in value for value in values):
+                    match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
+                    if match:
+                        x1, y1, x2, y2 = map(int, match.groups())
+                        print((x1+x2)//2, (y1+y2)//2)
+                        raise SystemExit(0)
+            raise SystemExit("Node not found: " + needle)
+            PY
+            )
               adb shell input tap $point
               sleep 1
             }
