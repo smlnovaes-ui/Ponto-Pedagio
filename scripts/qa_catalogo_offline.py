@@ -66,6 +66,7 @@ def select(value):
                 if value.casefold() in (n.get("text", "").casefold(), n.get("content-desc", "").casefold()):
                     a, b, c, d = map(int, re.findall(r"\d+", n.attrib["bounds"]))
                     adb("shell", "input", "tap", str((a+c)//2), str((b+d)//2))
+                    time.sleep(1)
                     check(True, f"rótulo {value!r}, tentativa {attempt}")
                     return
         except (TypeError, ET.ParseError, subprocess.CalledProcessError) as exc:
@@ -133,12 +134,16 @@ try:
     select("Menu de atendimentos e configurações")
     select("Base nacional de pedágios")
     begin("CATALOG_BLOCKERS", "seed-zero", "zero bloqueios nacionais, zero no raio e zero duplicidades")
-    seed_text = "\n".join(n.get("text", "") for n in nodes().iter("node"))
-    check(all(token in seed_text for token in (
-        "Pendências bloqueantes: 0",
-        "Pendências bloqueantes dentro do recorte: 0",
-        "Possíveis duplicidades: 0",
-    )), seed_text)
+    zero_tokens = ("Pendências bloqueantes: 0", "Pendências bloqueantes dentro do recorte: 0", "Possíveis duplicidades: 0")
+    for attempt in range(1, 7):
+        seed_text = "\n".join(n.get("text", "") for n in nodes().iter("node"))
+        if all(token in seed_text for token in zero_tokens):
+            break
+        if attempt < 6 and "Base nacional de pedágios" in seed_text and "Atualizar agora" not in seed_text:
+            select("Base nacional de pedágios")
+        else:
+            time.sleep(1)
+    check(all(token in seed_text for token in zero_tokens), seed_text)
     select("Consultar base offline")
     replace("Praça ou rodovia", "Moreira")
     begin("TARIFF_COVERAGE", "default-date", "data exibida igual à data local do emulador")
