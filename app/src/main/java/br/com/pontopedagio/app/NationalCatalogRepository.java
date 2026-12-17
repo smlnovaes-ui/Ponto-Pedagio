@@ -212,7 +212,7 @@ public final class NationalCatalogRepository {
    OfficialMinasTollLocations.ANTT,"",motivaLocations>0,motivaLocations,"Coordenadas Motiva conciliadas"));
   receipts.add(new NationalCatalogManifest.SourceReceipt("artemig-epr-locais",NationalTollCatalog.SourceKind.OFFICIAL_STATE,
    OfficialMinasTollLocations.EPR,"",eprLocations>0,eprLocations,"Coordenadas EPR conciliadas"));
-  receipts.add(new NationalCatalogManifest.SourceReceipt("ecovias-siga-facil-2026",NationalTollCatalog.SourceKind.OFFICIAL_OPERATOR,
+  receipts.add(new NationalCatalogManifest.SourceReceipt("ecovias-siga-facil-2026",NationalTollCatalog.SourceKind.OFFICIAL_STATE,
    OfficialAnchietaImigrantesCatalog.SOURCE,"",true,4,"Locais e tarifas conferidos em 17/12/2026"));
   var finalDiff=NationalCatalogSync.diff(previous,finalCatalog);
   var quality=NationalCatalogQuality.inspect(finalCatalog,now.atZone(ZoneOffset.UTC).toLocalDate());

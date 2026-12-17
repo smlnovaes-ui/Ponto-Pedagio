@@ -18,7 +18,8 @@ public class NationalCoverageEvidenceTest {
   var catalog=NationalTollCatalog.decode(Files.readString(assets.resolve("national-toll-catalog-v1.snapshot")));
   var artesp=OfficialArtespLocations.parse(Files.readString(assets.resolve("artesp-locais-v1.tsv")));
   var json=Files.readString(assets.resolve("nova381-pedagios-2026-12-17.json"));
-  check(catalog.rejected()==0&&catalog.tolls().size()==445);
+  check(catalog.rejected()==0&&catalog.tolls().size()==446);
+  check(catalog.tolls().stream().filter(OfficialAnchietaImigrantesCatalog::hasRule).count()==4);
   var reviewed=catalog.tolls().stream().filter(t->OfficialReviewedTariffs.find(t).isPresent()).toList();
   check(reviewed.size()==25);
   for(var t:reviewed){
