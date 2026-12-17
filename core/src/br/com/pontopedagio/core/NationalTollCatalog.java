@@ -135,6 +135,66 @@ public final class NationalTollCatalog {
   return new ParseResult(new Catalog(out,retrievedAt,rejected,ufs),records.size(),rejected);
  }
 
+
+ /** Leitura da base estruturada que consolida ANTT e ARTESP com a fonte original por praça. */
+ public static ParseResult parseTeraserv(String raw,Instant retrievedAt,String sourceUrl){
+  Objects.requireNonNull(raw);Objects.requireNonNull(retrievedAt);
+  if(raw.length()>16_000_000)throw new IllegalArgumentException("resposta extensa");
+  Object root=new RoutingClient.Json(raw).read();
+  if(!(root instanceof Map<?,?> rootMap))throw new IllegalArgumentException("estrutura Teraserv desconhecida");
+  Object candidate=rootMap.get("pracas");
+  if(!(candidate instanceof List<?> records)||records.isEmpty())throw new IllegalArgumentException("fonte sem praças");
+  Map<String,Builder> grouped=new LinkedHashMap<>();
+  int rejected=0;
+  for(Object value:records){
+   if(!(value instanceof Map<?,?> map)){rejected++;continue;}
+   Map<String,Object> row=normalizeMap(map);
+   try{
+    String name=first(row,"praca","nome","plaza");
+    String road=road(first(row,"rodovia","road","br","estrada"));
+    String uf=first(row,"uf","estado","state").toUpperCase(Locale.ROOT);
+    String municipality=first(row,"municipio","municipal","cidade","city");
+    int km=readKm(first(row,"km","km_m","quilometro","localizacao_raw","localizacao"));
+    if(name.isBlank()||road.isBlank()||!ALL_UFS.contains(uf)||km<0)throw new IllegalArgumentException("identidade incompleta");
+    String key=identityOf(name,road,uf,km,municipality);
+    Builder builder=grouped.computeIfAbsent(key,k->new Builder(name,road,uf,municipality,km));
+    builder.concession=first(row,"concessao","concessionaria","concession","operadora");
+    builder.regulator=first(row,"regulador","orgao_regulador","esfera");
+    builder.direction=first(row,"sentido","direcao","direction");
+    builder.type=truthy(first(row,"free_flow","fluxo_livre"))?"Free Flow":"Praça física";
+    builder.status=first(row,"situacao","status");
+    if(builder.status.isBlank())builder.status="Ativa";
+    builder.sourceUrl=first(row,"fonte","fonte_url","source_url","url");
+    if(builder.sourceUrl.isBlank())builder.sourceUrl=sourceUrl;
+    builder.kind=SourceKind.AUXILIARY;
+    builder.validFrom=readDate(first(row,"tarifa_data","data_referencia","valid_from","vigencia"));
+    Object tariffRows=row.get("tarifas");
+    if(tariffRows instanceof List<?> tariffs)for(Object tariffRow:tariffs)if(tariffRow instanceof Map<?,?> tariffMap){
+     Map<String,Object> tariff=normalizeMap(tariffMap);
+     String category=teraservCategory(tariff);
+     BigDecimal amount=readMoney(first(tariff,"valor","valor_rs","tarifa","preco","price"));
+     if(!category.isBlank()&&amount!=null&&!truthy(first(tariff,"isento","exempt")))builder.tariffs.putIfAbsent(category,amount);
+    }
+    BigDecimal car=readMoney(first(row,"tarifa_automovel","tarifa_carro","valor_automovel"));
+    if(car!=null)builder.tariffs.put("categoria_1",car);
+   }catch(RuntimeException ex){rejected++;}
+  }
+  List<Toll> out=grouped.values().stream().map(Builder::build).toList();
+  Set<String> ufs=new LinkedHashSet<>();out.forEach(t->ufs.add(t.uf()));
+  return new ParseResult(new Catalog(out,retrievedAt,rejected,ufs),records.size(),rejected);
+ }
+
+ private static String teraservCategory(Map<String,Object> row){
+  String raw=first(row,"categoria","category","classe");
+  String normalized=NationalPlazaCatalog.norm(raw);
+  if(normalized.contains("passeio")||normalized.contains("automovel"))return "categoria_1";
+  String digits=raw.replaceAll("[^0-9]","");
+  if(!digits.isBlank())return "categoria_"+digits;
+  if(normalized.equals("eixo"))return "eixo";
+  if(normalized.contains("moto"))return "moto";
+  return normalized;
+ }
+
  public static Catalog fromAntt(NationalPlazaCatalog.Catalog source,String sourceUrl){
   Objects.requireNonNull(source);
   List<Toll> rows=new ArrayList<>();
