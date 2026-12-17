@@ -20,6 +20,7 @@ public final class NationalCatalogRepository {
  public static final String PEDAGIO_INFO_URL="https://pedagio.info/api/tarifas?limit=1000&offset=0";
  private static final String SNAPSHOT="national-toll-catalog-v1.snapshot";
  private static final int MAX_BYTES=16_000_000;
+ private static final Object REFRESH_LOCK=new Object();
  private final Context context;
  public record RefreshReport(boolean accepted,boolean complete,int records,int withTariff,int ufs,int added,int changed,int removed,String message,Instant updatedAt){}
 
@@ -41,10 +42,15 @@ public final class NationalCatalogRepository {
  }
 
  public RefreshReport refresh(){
+  synchronized(REFRESH_LOCK){return refreshLocked();}
+ }
+
+ private RefreshReport refreshLocked(){
   Instant now=Instant.now();
   NationalTollCatalog.Catalog previous=load();
   List<NationalCatalogSync.Payload> payloads=new ArrayList<>();
   List<String> issues=new ArrayList<>();
+  List<String> audit=new ArrayList<>();
 
   String pageBase=PEDAGIO_INFO_URL.substring(0,PEDAGIO_INFO_URL.indexOf("offset="));
   Set<Integer> pageHashes=new HashSet<>();
@@ -55,6 +61,7 @@ public final class NationalCatalogRepository {
     String raw=download(pageUrl);
     if(!pageHashes.add(raw.hashCode())){completePages=true;break;}
     var parsed=NationalTollCatalog.parsePedagioInfo(raw,now,pageUrl);
+    audit.add("pedagio.info p."+page+": "+parsed.rawRows()+" linhas, "+parsed.catalog().tolls().size()+" praças, "+parsed.catalog().withTariff()+" com tarifa");
     payloads.add(new NationalCatalogSync.Payload("pedagio.info-"+page,NationalTollCatalog.SourceKind.AUXILIARY,pageUrl,raw));
     if(parsed.rawRows()<1000){completePages=true;break;}
    }catch(Exception ex){issues.add("pedagio.info página "+page+": "+shortError(ex));break;}
@@ -89,6 +96,7 @@ public final class NationalCatalogRepository {
    return report(false,previous,0,0,0,0,0,"Não foi possível gravar a base: "+shortError(ex),now);
   }
   String message=result.message();
+  if(!audit.isEmpty())message+=" Auditoria: "+String.join(" | ",audit)+".";
   if(!issues.isEmpty())message+=" Fontes não utilizadas: "+String.join(" | ",issues);
   return report(true,result.catalog(),result.diff().added(),result.diff().changed(),result.diff().removed(),result.catalog().tolls().size(),Math.toIntExact(result.catalog().withTariff()),message,now);
  }
