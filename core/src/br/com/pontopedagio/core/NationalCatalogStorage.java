@@ -15,7 +15,7 @@ public final class NationalCatalogStorage {
   if(file==null||!Files.isRegularFile(file))return empty();
   try{
    if(Files.size(file)>MAX_BYTES)throw new IOException("snapshot extensa");
-   return NationalTollCatalog.decode(Files.readString(file,StandardCharsets.UTF_8));
+   return NationalTollCatalog.decode(new String(Files.readAllBytes(file),StandardCharsets.UTF_8));
   }catch(Exception ignored){return empty();}
  }
  public static void writeAtomically(Path target,NationalTollCatalog.Catalog catalog)throws IOException{
@@ -25,7 +25,7 @@ public final class NationalCatalogStorage {
   Files.createDirectories(dir);
   Path temporary=Files.createTempFile(dir,"national-toll-",".tmp");
   try{
-   Files.writeString(temporary,NationalTollCatalog.encode(catalog),StandardCharsets.UTF_8,StandardOpenOption.TRUNCATE_EXISTING);
+   Files.write(temporary,NationalTollCatalog.encode(catalog).getBytes(StandardCharsets.UTF_8),StandardOpenOption.TRUNCATE_EXISTING);
    try{Files.move(temporary,absolute,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}
    catch(AtomicMoveNotSupportedException ex){Files.move(temporary,absolute,StandardCopyOption.REPLACE_EXISTING);}
   }finally{Files.deleteIfExists(temporary);}
