@@ -20,17 +20,26 @@ jobs:
           gradle-version: '8.9'
       - uses: android-actions/setup-android@v4
       - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
-      - run: sh core/test.sh
+      - name: Test diagnostic failure paths (mocked ADB)
+        run: python3 scripts/test_qa_catalogo_offline_diagnostics.py -v
+      - name: Core regression suite
+        run: |
+          mkdir -p qa-catalog-evidence
+          set -o pipefail
+          sh core/test.sh 2>&1 | tee qa-catalog-evidence/core-regression.log
       - name: Build APK for a separate package
+        id: build
         env:
           PONTO_CATALOGO_QA: '1'
-        run: gradle --no-daemon :app:assembleDebug
+        run: bash .github/scripts/gradle-ci-build.sh qa-catalog-evidence --no-daemon :app:assembleDebug
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@v2
+      - name: Verify first launch offline
+        id: android_qa
+        uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
           arch: x86_64
@@ -38,6 +47,21 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim
           script: python3 scripts/qa_catalogo_offline.py
+      - name: Resumo do QA
+        if: always()
+        run: |
+          mkdir -p qa-catalog-evidence
+          {
+            echo '### Resultado por etapa'
+            echo 'Build: ${{ steps.build.outcome }}'
+            echo 'Emulador e QA: ${{ steps.android_qa.outcome }}'
+            if [ -f qa-catalog-evidence/build-status.log ]; then
+              cat qa-catalog-evidence/build-status.log
+            fi
+            if [ "${{ steps.android_qa.outcome }}" = failure ] && [ ! -f qa-catalog-evidence/diagnostics.log ]; then
+              echo 'INFRASTRUCTURE: o roteiro de QA não iniciou; consulte o log do emulador.'
+            fi
+          } | tee qa-catalog-evidence/workflow-summary.txt >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
