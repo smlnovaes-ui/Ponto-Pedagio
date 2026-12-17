@@ -40,16 +40,29 @@ public final class TollRouteSimulator {
   var physical=new ArrayList<Passage>();var freeFlow=new ArrayList<Passage>();var seen=new HashSet<String>();
   BigDecimal total=BigDecimal.ZERO;int missing=0;
   var plazas=NationalTollCatalog.toPlazaCatalog(catalog);
-  for(var candidate:RouteCorridor.discoverPhysical(geometry,plazas,day,baseTolerance)){
+  var physicalCatalog=new NationalPlazaCatalog.Catalog(plazas.plazas().stream()
+   .filter(p->{var t=byPlaza.get(key(p.name(),p.road(),p.uf(),p.kmMeters()));return t!=null&&!NationalCatalogQuality.freeFlow(t);}).toList(),
+   plazas.rejected(),plazas.retrievedAt());
+  for(var candidate:RouteCorridor.discoverPhysical(geometry,physicalCatalog,day,baseTolerance)){
    var plaza=candidate.plaza();var toll=byPlaza.get(key(plaza.name(),plaza.road(),plaza.uf(),plaza.kmMeters()));
    if(toll==null||NationalCatalogQuality.nonCharge(toll)||!seen.add(toll.id()))continue;
    var passage=new Passage(toll,candidate.distanceAlong(),candidate.offset());
    if(NationalCatalogQuality.freeFlow(toll)){freeFlow.add(passage);continue;}
    physical.add(passage);
-   BigDecimal tariff=toll.carTariff();
+   BigDecimal tariff=toll.verifiedTariff(1,day);
    if(tariff!=null)total=total.add(tariff);
    else if(!toll.carExempt())missing++;
   }
+  // A Free Flow catalog may contain several entry/exit relations for one gantry.
+  // Show each geographic site once, without summing a relation as a fixed charge.
+  var portals=new LinkedHashMap<String,Passage>();
+  for(var candidate:RouteCorridor.discover(geometry,plazas,day,baseTolerance)){
+   var p=candidate.plaza();var toll=byPlaza.get(key(p.name(),p.road(),p.uf(),p.kmMeters()));
+   if(toll==null||!TollSemantics.active(toll)||!NationalCatalogQuality.freeFlow(toll)||!geometry.roads().contains(toll.road()))continue;
+   String site=toll.road()+"|"+toll.uf()+"|"+toll.kmMeters()+"|"+toll.name();
+   portals.putIfAbsent(site,new Passage(toll,candidate.distanceAlong(),candidate.offset()));
+  }
+  freeFlow.addAll(portals.values());
   return new Simulation(physical,freeFlow,total,missing);
  }
  public static Assessment simulateAndAssess(OpenRouting.Geometry geometry,NationalTollCatalog.Catalog catalog,LocalDate day){
@@ -58,6 +71,7 @@ public final class TollRouteSimulator {
  public static Assessment assess(OpenRouting.Geometry geometry,Simulation simulation,NationalTollCatalog.Catalog catalog,LocalDate day){
   Objects.requireNonNull(geometry);Objects.requireNonNull(simulation);Objects.requireNonNull(catalog);Objects.requireNonNull(day);
   Set<String> blockers=new LinkedHashSet<>();
+  if(geometry.roads().isEmpty())blockers.add("A rota não informa as rodovias por trecho. Confirme o percurso.");
   if(simulation.physical().isEmpty()&&simulation.freeFlow().isEmpty()&&!geometry.roads().isEmpty())
    blockers.add("Nenhum ponto de cobrança foi identificado na rota; cobertura local precisa de conferência.");
   if(simulation.physicalWithoutCarTariff()>0)

@@ -9,7 +9,7 @@ public class TollRouteSimulatorTest {
  static void ok(boolean value){if(!value)throw new AssertionError("falha "+n);n++;}
  static NationalTollCatalog.Toll toll(String id,String name,int km,String lat,String lon,String direction,String tariff){
   return new NationalTollCatalog.Toll(id,name,"RioSP","BR-116","SP","SP",km,lat,lon,"ANTT",direction,"Praça física","Ativa",
-   Map.of("categoria_1",new BigDecimal(tariff)),null,null,NationalTollCatalog.SourceKind.OFFICIAL_ANTT,"https://fonte",Instant.EPOCH);
+   Map.of("categoria_1",new BigDecimal(tariff)),LocalDate.of(2026,1,1),null,NationalTollCatalog.SourceKind.OFFICIAL_ANTT,"https://fonte",Instant.parse("2026-12-17T16:00:00Z"));
  }
  static List<GeoRouteMatcher.Coordinate> route(){
   var anchors=List.of(
@@ -63,6 +63,16 @@ public class TollRouteSimulatorTest {
   var portalSimulation=new TollRouteSimulator.Simulation(simulation.physical(),List.of(new TollRouteSimulator.Passage(portal,1,1)),simulation.physicalTotal(),0);
   var portalAssessment=TollRouteSimulator.assess(geometry,portalSimulation,withPortal,LocalDate.of(2026,12,17));
   ok(!portalAssessment.readyForFixedTotal());ok(portalAssessment.blockers().stream().anyMatch(s->s.contains("Free Flow")));
+  var actualPortal=TollRouteSimulator.simulateAndAssess(geometry,withPortal,LocalDate.of(2026,12,17));
+  ok(actualPortal.simulation().physical().size()==4);
+  ok(actualPortal.simulation().freeFlow().size()==1);
+  ok(actualPortal.simulation().physicalTotal().compareTo(new BigDecimal("34.50"))==0);
+  ok(!actualPortal.readyForFixedTotal());
+  String report=RouteTollPlanner.describe(geometry,withPortal,LocalDate.of(2026,12,17));
+  ok(report.contains("Pórtico")&&report.contains("Total final pendente"));
+  var future=TollRouteSimulator.simulateAndAssess(geometry,catalog,LocalDate.of(2026,12,18));
+  ok(future.simulation().physicalWithoutCarTariff()==4);ok(!future.readyForFixedTotal());
+  ok(RouteTollPlanner.describe(geometry,catalog,LocalDate.of(2026,12,18)).contains("Tarifa não confirmada"));
   var exempt=new NationalTollCatalog.Toll("exempt","Praça com passagem livre","RioSP","BR-116","SP","SP",87000,"-22.93","-45.36","ANTT","Crescente","Praça física","Ativa",
    Map.of(TollSemantics.CAR_EXEMPTION_MARKER,BigDecimal.ZERO),null,null,NationalTollCatalog.SourceKind.OFFICIAL_OPERATOR,"https://fonte/isencao",Instant.EPOCH);
   var validator=new NationalTollCatalog.Toll("validator","Validador 7011","RioSP","BR-116","SP","SP",165100,"-23.3","-46.01","ANTT","Crescente","Praça física","Ativa",

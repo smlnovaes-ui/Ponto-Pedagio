@@ -211,7 +211,66 @@ public final class MainActivity extends Activity {
    });
   }).start();
  }
- private void menu(){String[] options={"Atendimentos salvos","Histórico de PDFs","Novo atendimento","Diagnóstico dos especialistas","Memória de aliases públicos","Serviços de mapas (configuração técnica)","Base nacional de pedágios","Consultar base offline"};new AlertDialog.Builder(this).setTitle("Ponto Pedágio").setItems(options,(d,w)->{switch(w){case 0->draftMenu();case 1->historyMenu();case 2->{persist();resetDraft();draftId=java.util.UUID.randomUUID().toString();show();}case 3->specialistDiagnostic();case 4->learningMenu();case 5->routeSettings();case 6->nationalCatalogMenu();case 7->offlineCatalogLookup();}}).setNegativeButton("Fechar",null).show();}
+ private void menu(){String[] options={"Atendimentos salvos","Histórico de PDFs","Novo atendimento","Diagnóstico dos especialistas","Memória de aliases públicos","Serviços de mapas (configuração técnica)","Base nacional de pedágios","Consultar base offline","Simular rota e pedágios"};new AlertDialog.Builder(this).setTitle("Ponto Pedágio").setItems(options,(d,w)->{switch(w){case 0->draftMenu();case 1->historyMenu();case 2->{persist();resetDraft();draftId=java.util.UUID.randomUUID().toString();show();}case 3->specialistDiagnostic();case 4->learningMenu();case 5->routeSettings();case 6->nationalCatalogMenu();case 7->offlineCatalogLookup();case 8->routeTollForm();}}).setNegativeButton("Fechar",null).show();}
+
+ private void routeTollForm(){
+  LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(dp(20),0,dp(20),0);
+  EditText origin=new EditText(this),destination=new EditText(this),date=new EditText(this);
+  origin.setSingleLine(true);origin.setHint("Origem, ex. Lorena/SP");
+  destination.setSingleLine(true);destination.setHint("Destino, ex. Vitória/ES");
+  date.setSingleLine(true);date.setHint("Data AAAA-MM-DD");date.setText(LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo")).toString());
+  form.addView(origin);form.addView(destination);form.addView(date);
+  AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Simular rota e pedágios")
+   .setMessage("Informe cidade/UF ou endereço completo. Cidade/UF usa um ponto de referência da cidade.")
+   .setView(form).setNegativeButton("Cancelar",null).setPositiveButton("Pesquisar",null).create();
+  dialog.setOnShowListener(v->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button->{
+   String a=origin.getText().toString().strip(),b=destination.getText().toString().strip();
+   if(a.isBlank()||b.isBlank()){Toast.makeText(this,"Informe origem e destino.",Toast.LENGTH_LONG).show();return;}
+   LocalDate day;try{day=LocalDate.parse(date.getText().toString().strip());}catch(RuntimeException e){date.setError("Use AAAA-MM-DD");return;}
+   if(!hasMapServices()){Toast.makeText(this,"Serviços de mapas precisam de configuração técnica.",Toast.LENGTH_LONG).show();return;}
+   dialog.dismiss();searchTollRoute(a,b,day);
+  }));dialog.show();
+ }
+ private void searchTollRoute(String origin,String destination,LocalDate day){
+  var prefs=getSharedPreferences("routing",MODE_PRIVATE);
+  var progress=new android.app.ProgressDialog(this);progress.setMessage("Pesquisando ida, volta e pedágios…");progress.setCancelable(false);progress.show();
+  new Thread(()->{
+   try{
+    var result=br.com.pontopedagio.core.RouteTollPlanner.search(origin,destination,
+     java.net.URI.create(prefs.getString("geo",BuildConfig.MAP_GEOCODER)),java.net.URI.create(prefs.getString("router",BuildConfig.MAP_ROUTER)),
+     br.com.pontopedagio.core.RoutingClient::https);
+    runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();
+     chooseTollRoute(origin,destination,day,result.outbound(),result.inbound(),null);});
+   }catch(RuntimeException e){runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();new AlertDialog.Builder(this).setMessage("Pesquisa de rota indisponível. Confira os serviços de mapas e tente novamente.").setPositiveButton("OK",null).show();});}
+  }).start();
+ }
+ private void chooseTollRoute(String origin,String destination,LocalDate day,br.com.pontopedagio.core.RouteWorkflow.Outcome outbound,
+  br.com.pontopedagio.core.RouteWorkflow.Outcome inbound,br.com.pontopedagio.core.OpenRouting.Geometry selected){
+  var leg=selected==null?outbound:inbound;
+  if(leg.alternatives().isEmpty()){
+   new AlertDialog.Builder(this).setTitle(selected==null?"Ida":"Retorno").setMessage(leg.message()).setPositiveButton("OK",null).show();return;
+  }
+  String[] options=new String[leg.alternatives().size()];
+  for(int i=0;i<options.length;i++){var g=leg.alternatives().get(i);options[i]=String.format(new Locale("pt","BR"),"Rota %d · %.1f km · %.0f min",i+1,g.distanceMeters()/1000,g.durationSeconds()/60);}
+  new AlertDialog.Builder(this).setTitle(selected==null?"Escolha a ida":"Escolha a volta").setItems(options,(d,w)->{
+   var geometry=leg.alternatives().get(w);
+   if(selected==null)chooseTollRoute(origin,destination,day,outbound,inbound,geometry);
+   else showTollRoute(origin,destination,day,selected,geometry);
+  }).setNegativeButton("Cancelar",null).show();
+ }
+ private void showTollRoute(String origin,String destination,LocalDate day,br.com.pontopedagio.core.OpenRouting.Geometry ida,br.com.pontopedagio.core.OpenRouting.Geometry volta){
+  var progress=new android.app.ProgressDialog(this);progress.setMessage("Calculando pedágios no catálogo local…");progress.setCancelable(false);progress.show();
+  new Thread(()->{
+   String message;
+   try{
+    var catalog=new NationalCatalogRepository(this).load();
+    message="IDA · "+origin+" → "+destination+"\n"+br.com.pontopedagio.core.RouteTollPlanner.describe(ida,catalog,day)+
+     "\n\nVOLTA · "+destination+" → "+origin+"\n"+br.com.pontopedagio.core.RouteTollPlanner.describe(volta,catalog,day);
+   }catch(RuntimeException e){message="Não foi possível avaliar as passagens com o catálogo disponível.";}
+   final String result=message;runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();
+    new AlertDialog.Builder(this).setTitle("Pedágios da rota").setMessage(result).setPositiveButton("Fechar",null).show();});
+  }).start();
+ }
  private void documentOptions(String kind){var options=new ArrayList<String>();if(!documents.isEmpty())options.add("Usar documentos recebidos");options.add("Selecionar PDF ou foto");options.add("Colar texto");new AlertDialog.Builder(this).setTitle("Importar extrato").setItems(options.toArray(new String[0]),(d,w)->{switch(options.get(w)){case "Usar documentos recebidos"->answer(Nexus.Field.DOCUMENT,kind);case "Selecionar PDF ou foto"->pick(kind);default->pasteStatement(kind);}}).setNegativeButton("Cancelar",null).show();}
  private void answer(Nexus.Field f,String v){try{intake.answer(f,v);if(f==Nexus.Field.APPOINTMENT){var parsed=Extractor.appointment(v);adaptive().appointment(parsed);observeQuality(br.com.pontopedagio.core.SpecialistKnowledge.Capability.EXTRACT_TRACE,br.com.pontopedagio.core.QualityEvaluator.appointment(parsed));}fields.add(f.name());answers.add(v);pendingField="";pendingValue="";show();}catch(RuntimeException ex){Toast.makeText(this,"Resposta inválida. Confira o formato.",Toast.LENGTH_LONG).show();}}
  private void unknown(Nexus.Field f){intake.unknown(f);fields.add(f.name());answers.add("~unknown");pendingField="";pendingValue="";show();}
@@ -581,7 +640,11 @@ public final class MainActivity extends Activity {
    for(var geometry:result.alternatives()){final int index=n++;button(String.format(new Locale("pt","BR"),"Ida %d — %.1f km · %.0f min",index+1,geometry.distanceMeters()/1000,geometry.durationSeconds()/60),()->{intake.chooseRouteHypothesis(index);show();});}
   });
   if(intake.value(Nexus.Field.RETURN).equals("Dirigindo"))intake.returnResearch().ifPresent(result->{label("Retorno: "+result.message(),15,navy);int n=0;for(var g:result.alternatives()){final int index=n++;button(String.format(new Locale("pt","BR"),"Retorno %d — %.1f km · %.0f min",index+1,g.distanceMeters()/1000,g.durationSeconds()/60),()->{intake.chooseReturnHypothesis(index);show();});}});
-  if(intake.chosenRouteHypothesis().isPresent()){label("Ida selecionada para investigação.",14,navy);if(intake.chosenReturnHypothesis().isPresent())label("Retorno selecionado para investigação.",14,navy);button("Investigar pedágios das rotas selecionadas",this::investigateRouteCandidates);}
+  if(intake.chosenRouteHypothesis().isPresent()){label("Ida selecionada para investigação.",14,navy);if(intake.chosenReturnHypothesis().isPresent()){
+   label("Retorno selecionado para investigação.",14,navy);
+   button("Ver pedágios e valores de ida e volta",()->showTollRoute(intake.value(Nexus.Field.ORIGIN),intake.value(Nexus.Field.DESTINATION),
+    LocalDate.parse(intake.value(Nexus.Field.DATE)),intake.chosenRouteHypothesis().orElseThrow(),intake.chosenReturnHypothesis().orElseThrow()));
+  }button("Investigar pedágios das rotas selecionadas",this::investigateRouteCandidates);}
  }
  private void investigateRouteCandidates(){
   final Intake owner=intake;final long revision=owner.revision();final var ida=owner.chosenRouteHypothesis();final var volta=owner.chosenReturnHypothesis();final java.time.LocalDate day;try{day=java.time.LocalDate.parse(owner.value(Nexus.Field.DATE));}catch(RuntimeException e){Toast.makeText(this,"Confirme a data da viagem.",Toast.LENGTH_LONG).show();return;}
