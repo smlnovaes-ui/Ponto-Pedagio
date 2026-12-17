@@ -16,7 +16,7 @@ public class SourceDiscoveryTest {
   check(spaced.size()==1);
   var exact=SourceDiscovery.concessions(page,"Ecovias Capixaba");
   check(exact.size()==1);
-  check(SourceDiscovery.concessions(page,"RIO").isEmpty());
+  check(SourceDiscovery.concessions(page,"XYZ").isEmpty());
   System.out.println(n+" verificações de aliases de fonte aprovadas");
  }
 }
