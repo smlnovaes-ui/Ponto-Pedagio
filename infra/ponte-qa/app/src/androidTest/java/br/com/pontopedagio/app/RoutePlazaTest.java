@@ -57,7 +57,7 @@ public class RoutePlazaTest {
   var rawCatalog=new String(Files.readAllBytes(snapshot.toPath()),StandardCharsets.UTF_8);
   var sourceFile=new File(ctx.getFilesDir(),"antt-catalog-source.txt");
   var catalogSource=sourceFile.isFile()?new String(Files.readAllBytes(sourceFile.toPath()),StandardCharsets.UTF_8).strip():NationalPlazaCatalog.JSON_URL;
-  boolean teraserv=catalogSource.contains("teraserv.com.br")||rawCatalog.contains("\\"pracas\\":");
+  boolean teraserv=catalogSource.contains("teraserv.com.br")||rawCatalog.contains("\"pracas\":");
   var catalog=teraserv
    ?NationalTollCatalog.toPlazaCatalog(NationalTollCatalog.parseTeraserv(rawCatalog,Instant.now(),catalogSource).catalog())
    :NationalPlazaCatalog.parseOfficialSnapshot(rawCatalog,Instant.now());
