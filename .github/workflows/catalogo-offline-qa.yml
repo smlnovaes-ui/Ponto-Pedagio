@@ -32,7 +32,7 @@ jobs:
           mkdir -p qa-catalog-evidence/seed-classes
           java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 \
             -d qa-catalog-evidence/seed-classes \
-            $(rg --files core/src core/tool -g '*.java') \
+            $(find core/src core/tool -type f -name '*.java' -print) \
             scripts/BuildCatalogSeed.java scripts/BuildReconciledCatalogSeed.java
           java -cp qa-catalog-evidence/seed-classes br.com.pontopedagio.core.NationalCatalogAuditCli \
             app/src/main/assets/national-toll-catalog-v1.snapshot "$(date -u +%F)" \

@@ -234,7 +234,7 @@ pull_catalog_file national-toll-catalog-v1.manifest
 begin CATALOG_BLOCKERS snapshot-audit 'snapshot persistido com zero bloqueios no raio de 1.000 km e zero bloqueios nacionais'
 audit_classes="$OUT/audit-classes"
 mkdir -p "$audit_classes"
-java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -d "$audit_classes" $(rg --files core/src core/tool -g '*.java')
+java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -d "$audit_classes" $(find core/src core/tool -type f -name '*.java' -print)
 java -cp "$audit_classes" br.com.pontopedagio.core.NationalCatalogAuditCli \
   "$OUT/national-toll-catalog-v1.snapshot" "$(date -u +%F)" -22.7338 -45.1243 1000 \
   "$OUT/blockers.tsv" true false "$OUT/national-toll-catalog-v1.manifest" | tee "$OUT/catalog-audit.txt"
