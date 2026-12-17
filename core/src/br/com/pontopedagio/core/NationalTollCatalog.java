@@ -235,7 +235,7 @@ public final class NationalTollCatalog {
  private static List<?> records(Object root){
   if(root instanceof List<?> list)return list;
   if(!(root instanceof Map<?,?> map))return List.of();
-  for(String key:List.of("results","tarifas","records","items","rows","data")){
+  for(String key:List.of("resultados","results","tarifas","records","items","rows","data")){
    Object value=map.get(key);if(value instanceof List<?> list)return list;
    List<?> nested=records(value);if(!nested.isEmpty())return nested;
   }

@@ -7,7 +7,7 @@ import java.util.*;
 public class NationalTollCatalogTest {
  static int n; static void check(boolean value){if(!value)throw new AssertionError("falha "+n);n++;}
  public static void main(String[] args){
-  String json="{\"total\":3,\"results\":["+
+  String json="{\"total\":3,\"resultados\":["+
    "{\"id\":1,\"grupo_controlador\":\"Grupo A\",\"concessionaria\":\"Via A\",\"rodovia\":\"BR-116\",\"uf\":\"SP\",\"municipio\":\"Lorena\",\"praca\":\"Moreira César\",\"localizacao_raw\":\"km 32,500\",\"categoria_num\":1,\"valor_rs\":\"17,10\",\"orgao_regulador\":\"ANTT\",\"fonte_url\":\"https://fonte/a\"},"+
    "{\"id\":2,\"concessionaria\":\"Via A\",\"rodovia\":\"BR-116\",\"uf\":\"SP\",\"municipio\":\"Lorena\",\"praca\":\"Moreira César\",\"km_m\":\"32.5\",\"categoria_num\":2,\"valor_rs\":\"34,20\",\"fonte_url\":\"https://fonte/a\"},"+
    "{\"id\":3,\"concessionaria\":\"Via B\",\"rodovia\":\"BR-101\",\"uf\":\"RJ\",\"municipio\":\"Niterói\",\"praca\":\"Niterói 1\",\"km\":322.230,\"valor_rs\":\"8,90\",\"categoria_num\":1},"+
