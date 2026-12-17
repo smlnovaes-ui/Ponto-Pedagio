@@ -102,6 +102,26 @@ jobs:
           done
           test -s /tmp/antt-catalog.json
           sha256sum /tmp/antt-catalog.json | tee /tmp/antt-catalog.sha256
+          if grep -Fxq "$TERASERV_URL" /tmp/antt-catalog-source.txt; then
+            cp /tmp/antt-catalog.json /tmp/teraserv-catalog.json
+          else
+            curl --fail --location --retry 3 --retry-delay 3 --connect-timeout 20 --max-time 90 \
+              -A 'PontoPedagio-QA/1.0' -H 'Accept: application/json' \
+              "$TERASERV_URL" -o /tmp/teraserv-catalog.json
+          fi
+          TERASERV_URL="$TERASERV_URL" python - <<'PY'
+          import json, os
+          from pathlib import Path
+          p=Path('/tmp/teraserv-catalog.json')
+          data=json.loads(p.read_text(encoding='utf-8-sig'))
+          rows=data.get('pracas') if isinstance(data,dict) else None
+          if not isinstance(rows,list) or not rows:
+              raise SystemExit('Catálogo estruturado sem praças')
+          if not any(isinstance(row,dict) and row.get('tarifa_automovel') is not None for row in rows):
+              raise SystemExit('Catálogo estruturado sem tarifas de automóvel')
+          print('Teraserv snapshot:',len(rows),'records',p.stat().st_size,'bytes')
+          Path('/tmp/teraserv-catalog-source.txt').write_text(os.environ['TERASERV_URL']+'\n',encoding='utf-8')
+          PY
       - name: Prepare route and plaza engine configuration
         run: |
           python - <<'PY'
@@ -134,6 +154,8 @@ jobs:
             adb shell -T 'run-as br.com.pontopedagio.qa sh -c "cat > files/valhalla-test.json"' < /tmp/valhalla-test.json
             adb shell -T 'run-as br.com.pontopedagio.qa sh -c "cat > files/antt-catalog.json"' < /tmp/antt-catalog.json
             adb shell -T 'run-as br.com.pontopedagio.qa sh -c "cat > files/antt-catalog-source.txt"' < /tmp/antt-catalog-source.txt
+            adb shell -T 'run-as br.com.pontopedagio.qa sh -c "cat > files/teraserv-catalog.json"' < /tmp/teraserv-catalog.json
+            adb shell -T 'run-as br.com.pontopedagio.qa sh -c "cat > files/teraserv-catalog-source.txt"' < /tmp/teraserv-catalog-source.txt
             mkdir -p qa-dist
             adb shell am instrument -w -r -e class br.com.pontopedagio.app.RoutePlazaTest br.com.pontopedagio.qa.test/androidx.test.runner.AndroidJUnitRunner | tee qa-dist/native-result.txt
             adb exec-out run-as br.com.pontopedagio.qa cat files/rota-pracas.txt > qa-dist/rota-pracas.txt
@@ -143,6 +165,7 @@ jobs:
             grep -F "IDA COUNT" qa-dist/rota-pracas.txt
             grep -F "VOLTA COUNT" qa-dist/rota-pracas.txt
             grep -F "STATUS ROUTE_PLAZA_PHYSICAL_100" qa-dist/rota-pracas.txt
+            grep -F "STATUS LORENA_SAO_PAULO_TARIFFS_OK" qa-dist/rota-pracas.txt
             grep -E 'OK \([0-9]+ tests?\)' qa-dist/native-result.txt
       - uses: actions/upload-artifact@v4
         if: always()
