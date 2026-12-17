@@ -92,6 +92,16 @@ try:
     replace("1", "2", 1)
     select("Consultar")
     result("categoria-ausente", "Guararema", "Categoria 2: tarifa não verificada")
+    replace("2", "1", 1)
+    replace("SP-070", "Amparo", 6)
+    select("Consultar")
+    result("fernao-dias", "Santo Antônio do Amparo", "BR-381/MG", "Categoria 1 (automóvel): R$ 3,70", "12/05/2026")
+    replace("Amparo", "Caete", 6)
+    select("Consultar")
+    result("nova-381", "Caeté", "Pórtico eletrônico", "Categoria 1 (automóvel): R$ 16,20", "06/08/2026")
+    replace("Caete", "MG-459", 5)
+    select("Consultar")
+    result("sul-de-minas", "Monte Sião", "MG-459/MG", "Pórtico eletrônico", "Categoria 1 (automóvel): R$ 10,60", "16/11/2026")
     assert adb("shell", f"run-as {PKG} sh -c 'test ! -e files/national-toll-catalog-v1.snapshot && echo APK-ASSET'").strip() == b"APK-ASSET"
 finally:
     print(adb("logcat", "-b", "crash", "-d").decode(errors="replace"), flush=True)

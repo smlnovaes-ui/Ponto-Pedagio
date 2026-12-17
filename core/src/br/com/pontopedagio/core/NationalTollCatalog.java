@@ -208,6 +208,10 @@ public final class NationalTollCatalog {
   if(term.isEmpty()&&state.isEmpty())throw new IllegalArgumentException("Informe rodovia, praça ou UF");
   String roadQuery="";
   try{roadQuery=NationalPlazaCatalog.normalizeRoad(clean(text));}catch(IllegalArgumentException ignored){}
+  if(roadQuery.isEmpty()){
+   var ext=Pattern.compile("(?i)(MGC|CMG)[ -]?([0-9]{1,3})").matcher(clean(text));
+   if(ext.matches())roadQuery=String.format(Locale.ROOT,"MGC-%03d",Integer.parseInt(ext.group(2)));
+  }
   final String road=roadQuery;
   return catalog.tolls().stream().filter(t->state.isEmpty()||state.equals(t.uf())).filter(t->
    term.isEmpty()||(!road.isEmpty()&&road.equals(t.road()))||

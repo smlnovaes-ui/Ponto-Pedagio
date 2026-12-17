@@ -136,7 +136,10 @@ public final class MainActivity extends Activity {
    var t=results.get(i);var tariff=t.verifiedTariff(category,date);
    text.append("\n\n").append(t.name()).append(" • ").append(t.road()).append("/").append(t.uf())
     .append(" km ").append(km.format(t.kmMeters()/1000.0)).append("\n").append(t.municipality())
-    .append(" • ").append(t.concession()).append("\nCategoria ").append(category);
+    .append(" • ").append(t.concession());
+   if(!t.type().isBlank())text.append(" • ").append(t.type());
+   if(!t.direction().isBlank())text.append(" • Sentido: ").append(t.direction());
+   text.append("\nCategoria ").append(category);
    if(category==1)text.append(" (automóvel)");
    text.append(": ").append(tariff==null?"tarifa não verificada":money.format(tariff));
    if(tariff!=null){

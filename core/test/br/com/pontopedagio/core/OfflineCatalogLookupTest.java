@@ -26,6 +26,16 @@ public final class OfflineCatalogLookupTest {
     java.util.Map.of("categoria_2",new BigDecimal("34.20")),LocalDate.parse("2026-01-01"),null,
     NationalTollCatalog.SourceKind.OFFICIAL_ANTT,"https://antt.gov.br",p6.retrievedAt());
   check(truckOnly.carTariff()==null&&truckOnly.verifiedTariff(1,date)==null,"Never reuse a truck tariff for a car");
-  System.out.println("8 verificações da base embutida e da consulta offline aprovadas");
+  check(catalog.tolls().stream().filter(t->t.verifiedTariff(1,date)!=null).count()==27,"27 registros oficiais com tarifa de automóvel");
+  check(NationalTollCatalog.findLocal(catalog,"cambuí","MG").stream().filter(t->t.verifiedTariff(1,date)!=null).count()==1,"Cambuí sem duplicata tarifada");
+  var p1=NationalTollCatalog.findLocal(catalog,"Mairiporã","SP").stream().filter(t->t.verifiedTariff(1,date)!=null).toList();
+  check(p1.size()==2&&p1.stream().map(NationalTollCatalog.Toll::direction).distinct().count()==2,"P1: duas posições, sentidos distintos");
+  var caete=NationalTollCatalog.findLocal(catalog,"Caeté","MG").stream().filter(t->t.id().equals("nova381-p01")).findFirst().orElseThrow();
+  check(caete.type().equals("Pórtico eletrônico")&&caete.verifiedTariff(1,date).equals(new BigDecimal("16.20")),"Caeté pórtico e tarifa");
+  check(caete.verifiedTariff(2,date).equals(new BigDecimal("32.40")),"Caeté categoria 2");
+  var pocos=NationalTollCatalog.findLocal(catalog,"CMG146","MG").stream().filter(t->t.id().equals("eprsm-pp04")).findFirst().orElseThrow();
+  check(pocos.verifiedTariff(1,date).equals(new BigDecimal("10.60")),"Alias rodoviário, estado e vigência");
+  check(pocos.verifiedTariff(1,LocalDate.parse("2026-11-15"))==null&&pocos.verifiedTariff(2,date)==null,"Não retroagir vigência ou inferir categoria estadual");
+  System.out.println("15 verificações da base embutida e da consulta offline aprovadas");
  }
 }
