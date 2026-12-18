@@ -247,11 +247,24 @@ public final class MainActivity extends Activity {
 
  private void tariffCheckDialog(){
   new AlertDialog.Builder(this).setTitle("Conferir reajustes")
-   .setMessage(TariffCheckRuns.status(this)+"\n\n"+TariffWatchStore.summary(this)+"\n\n"+TariffWatchStore.stateCoverage(this))
+   .setMessage(TariffCheckRuns.status(this)+"\n\n"+TollResearchWorker.status(this)+"\n\n"+TariffWatchStore.summary(this)+"\n\n"+TariffWatchStore.stateCoverage(this))
    .setPositiveButton("Conferir agora",(d,w)->{
     NationalCatalogScheduler.requestTariffWatch(this);
     Toast.makeText(this,"Conferência solicitada. A internet é necessária para consultar as fontes.",Toast.LENGTH_LONG).show();
-   }).setNeutralButton("Atualizar status",(d,w)->tariffCheckDialog())
+   }).setNeutralButton("Ver pesquisa",(d,w)->researchDetailsDialog())
+   .setNegativeButton("Fechar",null).show();
+ }
+
+ private void researchDetailsDialog(){
+  var rows=TollResearchWorker.details(this);
+  if(rows.isEmpty()){
+   new AlertDialog.Builder(this).setTitle("Pesquisa SP/RJ/MG").setMessage("Ainda não há tentativas registradas.")
+    .setPositiveButton("Voltar",(d,w)->tariffCheckDialog()).show();return;
+  }
+  String[] titles=rows.stream().map(TollResearchWorker.Finding::title).toArray(String[]::new);
+  new AlertDialog.Builder(this).setTitle("Pesquisas registradas").setItems(titles,(d,w)->
+   new AlertDialog.Builder(this).setTitle(rows.get(w).title()).setMessage(rows.get(w).detail())
+    .setPositiveButton("Voltar",(a,b)->researchDetailsDialog()).show())
    .setNegativeButton("Fechar",null).show();
  }
 

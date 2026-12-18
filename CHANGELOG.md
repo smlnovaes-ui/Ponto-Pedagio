@@ -1,5 +1,10 @@
 # Histórico
 
+## 0.0.81 — Pesquisa orientada (18/12/2026)
+- Pesquisa automática de pendências SP/RJ/MG em fontes oficiais, com documentos vinculados e estratégias alternativas.
+- Indícios anteriores orientam buscas futuras. Tentativas e fontes ficam disponíveis em Conferir reajustes.
+- Revisões estaduais passam pelos leitores existentes e pela conciliação de conflitos. Localização e regras sem comprovação permanecem pendentes.
+
 ## 0.0.80 — Conferência tarifária assistida (18/12/2026)
 - Lições locais de pesquisa e auditoria para os especialistas, com fontes identificadas.
 - Novo Litoral com nove posições publicadas, incluindo dois pontos de monitoramento sem cobrança.
