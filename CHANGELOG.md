@@ -1,5 +1,11 @@
 # Histórico
 
+## 0.0.82 — Conciliação tarifária
+- Pesquisa no DOE por concessionária e leitura local de anexos em imagem.
+- Comparação de atos e avisos com escopo, categoria e vigência.
+- Referência revisada de R$ 0,60 para o trecho P2A de Mogi, sem cobrança automática de trecho não comprovado.
+- Leitura conservadora de tabelas estaduais e ampliação da busca em RJ e MG.
+
 ## 0.0.81 — Pesquisa orientada (18/12/2026)
 - Pesquisa automática de pendências SP/RJ/MG em fontes oficiais, com documentos vinculados e estratégias alternativas.
 - Indícios anteriores orientam buscas futuras. Tentativas e fontes ficam disponíveis em Conferir reajustes.

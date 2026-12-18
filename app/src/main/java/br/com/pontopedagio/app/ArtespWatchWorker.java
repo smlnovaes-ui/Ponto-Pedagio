@@ -18,20 +18,44 @@ public final class ArtespWatchWorker extends Worker {
   String run=getInputData().getString("run");
   int index=getInputData().getInt("index",-1);String plan="artesp-plan:"+cycle;
   try{
-   if(index<0){
+   if(index==-1){
     var search=ArtespPublicationReader.discover(LocalDate.now(ZoneId.of("America/Sao_Paulo")));
-    var docs=search.documents().stream().limit(40).map(URI::toString).toList();
-    prefs.edit().putString(plan,String.join("\n",docs))
-     .putBoolean(plan+":pending",search.truncated()||search.documents().size()>40||docs.isEmpty()).commit();
-    if(docs.isEmpty()){TariffCheckRuns.finish(ctx,run,TariffCheckRuns.SP,true);finish(prefs,plan,0,0,0);return Result.success();}
-    enqueue(ctx,cycle,run,0);return Result.success();
+    var docs=new LinkedHashSet<String>();search.documents().forEach(u->docs.add(u.toString()));
+    var terms=ArtespPublicationReader.concessionSearchTerms(new NationalCatalogRepository(ctx).load());
+    prefs.edit().putString(plan+":docs",String.join("\n",docs))
+     .putString(plan+":terms",String.join("\n",terms))
+     .putBoolean(plan+":pending",search.truncated()||terms.isEmpty()).commit();
+    enqueue(ctx,cycle,run,terms.isEmpty()?0:-2);return Result.success();
    }
-   String raw=prefs.getString(plan,"");var docs=raw.isBlank()?List.<String>of():Arrays.asList(raw.split("\n"));
+   if(index<=-2){
+    String termData=prefs.getString(plan+":terms","");
+    var terms=termData.isBlank()?List.<String>of():Arrays.asList(termData.split("\n"));
+    int termIndex=-index-2;
+    if(termIndex>=terms.size()){enqueue(ctx,cycle,run,0);return Result.success();}
+    var docs=new LinkedHashSet<String>();
+    String old=prefs.getString(plan+":docs","");
+    if(!old.isBlank())docs.addAll(Arrays.asList(old.split("\n")));
+    try{
+     var found=ArtespPublicationReader.discoverConcession(LocalDate.now(ZoneId.of("America/Sao_Paulo")),terms.get(termIndex));
+     found.documents().forEach(u->docs.add(u.toString()));
+     if(found.truncated())prefs.edit().putBoolean(plan+":pending",true).commit();
+    }catch(Exception ex){
+     prefs.edit().putBoolean(plan+":pending",true).commit();
+     android.util.Log.w("PontoRota","Pesquisa da concessão pendente",ex);
+    }
+    if(docs.size()>160)prefs.edit().putBoolean(plan+":pending",true).commit();
+    prefs.edit().putString(plan+":docs",String.join("\n",docs.stream().limit(160).toList())).commit();
+    enqueue(ctx,cycle,run,termIndex+1<terms.size()?index-1:0);return Result.success();
+   }
+   String raw=prefs.getString(plan+":docs","");var docs=raw.isBlank()?List.<String>of():Arrays.asList(raw.split("\n"));
    if(index>=docs.size()){TariffCheckRuns.finish(ctx,run,TariffCheckRuns.SP,true);return Result.success();}
    try{
     var catalog=new NationalCatalogRepository(ctx).load();
     var source=URI.create(docs.get(index));
     var document=ArtespPublicationReader.fetchDocument(source,catalog);
+    try{ArtespImageResearch.inspect(ctx,source,document.bytes());}
+    catch(Exception e){prefs.edit().putBoolean(plan+":pending",true).commit();
+     android.util.Log.w("PontoRota","Pesquisa das imagens pendente",e);}
     StateTariffControls.parse("SP",source,document.text(),Instant.now()).ifPresent(h->new StateControlStore(ctx).save(h));
     StateTariffControls.release("SP",source,document.text(),Instant.now()).ifPresent(r->new StateControlStore(ctx).save(r));
     var result=document.result();
@@ -79,7 +103,7 @@ public final class ArtespWatchWorker extends Worker {
    .putString("url:artesp","https://www.doe.sp.gov.br/")
    .putString("artespLastCycle",Instant.now().toString()).putInt("artespDocuments",count)
    .putInt("artespMatched",matched).putInt("artespRevisions",applied)
-   .remove(plan).remove(plan+":pending");
+   .remove(plan).remove(plan+":docs").remove(plan+":terms").remove(plan+":pending");
   for(int i=0;i<count;i++)edit.remove(plan+":doc:"+i).remove(plan+":number:"+i).remove(plan+":corrects:"+i);
   edit.commit();
  }

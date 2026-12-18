@@ -62,6 +62,12 @@ public final class TollResearchWorker extends Worker {
    var a=j.optJSONArray("attempts");if(a!=null)for(int i=0;i<a.length();i++)text.append("\n").append(a.optString(i));
    out.add(new Finding(j.optString("title"),text.toString()));
   }
+  out.add(new Finding("SP-088 · Mogi · P2A",
+   "Referência revisada da Deliberação ARTESP 815 · R$ 0,60 para o trecho da Estrada da Pedreira a Arujá.\n"+
+   "Vigência 01/11/2026 a 31/10/2027. A notícia da ARTESP cita R$ 0,62.\n"+
+   ArtespFreeFlowTables.MOGI_SOURCE+"\nAcessos e passagem efetiva ainda precisam de confirmação."));
+  out.addAll(ArtespImageResearch.details(c));
+  out.addAll(StateFreeFlowResearch.details(c));
   return List.copyOf(out);
  }
  static String status(Context c){

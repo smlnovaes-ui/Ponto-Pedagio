@@ -105,7 +105,8 @@ public final class ArtespPublicationReader {
   while(it.hasNext()){
    var v=it.next().getValue();var t=byId.get(v.identity().id());
    if(t!=null&&v.from().equals(t.validFrom())&&t.carTariff()!=null&&
-      v.price().compareTo(t.carTariff())!=0&&!correctionSources.contains(v.source())){
+      v.price().compareTo(t.carTariff())!=0&&!correctionSources.contains(v.source())&&
+      !TariffReconciliation.mayReplaceOperator(t,v.from(),v.price(),v.source())){
     it.remove();pending=true;
    }
   }
@@ -203,7 +204,7 @@ public final class ArtespPublicationReader {
  public record Search(List<URI> documents,boolean truncated){public Search{documents=List.copyOf(documents);}}
  public static Search discover(LocalDate today)throws IOException{
   var docs=new LinkedHashSet<URI>();boolean truncated=false;
-  for(String term:List.of("Publicação Tarifas de Pedágio","retificação da publicação das tarifas de pedágio","homologa e publica as tarifas de pedágio","suspensão tarifas pedágio","restabelece tarifas pedágio")){
+  for(String term:List.of("Novo Litoral","tarifa quilométrica","Publicação Tarifas de Pedágio","retificação da publicação das tarifas de pedágio","homologa e publica as tarifas de pedágio","suspensão tarifas pedágio","restabelece tarifas pedágio")){
    for(int page=1;page<=3;page++){
     String query="FromDate="+today.minusDays(400)+"&ToDate="+today.plusDays(60)+"&Terms="+
      URLEncoder.encode(term,"UTF-8")+"&PageNumber="+page+"&PageSize=50";
@@ -219,7 +220,35 @@ public final class ArtespPublicationReader {
   }
   return new Search(List.copyOf(docs),truncated);
  }
- public record Document(Optional<Result> result,String text){}
+ /** Search by a catalog concession name to find acts whose title omits the road or toll name. */
+ public static Search discoverConcession(LocalDate today,String concession)throws IOException{
+  if(concession==null||concession.isBlank()||concession.length()>100)throw new IOException("Concessão inválida");
+  var docs=new LinkedHashSet<URI>();boolean truncated=false;
+  for(int page=1;page<=2;page++){
+   String query="FromDate="+today.minusDays(400)+"&ToDate="+today.plusDays(60)+"&Terms="+
+    URLEncoder.encode(concession,"UTF-8")+"&PageNumber="+page+"&PageSize=50";
+   Object obj=new RoutingClient.Json(new String(get(URI.create(API+"v2/advanced-search/publications?"+query)),StandardCharsets.UTF_8)).read();
+   if(!(obj instanceof Map<?,?> m)||!(m.get("items") instanceof List<?> items))throw new IOException("Pesquisa DOE inválida");
+   for(Object item:items)if(item instanceof Map<?,?> row){
+    String id=String.valueOf(row.get("id")),title=norm(String.valueOf(row.get("title")));
+    if(id.matches(UUID)&&title.startsWith("deliberacao artesp "))docs.add(URI.create(API+"v2/publications/"+id));
+   }
+   if(!Boolean.TRUE.equals(m.get("hasNextPage")))break;
+   if(page==2)truncated=true;
+  }
+  return new Search(new ArrayList<>(docs),truncated);
+ }
+ /** Catalog names are search leads only, never evidence of identity. */
+ public static List<String> concessionSearchTerms(NationalTollCatalog.Catalog catalog){
+  var names=new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
+  for(var t:catalog.tolls())if(t.uf().equals("SP")&&TollSemantics.active(t)&&!t.concession().isBlank()){
+   String name=t.concession().strip().replaceFirst("(?iu)^(concessionaria|concessionária|companhia de concessões rodoviárias do)\\s+","")
+    .replaceFirst("(?iu)\\s+(?:s\\.?a\\.?|sa|ltda)\\s*$","").strip();
+   if(name.length()>=4&&name.length()<=100&&!name.contains("\n"))names.add(name);
+  }
+  return List.copyOf(names);
+ }
+ public record Document(Optional<Result> result,String text,byte[] bytes){}
  public static Document fetchDocument(URI source,NationalTollCatalog.Catalog catalog)throws IOException{
   if(!allowed(source))throw new IOException("Publicação inválida");
   byte[] bytes=get(source);String text="";
@@ -228,7 +257,7 @@ public final class ArtespPublicationReader {
    if(obj instanceof Map<?,?> m&&source.getPath().endsWith("/"+m.get("id"))&&m.get("content") instanceof String html)
     text=plain(html);
   }catch(RuntimeException ignored){}
-  return new Document(parse(source,bytes,Instant.now(),catalog),text);
+  return new Document(parse(source,bytes,Instant.now(),catalog),text,bytes);
  }
  public static Optional<Result> fetch(URI source,NationalTollCatalog.Catalog catalog)throws IOException{
   if(!allowed(source))throw new IOException("Publicação inválida");

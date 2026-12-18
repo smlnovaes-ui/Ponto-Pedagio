@@ -48,7 +48,8 @@ public final class NationalCoverageAudit {
      gaps.add(t.carTariff()==null?"TARIFA_AUTOMOVEL_AUSENTE":"TARIFA_AUTOMOVEL_NAO_VERIFICADA");
     if(TollSemantics.kind(t)==TollSemantics.Kind.FREE_FLOW&&!FixedFreeFlowRules.hasFixedRule(t))
      gaps.add("REGRA_FREE_FLOW_PENDENTE");
-    if(ChatGptTollLessons.blocksFixedCharge(t))gaps.add("TARIFA_TRECHO_DIVERGENTE");
+    if(ChatGptTollLessons.blocksFixedCharge(t))gaps.add(ArtespFreeFlowTables.sectionReference(t,day).isPresent()
+     ?"ACESSOS_TRECHO_PENDENTES":"TARIFA_TRECHO_DIVERGENTE");
     String direction=NationalPlazaCatalog.norm(t.direction()).replace('_',' ');
     if(!Set.of("crescente","decrescente","ambos","both","dois sentidos","crescente decrescente",
       "decrescente crescente","crescente e decrescente","decrescente e crescente").contains(direction))
