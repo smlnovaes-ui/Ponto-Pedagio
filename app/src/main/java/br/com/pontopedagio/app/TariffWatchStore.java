@@ -50,10 +50,10 @@ final class TariffWatchStore {
     if(at<0){merged.add(r);continue;}
     var old=merged.get(at);
     if(!old.identity().equals(r.identity())){conflict=true;continue;}
-    if(old.source().equals(r.source())||old.source().equals(batch.supersedes().get(r.source()))){
-     if(old.price().compareTo(r.price())!=0&&!old.source().equals(batch.supersedes().get(r.source()))){conflict=true;continue;}
+    if(old.source().equals(r.source())||ArtespPublicationReader.descendsFrom(r.source(),old.source(),batch.supersedes())){
+     if(old.price().compareTo(r.price())!=0&&(old.source().equals(r.source())||!ArtespPublicationReader.descendsFrom(r.source(),old.source(),batch.supersedes()))){conflict=true;continue;}
      merged.set(at,r);
-    }else if(r.source().equals(batch.supersedes().get(old.source()))){
+    }else if(ArtespPublicationReader.descendsFrom(old.source(),r.source(),batch.supersedes())){
      // An earlier act cannot replace its rectification.
     }else if(old.price().compareTo(r.price())!=0)conflict=true;
    }
