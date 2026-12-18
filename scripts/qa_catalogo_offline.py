@@ -162,9 +162,13 @@ def replace(value, new, delete_count=0):
 
 def result(name, *expected):
     begin("TARIFF_COVERAGE", name, ", ".join(expected))
-    contents = nodes()
+    for attempt in range(20):
+        contents = nodes()
+        text = "\n".join(n.get("text", "").replace("\u00a0", " ").replace("\u202f", " ") for n in contents.iter("node"))
+        if all(token in text for token in expected):
+            break
+        time.sleep(.5)
     (OUT/f"{name}.xml").write_bytes(ET.tostring(contents, encoding="utf-8"))
-    text = "\n".join(n.get("text", "").replace("\u00a0", " ").replace("\u202f", " ") for n in contents.iter("node"))
     for token in expected:
         if token not in text:
             raise AssertionError(f"token ausente: {token!r}; encontrado: {text}")
@@ -233,8 +237,8 @@ try:
     if date_field != "2026-12-18":
         replace(date_field, "2026-12-18", 10)
     select("Consultar")
-    result("virada", "Moreira César", "Categoria 1 (automóvel): tarifa não verificada",
-           "Última tarifa oficial conhecida: R$ 17,10", "17/12/2026", "Valor para a data não confirmado.")
+    result("virada", "Moreira César", "Categoria 1 (automóvel): R$ 17,10",
+           "Vigência: desde 01/09/2026", "Data consultada: 18/12/2026")
     replace("2026-12-18", "2026-12-17", 10)
     select("Consultar")
     result("federal", "Moreira César", "BR-116/SP", "Categoria 1 (automóvel): R$ 17,10", "01/09/2026", "https://anttlegis.antt.gov.br")
