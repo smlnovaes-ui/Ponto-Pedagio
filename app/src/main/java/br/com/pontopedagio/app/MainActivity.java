@@ -797,12 +797,25 @@ public final class MainActivity extends Activity {
   final var records=owner.selectedPassages().stream().map(br.com.pontopedagio.core.StatementReview.Candidate::transaction).collect(java.util.stream.Collectors.toList());
   var progress=new android.app.ProgressDialog(this);progress.setMessage("Investigando praças e fontes oficiais…");progress.setCancelable(false);progress.show();
   new Thread(()->{String message;try{
-   var snapshot=br.com.pontopedagio.core.PlazaCache.load(getFilesDir().toPath().resolve("antt-plazas.csv"),java.time.Instant.now(),br.com.pontopedagio.core.NationalPlazaCatalog::fetchText);
    var national=new NationalCatalogRepository(this).load();
-   var routeCatalog=national.tolls().isEmpty()?snapshot.catalog():br.com.pontopedagio.core.NationalTollCatalog.toPlazaCatalog(national);
-   var result=br.com.pontopedagio.core.RouteInvestigation.investigate(ida.get(),volta.orElse(null),day,routeCatalog,br.com.pontopedagio.core.StatementInvestigation.PUBLIC,br.com.pontopedagio.core.SourceDiscovery::fetchTariff);
-   StringBuilder out=new StringBuilder("Candidatos geográficos, não passagens confirmadas.\n");
-   for(var leg:result.legs()){out.append("\n").append(leg.label()).append(": ").append(leg.plazas().size()).append(" candidatas\n");for(var p:leg.plazas()){if(out.length()>12000)break;out.append(p.plaza().name()).append(" — ").append(p.plaza().road()).append("/").append(p.plaza().uf()).append(" km ").append(p.plaza().kmMeters()/1000.0).append("\n");}}
+   if(national.tolls().isEmpty())throw new java.io.IOException("Catálogo local indisponível");
+   var routeCatalog=br.com.pontopedagio.core.NationalTollCatalog.toPlazaCatalog(national);
+   var engine=br.com.pontopedagio.core.RouteInvestigation.investigateEngine(ida.get(),volta.orElse(null),day,national,br.com.pontopedagio.core.StatementInvestigation.PUBLIC,br.com.pontopedagio.core.SourceDiscovery::fetchTariff);
+   var result=engine.research();
+   StringBuilder out=new StringBuilder("Conferência iniciada pelas passagens do motor Ponto Rota.\n");
+   for(var leg:engine.conference().legs()){
+    out.append("\n").append(leg.label()).append("\n");
+    out.append("Conferências independentes pendentes: ").append(leg.researchTasks().size()).append("\n");
+    for(var row:leg.rows()){
+     if(out.length()>12000)break;
+     var t=row.toll();out.append(t.name()).append(" — ").append(t.road()).append("/").append(t.uf())
+      .append(" km ").append(t.kmMeters()/1000.0).append(" · ").append(row.status()).append(" · ").append(row.reason());
+     if(row.amount()!=null)out.append(String.format(new Locale("pt","BR")," · R$ %.2f",row.amount()));
+     if(!t.sourceUrl().isBlank())out.append("\nFonte do cadastro: ").append(t.sourceUrl());
+     out.append("\n");
+    }
+    for(String blocker:leg.blockers())if(out.length()<12000)out.append("Pendência: ").append(blocker).append("\n");
+   }
    if(!records.isEmpty()){
     var hints=br.com.pontopedagio.core.RouteStatementHints.inspect(records,result.legs(),routeCatalog);
     long candidates=hints.hints().stream().filter(h->h.status()==br.com.pontopedagio.core.RouteStatementHints.Status.CORRIDOR_CANDIDATE).count();
@@ -815,9 +828,9 @@ public final class MainActivity extends Activity {
     public br.com.pontopedagio.core.SourceDiscovery.Page year(br.com.pontopedagio.core.SourceDiscovery.HistoryLink link)throws java.io.IOException{return br.com.pontopedagio.core.SourceDiscovery.fetchHistoryYear(link);}
    });
    for(var h:history){if(out.length()>16000)break;out.append("\nHistórico: ").append(h.reason());for(var doc:h.documents()){if(out.length()>16000)break;out.append("\n").append(doc.label()).append(" — ").append(doc.url());}}
-   var ufs=new java.util.LinkedHashSet<String>();for(var leg:result.legs())for(var c:leg.plazas())ufs.add(c.plaza().uf());
+   var ufs=new java.util.LinkedHashSet<String>();for(var leg:engine.conference().legs())for(var row:leg.rows())ufs.add(row.toll().uf());
    int ufBudget=3;for(String uf:ufs){if(ufBudget--<=0||out.length()>16000)break;for(var f:br.com.pontopedagio.core.StateResearch.crawl(uf,br.com.pontopedagio.core.StateResearch::https,2)){out.append("\nFonte estadual ").append(uf).append(": ").append(f.status());for(var uri:f.candidates()){if(out.length()>16000)break;out.append("\n").append(uri);}}}
-   out.append("\nFontes descobertas: ").append(result.sources().size()).append("; tabelas consultadas: ").append(result.tariffs().size()).append(". Tarifas, sentidos e vigência ainda precisam de auditoria.");message=out.toString();
+   out.append("\nFontes descobertas: ").append(result.sources().size()).append("; tabelas consultadas: ").append(result.tariffs().size()).append(". Tabelas candidatas exigem revisão de praça, sentido, categoria e vigência.");message=out.toString();
   }catch(Exception e){message="Pesquisa indisponível; nenhuma despesa presumida.";}
   final String result=message;runOnUiThread(()->{if(isDestroyed()||isFinishing())return;progress.dismiss();if(owner!=intake||revision!=owner.revision()||!ida.equals(owner.chosenRouteHypothesis())||!volta.equals(owner.chosenReturnHypothesis()))return;new AlertDialog.Builder(this).setTitle("Pesquisa de pedágios").setMessage(result).setPositiveButton("Fechar",null).show();});}).start();
 
