@@ -15,6 +15,7 @@ public final class ArtespWatchWorker extends Worker {
  @NonNull @Override public Result doWork(){
   Context ctx=getApplicationContext();var prefs=TariffWatchStore.prefs(ctx);
   String cycle=getInputData().getString("cycle");if(cycle==null)cycle=UUID.randomUUID().toString();
+  String run=getInputData().getString("run");
   int index=getInputData().getInt("index",-1);String plan="artesp-plan:"+cycle;
   try{
    if(index<0){
@@ -22,11 +23,11 @@ public final class ArtespWatchWorker extends Worker {
     var docs=search.documents().stream().limit(40).map(URI::toString).toList();
     prefs.edit().putString(plan,String.join("\n",docs))
      .putBoolean(plan+":pending",search.truncated()||search.documents().size()>40||docs.isEmpty()).commit();
-    if(docs.isEmpty()){finish(prefs,plan,0,0,0);return Result.success();}
-    enqueue(ctx,cycle,0);return Result.success();
+    if(docs.isEmpty()){TariffCheckRuns.finish(ctx,run,TariffCheckRuns.SP,true);finish(prefs,plan,0,0,0);return Result.success();}
+    enqueue(ctx,cycle,run,0);return Result.success();
    }
    String raw=prefs.getString(plan,"");var docs=raw.isBlank()?List.<String>of():Arrays.asList(raw.split("\n"));
-   if(index>=docs.size())return Result.success();
+   if(index>=docs.size()){TariffCheckRuns.finish(ctx,run,TariffCheckRuns.SP,true);return Result.success();}
    try{
     var catalog=new NationalCatalogRepository(ctx).load();
     var result=ArtespPublicationReader.fetch(URI.create(docs.get(index)),catalog);
@@ -39,7 +40,7 @@ public final class ArtespWatchWorker extends Worker {
     prefs.edit().putBoolean(plan+":pending",true).commit();
     android.util.Log.w("PontoRota","Publicação ARTESP pendente",e);
    }
-   if(index+1<docs.size()){enqueue(ctx,cycle,index+1);return Result.success();}
+   if(index+1<docs.size()){enqueue(ctx,cycle,run,index+1);return Result.success();}
    var results=new ArrayList<ArtespPublicationReader.Result>();
    for(int i=0;i<docs.size();i++){
     String encoded=prefs.getString(plan+":doc:"+i,null);if(encoded==null)continue;
@@ -51,19 +52,23 @@ public final class ArtespWatchWorker extends Worker {
    var batch=ArtespPublicationReader.consolidate(results,new NationalCatalogRepository(ctx).load());
    boolean pending=new TariffWatchStore(ctx).addState(batch);
    if(pending)prefs.edit().putBoolean(plan+":pending",true).commit();
+   boolean incomplete=prefs.getBoolean(plan+":pending",true);
+   TariffCheckRuns.finish(ctx,run,TariffCheckRuns.SP,incomplete);
    finish(prefs,plan,docs.size(),results.size(),batch.revisions().size());
    return Result.success();
   }catch(Exception e){
    prefs.edit().putBoolean("pending:state:artesp",true)
     .putString("url:artesp","https://www.doe.sp.gov.br/").apply();
-   android.util.Log.w("PontoRota","Consulta ARTESP indisponível",e);return Result.retry();
+   android.util.Log.w("PontoRota","Consulta ARTESP indisponível",e);
+   if(run!=null&&getRunAttemptCount()>=3){TariffCheckRuns.finish(ctx,run,TariffCheckRuns.SP,true);return Result.failure();}
+   return Result.retry();
   }
  }
- private static void enqueue(Context ctx,String cycle,int index){
+ private static void enqueue(Context ctx,String cycle,String run,int index)throws Exception{
   var work=new OneTimeWorkRequest.Builder(ArtespWatchWorker.class)
-   .setInputData(new Data.Builder().putString("cycle",cycle).putInt("index",index).build())
+   .setInputData(new Data.Builder().putString("cycle",cycle).putString("run",run).putInt("index",index).build())
    .setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build();
-  WorkManager.getInstance(ctx).enqueueUniqueWork("ponto-artesp-"+cycle+"-"+index,ExistingWorkPolicy.KEEP,work);
+  WorkManager.getInstance(ctx).enqueueUniqueWork("ponto-artesp-"+cycle+"-"+index,ExistingWorkPolicy.KEEP,work).getResult().get();
  }
  private static void finish(SharedPreferences p,String plan,int count,int matched,int applied){
   var edit=p.edit().putBoolean("pending:state:artesp",p.getBoolean(plan+":pending",true))

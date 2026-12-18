@@ -4,7 +4,7 @@ Uma tarifa tem data inicial de vigência. A data de consulta registra quando a f
 
 ## Funcionamento no Android
 
-O aplicativo agenda uma conferência diária com conexão disponível. No menu, **Conferir reajustes** também agenda uma consulta. O Android pode adiar tarefas conforme as condições do aparelho. A conferência procura concessões na lista da ANTT, consulta fontes cadastradas e compara hashes. Alterações e falhas ficam visíveis no resumo.
+O aplicativo agenda uma conferência no primeiro dia de cada mês às 03h, no horário de Brasília, com conexão disponível. No menu, **Conferir reajustes** e depois **Conferir agora** solicita a mesma conferência a qualquer momento. O Android pode adiar tarefas conforme as condições do aparelho. Solicitações simultâneas compartilham uma conferência em andamento. O botão **Atualizar status** mostra o progresso e as pendências registradas. Tarefas diárias de versões anteriores são canceladas ao inicializar o agendamento. A conferência procura concessões na lista da ANTT, consulta fontes cadastradas e compara hashes. Alterações e falhas ficam visíveis no resumo.
 
 Para concessões com correspondências revisadas, o leitor procura atos oficiais vinculados à concessão. Ele lê o PDF e, quando necessário, busca o texto na legislação da ANTT. A atualização exige data explícita, tabela de automóvel, correspondência das praças e fonte identificada. A revisão é gravada localmente com data, valor, endereço da fonte e hash. Divergências para a mesma praça e data impedem a gravação.
 
@@ -12,9 +12,9 @@ Para concessões com correspondências revisadas, o leitor procura atos oficiais
 
 A descoberta e o monitoramento abrangem o catálogo disponível. A aplicação automática inicial cobre praças físicas de categoria 1 com correspondências explícitas em RioSP, Rio Minas, Autopista Fluminense, Ecoponte e Via Cristais. A quantidade depende dos registros ativos no catálogo instalado.
 
-Em São Paulo, o aplicativo também pesquisa diariamente as deliberações da ARTESP no Diário Oficial estadual. O leitor cruza concessionária, rodovia, quilômetro e nome da praça física com o catálogo. Usa a coluna de automóveis e a data de vigência expressa. Retificações com referência inequívoca ao ato original prevalecem para as linhas correspondentes, preservando o histórico. A fonte e o hash ficam registrados.
+Em São Paulo, o aplicativo também pesquisa em cada conferência mensal ou manual as deliberações da ARTESP no Diário Oficial estadual. O leitor cruza concessionária, rodovia, quilômetro e nome da praça física com o catálogo. Usa a coluna de automóveis e a data de vigência expressa. Retificações com referência inequívoca ao ato original prevalecem para as linhas correspondentes, preservando o histórico. A fonte e o hash ficam registrados.
 
-A cobertura estadual automática inicial se limita aos formatos reconhecidos de publicações da ARTESP em SP. Anexos em imagem, novas praças sem correspondência, atos de outros estados, cobranças por trecho e Free Flow permanecem pendentes. Um hash alterado sozinho não comprova preço novo. Atos sem data explícita, tabelas ambíguas, fontes indisponíveis e novas praças permanecem pendentes.
+A cobertura estadual automática depende dos formatos reconhecidos de cada fonte. Anexos em imagem, novas praças sem correspondência, atos de outros estados, cobranças por trecho e Free Flow permanecem pendentes. Um hash alterado sozinho não comprova preço novo. Atos sem data explícita, tabelas ambíguas, fontes indisponíveis e novas praças permanecem pendentes.
 
 Para ampliar a cobertura, valide o regulador e o formato de cada ato, registre correspondências e acrescente testes com fontes oficiais e casos de conflito. Para fontes federais, as correspondências ficam em TariffRevisionPolicies. Sistemas por trecho exigem regras próprias de entrada, saída e categoria.
 
@@ -24,7 +24,7 @@ Execute `sh core/test.sh`. O fluxo de QA do Android está em `.github/workflows/
 
 ## Outros estados
 
-O monitor estadual agenda consultas diárias independentes para RJ, MG e PR, também pelo botão **Conferir reajustes**. Registra a consulta, alterações de índice, fontes examinadas, falhas e pendências. O Android pode adiar a execução.
+O monitor estadual executa consultas independentes para RJ, MG e PR em cada conferência mensal ou manual. Registra a consulta, alterações de índice, fontes examinadas, falhas e pendências. O Android pode adiar a execução.
 
 | Estado | Fonte | Aplicação automática |
 | --- | --- | --- |

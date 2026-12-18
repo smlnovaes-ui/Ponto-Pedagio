@@ -10,13 +10,14 @@ import java.time.*;
 import java.util.*;
 import javax.net.ssl.HttpsURLConnection;
 
-/** Bounded daily source checks. Only recognized, dated ANTT decisions change the ledger. */
+/** Bounded source checks. Only recognized, dated ANTT decisions change the ledger. */
 public final class TariffWatchWorker extends Worker {
  public TariffWatchWorker(@NonNull Context context,@NonNull WorkerParameters params){super(context,params);}
  @NonNull @Override public Result doWork(){
   Context ctx=getApplicationContext();var prefs=TariffWatchStore.prefs(ctx);
   String cycle=getInputData().getString("cycle");if(cycle==null)cycle=UUID.randomUUID().toString();
   int index=getInputData().getInt("index",0);
+  String run=getInputData().getString("run");
   try{
    var catalog=new NationalCatalogRepository(ctx).load();
    var available=TariffRevisionPolicies.forCatalog(catalog);
@@ -56,14 +57,23 @@ public final class TariffWatchWorker extends Worker {
     next=policies.size()+roots.size()+states.size()+end;
    }
    if(next<total){
-    var data=new Data.Builder().putString("cycle",cycle).putInt("index",next).build();
+    var data=new Data.Builder().putString("cycle",cycle).putString("run",run).putInt("index",next).build();
     var work=new OneTimeWorkRequest.Builder(TariffWatchWorker.class).setInputData(data)
       .setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build();
-    WorkManager.getInstance(ctx).enqueueUniqueWork("ponto-tariff-"+cycle+"-"+next,ExistingWorkPolicy.KEEP,work);
-   }else prefs.edit().putString("lastCycle",Instant.now().toString()).remove(planKey+":policies")
-      .remove(planKey+":roots").remove(planKey+":states").remove(planKey+":sources").apply();
+    WorkManager.getInstance(ctx).enqueueUniqueWork("ponto-tariff-"+cycle+"-"+next,ExistingWorkPolicy.KEEP,work).getResult().get();
+   }else{
+    boolean pending=prefs.getInt("unresolved",-1)!=0||prefs.getAll().entrySet().stream().anyMatch(e->
+     (e.getKey().startsWith("pending:policy:")||e.getKey().startsWith("pending:source:")||e.getKey().startsWith("failed:"))&&Boolean.TRUE.equals(e.getValue()));
+    TariffCheckRuns.finish(ctx,run,TariffCheckRuns.FED,pending);
+    prefs.edit().putString("lastCycle",Instant.now().toString()).remove(planKey+":policies")
+      .remove(planKey+":roots").remove(planKey+":states").remove(planKey+":sources").commit();
+   }
    return Result.success();
-  }catch(Exception e){android.util.Log.w("PontoRota","Acompanhamento tarifário interrompido",e);return Result.retry();}
+  }catch(Exception e){
+   android.util.Log.w("PontoRota","Acompanhamento tarifário interrompido",e);
+   if(run!=null&&getRunAttemptCount()>=3){TariffCheckRuns.finish(ctx,run,TariffCheckRuns.FED,true);return Result.failure();}
+   return Result.retry();
+  }
  }
  private static void checkStateRoot(URI uri,android.content.SharedPreferences prefs){
   String id=key(uri.toString());

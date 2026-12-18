@@ -233,7 +233,17 @@ public final class MainActivity extends Activity {
    });
   }).start();
  }
- private void menu(){String[] options={"Atendimentos salvos","Histórico de PDFs","Novo atendimento","Diagnóstico dos especialistas","Memória de aliases públicos","Serviços de mapas (configuração técnica)","Base nacional de pedágios","Consultar base offline","Simular rota e pedágios","Google Routes · teste local","Conferir reajustes"};new AlertDialog.Builder(this).setTitle("Ponto Pedágio").setItems(options,(d,w)->{switch(w){case 0->draftMenu();case 1->historyMenu();case 2->{persist();resetDraft();draftId=java.util.UUID.randomUUID().toString();show();}case 3->specialistDiagnostic();case 4->learningMenu();case 5->routeSettings();case 6->nationalCatalogMenu();case 7->offlineCatalogLookup();case 8->routeTollForm();case 9->googleRoutesForm();case 10->{NationalCatalogScheduler.requestTariffWatch(this);Toast.makeText(this,"Conferência agendada com internet disponível.",Toast.LENGTH_LONG).show();}}}).setNegativeButton("Fechar",null).show();}
+ private void menu(){String[] options={"Atendimentos salvos","Histórico de PDFs","Novo atendimento","Diagnóstico dos especialistas","Memória de aliases públicos","Serviços de mapas (configuração técnica)","Base nacional de pedágios","Consultar base offline","Simular rota e pedágios","Google Routes · teste local","Conferir reajustes"};new AlertDialog.Builder(this).setTitle("Ponto Pedágio").setItems(options,(d,w)->{switch(w){case 0->draftMenu();case 1->historyMenu();case 2->{persist();resetDraft();draftId=java.util.UUID.randomUUID().toString();show();}case 3->specialistDiagnostic();case 4->learningMenu();case 5->routeSettings();case 6->nationalCatalogMenu();case 7->offlineCatalogLookup();case 8->routeTollForm();case 9->googleRoutesForm();case 10->tariffCheckDialog();}}).setNegativeButton("Fechar",null).show();}
+
+ private void tariffCheckDialog(){
+  new AlertDialog.Builder(this).setTitle("Conferir reajustes")
+   .setMessage(TariffCheckRuns.status(this)+"\n\n"+TariffWatchStore.summary(this))
+   .setPositiveButton("Conferir agora",(d,w)->{
+    NationalCatalogScheduler.requestTariffWatch(this);
+    Toast.makeText(this,"Conferência solicitada. A internet é necessária para consultar as fontes.",Toast.LENGTH_LONG).show();
+   }).setNeutralButton("Atualizar status",(d,w)->tariffCheckDialog())
+   .setNegativeButton("Fechar",null).show();
+ }
 
  private void routeTollForm(){
   LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(dp(20),0,dp(20),0);

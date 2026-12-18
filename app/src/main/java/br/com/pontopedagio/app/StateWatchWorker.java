@@ -16,6 +16,7 @@ public final class StateWatchWorker extends Worker {
  public StateWatchWorker(@NonNull Context context,@NonNull WorkerParameters params){super(context,params);}
  @NonNull @Override public Result doWork(){
   Context ctx=getApplicationContext();var prefs=TariffWatchStore.prefs(ctx);
+  String run=getInputData().getString("run");
   String stateName=getInputData().getString("state");
   if(stateName==null)return Result.failure();
   try{
@@ -47,11 +48,11 @@ public final class StateWatchWorker extends Worker {
     var bounded=docs.stream().limit(24).toList();pending|=bounded.isEmpty();
     prefs.edit().putString(plan,String.join("\n",bounded)).putBoolean(plan+":pending",pending)
      .putInt(plan+":applied",0).putInt(plan+":failures",failures).commit();
-    if(bounded.isEmpty()){finish(prefs,plan,state,0);return Result.success();}
-    enqueue(ctx,state,cycle,0);return Result.success();
+    if(bounded.isEmpty()){TariffCheckRuns.finish(ctx,run,state.name(),true);finish(prefs,plan,state,0);return Result.success();}
+    enqueue(ctx,state,cycle,run,0);return Result.success();
    }
    String raw=prefs.getString(plan,"");var docs=raw.isBlank()?List.<String>of():Arrays.asList(raw.split("\n"));
-   if(index>=docs.size())return Result.success();
+   if(index>=docs.size()){TariffCheckRuns.finish(ctx,run,state.name(),true);return Result.success();}
    try{
     URI source=URI.create(docs.get(index));byte[] bytes=download(source);
     String hash=TariffSourceMonitor.digest(bytes);String key=TariffSourceMonitor.digest(source.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -79,7 +80,7 @@ public final class StateWatchWorker extends Worker {
     prefs.edit().putBoolean(plan+":pending",true).putInt(plan+":failures",prefs.getInt(plan+":failures",0)+1).commit();
     android.util.Log.w("PontoRota","Ato estadual pendente",ex);
    }
-   if(index+1<docs.size())enqueue(ctx,state,cycle,index+1);
+   if(index+1<docs.size())enqueue(ctx,state,cycle,run,index+1);
    else{
     var all=new ArrayList<TariffRevisionLedger.Revision>();
     for(int i=0;i<docs.size();i++){
@@ -89,15 +90,21 @@ public final class StateWatchWorker extends Worker {
     var batch=StateTariffReader.consolidate(all);
     if(new TariffWatchStore(ctx).addState(batch))prefs.edit().putBoolean(plan+":pending",true).commit();
     prefs.edit().putInt(plan+":applied",batch.revisions().size()).commit();
+    boolean incomplete=prefs.getBoolean(plan+":pending",true);
+    TariffCheckRuns.finish(ctx,run,state.name(),incomplete);
     finish(prefs,plan,state,docs.size());
    }
    return Result.success();
-  }catch(Exception ex){android.util.Log.w("PontoRota","Consulta estadual interrompida",ex);return Result.retry();}
+  }catch(Exception ex){
+   android.util.Log.w("PontoRota","Consulta estadual interrompida",ex);
+   if(run!=null&&getRunAttemptCount()>=3){TariffCheckRuns.finish(ctx,run,stateName,true);return Result.failure();}
+   return Result.retry();
+  }
  }
  private static byte[] download(URI source)throws IOException{
   if(!StateTariffReader.allowed(source))throw new IOException("Fonte inválida");
   var c=(HttpsURLConnection)source.toURL().openConnection();c.setInstanceFollowRedirects(false);
-  c.setConnectTimeout(12000);c.setReadTimeout(20000);c.setRequestProperty("User-Agent","PontoRota/0.0.74");
+  c.setConnectTimeout(12000);c.setReadTimeout(20000);c.setRequestProperty("User-Agent","PontoRota/0.0.75");
   try{
    if(c.getResponseCode()!=200)throw new IOException("HTTP "+c.getResponseCode());
    try(var in=c.getInputStream();var out=new ByteArrayOutputStream()){
@@ -109,11 +116,11 @@ public final class StateWatchWorker extends Worker {
    }
   }finally{c.disconnect();}
  }
- private static void enqueue(Context ctx,StateTariffReader.State state,String cycle,int index){
+ private static void enqueue(Context ctx,StateTariffReader.State state,String cycle,String run,int index)throws Exception{
   var work=new OneTimeWorkRequest.Builder(StateWatchWorker.class)
-   .setInputData(new Data.Builder().putString("state",state.name()).putString("cycle",cycle).putInt("index",index).build())
+   .setInputData(new Data.Builder().putString("state",state.name()).putString("cycle",cycle).putString("run",run).putInt("index",index).build())
    .setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build();
-  WorkManager.getInstance(ctx).enqueueUniqueWork("ponto-state-"+cycle+"-"+index,ExistingWorkPolicy.KEEP,work);
+  WorkManager.getInstance(ctx).enqueueUniqueWork("ponto-state-"+cycle+"-"+index,ExistingWorkPolicy.KEEP,work).getResult().get();
  }
  private static void finish(SharedPreferences p,String plan,StateTariffReader.State state,int count){
   String s=state.name();
@@ -124,20 +131,5 @@ public final class StateWatchWorker extends Worker {
    .remove(plan).remove(plan+":pending").remove(plan+":applied").remove(plan+":failures");
   for(int i=0;i<count;i++)edit.remove(plan+":doc:"+i);
   edit.commit();
- }
- public static void schedule(Context context,boolean manual){
-  var wm=WorkManager.getInstance(context.getApplicationContext());
-  var constraints=new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build();
-  for(var state:StateTariffReader.State.values()){
-   var data=new Data.Builder().putString("state",state.name()).build();
-   if(manual){
-    var work=new OneTimeWorkRequest.Builder(StateWatchWorker.class).setInputData(data).setConstraints(constraints).build();
-    wm.enqueueUniqueWork("ponto-state-manual-"+state.name(),ExistingWorkPolicy.KEEP,work);
-   }else{
-    var work=new PeriodicWorkRequest.Builder(StateWatchWorker.class,24,java.util.concurrent.TimeUnit.HOURS)
-     .setInputData(data).setConstraints(constraints).build();
-    wm.enqueueUniquePeriodicWork("ponto-state-daily-"+state.name(),ExistingPeriodicWorkPolicy.KEEP,work);
-   }
-  }
  }
 }
