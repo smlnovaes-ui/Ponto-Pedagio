@@ -117,6 +117,15 @@ public final class TariffWatchWorker extends Worker {
     }
    }finally{c.disconnect();}
    if(bytes.length==0)throw new IOException("Fonte vazia");
+   if(source.toString().equals(OfficialDutraFreeFlow.SOURCE)){
+    // The act page includes dynamic navigation. Compare the tariff annex itself.
+    boolean matches=OfficialDutraFreeFlow.matchesOfficialAct(new String(bytes,java.nio.charset.StandardCharsets.ISO_8859_1));
+    var edit=prefs.edit().putString("url:"+key,source.toString())
+     .putString("checked:"+key,Instant.now().toString()).remove("failed:"+key);
+    if(matches)edit.remove("pending:source:"+key);
+    else edit.putBoolean("pending:source:"+key,true);
+    edit.apply();return;
+   }
    String hash=TariffSourceMonitor.digest(bytes);
    var change=TariffSourceMonitor.compare(prefs.getString("hash:"+key,""),hash);
    var edit=prefs.edit().putString("hash:"+key,hash).putString("url:"+key,source.toString())

@@ -17,6 +17,7 @@ public final class TariffSourceMonitor {
  }
  public static List<URI> sources(NationalTollCatalog.Catalog catalog){
   var urls=new TreeSet<String>();
+  urls.add(OfficialDutraFreeFlow.SOURCE);
   for(var t:catalog.tolls()){
    if(!Set.of(NationalTollCatalog.SourceKind.OFFICIAL_ANTT,NationalTollCatalog.SourceKind.OFFICIAL_STATE,
      NationalTollCatalog.SourceKind.OFFICIAL_OPERATOR).contains(t.sourceKind()))continue;

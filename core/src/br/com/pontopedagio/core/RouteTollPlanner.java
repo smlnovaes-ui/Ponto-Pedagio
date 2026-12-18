@@ -1,7 +1,7 @@
 package br.com.pontopedagio.core;
 
 import java.net.URI;
-import java.time.LocalDate;
+import java.time.*;
 import java.util.*;
 import java.util.regex.Pattern;
 
@@ -55,22 +55,37 @@ public final class RouteTollPlanner {
  }
  public static String describeRoundTrip(String origin,String destination,OpenRouting.Geometry ida,OpenRouting.Geometry volta,
   NationalTollCatalog.Catalog catalog,LocalDate day,OfficialArtespLocations artesp){
-  var a=TollRouteSimulator.simulateAndAssess(ida,catalog,day);
-  var b=TollRouteSimulator.simulateAndAssess(volta,catalog,day);
+  return describeRoundTrip(origin,destination,ida,volta,catalog,day,artesp,FlowRouteOptions.empty(),FlowRouteOptions.empty());
+ }
+ public static String describeRoundTrip(String origin,String destination,OpenRouting.Geometry ida,OpenRouting.Geometry volta,
+  NationalTollCatalog.Catalog catalog,LocalDate day,OfficialArtespLocations artesp,FlowRouteOptions outbound,FlowRouteOptions inbound){
+  LocalDate idaDay=outbound.departure()==null?day:outbound.departure().toLocalDate();
+  LocalDate voltaDay=inbound.departure()==null?day:inbound.departure().toLocalDate();
+  var a=assessment(ida,catalog,idaDay,outbound);
+  var b=assessment(volta,catalog,voltaDay,inbound);
   var money=java.text.NumberFormat.getCurrencyInstance(new Locale("pt","BR"));
   var sum=a.simulation().confirmedTotal().add(b.simulation().confirmedTotal());
   String total=a.readyForFixedTotal()&&b.readyForFixedTotal()
    ?"Total calculado ida e volta: "+money.format(sum)
    :"Subtotal confirmado ida e volta: "+money.format(sum)+" · total pendente de conferência";
-  return "IDA · "+origin+" → "+destination+"\n"+describe(ida,catalog,day,artesp)+
-   "\n\nVOLTA · "+destination+" → "+origin+"\n"+describe(volta,catalog,day,artesp)+"\n\n"+total;
+  return "IDA · "+origin+" → "+destination+"\n"+describe(ida,catalog,idaDay,artesp,outbound)+
+   "\n\nVOLTA · "+destination+" → "+origin+"\n"+describe(volta,catalog,voltaDay,artesp,inbound)+"\n\n"+total;
  }
 
  public static String describe(OpenRouting.Geometry geometry,NationalTollCatalog.Catalog catalog,LocalDate day){
   return describe(geometry,catalog,day,null);
  }
+ private static TollRouteSimulator.Assessment assessment(OpenRouting.Geometry geometry,NationalTollCatalog.Catalog catalog,
+  LocalDate day,FlowRouteOptions options){
+  var sim=TollRouteSimulator.simulate(geometry,catalog,day,150,options.departure(),options.traversals());
+  return TollRouteSimulator.assess(geometry,sim,catalog,day);
+ }
  private static String describe(OpenRouting.Geometry geometry,NationalTollCatalog.Catalog catalog,LocalDate day,OfficialArtespLocations artesp){
-  var assessment=TollRouteSimulator.simulateAndAssess(geometry,catalog,day);
+  return describe(geometry,catalog,day,artesp,FlowRouteOptions.empty());
+ }
+ private static String describe(OpenRouting.Geometry geometry,NationalTollCatalog.Catalog catalog,LocalDate day,
+  OfficialArtespLocations artesp,FlowRouteOptions options){
+  var assessment=assessment(geometry,catalog,day,options);
   var sim=assessment.simulation();
   var money=java.text.NumberFormat.getCurrencyInstance(new Locale("pt","BR"));
   var km=new java.text.DecimalFormat("0.###",java.text.DecimalFormatSymbols.getInstance(new Locale("pt","BR")));
@@ -126,11 +141,17 @@ public final class RouteTollPlanner {
   for(var passage:sim.freeFlow()){
    var t=passage.toll();
    out.append("• ").append(t.name()).append(" — ").append(t.road()).append("/").append(t.uf()).append(" km ").append(km.format(t.kmMeters()/1000d));
-   var tariff=FixedFreeFlowRules.charge(geometry,passage,day);
+   if(OfficialDutraFreeFlow.covered(t,sim.sections())){
+    out.append(" · incluído no trecho expressa confirmado.\n");continue;
+   }
+   var passageTime=PassageClock.estimate(geometry,passage,options.departure());
+   var tariff=passageTime.isPresent()?FixedFreeFlowRules.chargeAt(geometry,passage,passageTime.get()):
+    options.departure()!=null&&OfficialRioSantosFreeFlow.hasRule(t)?null:FixedFreeFlowRules.charge(geometry,passage,day);
    if(OfficialRioSantosFreeFlow.hasRule(t)&&tariff==null)
     out.append(" — R$ 4,90 ou R$ 8,10 conforme horário e feriado");
    else out.append(tariff==null?" — valor a confirmar":" — "+money.format(tariff));
    out.append(tariff==null?(OfficialRioSantosFreeFlow.hasRule(t)?" · horário da passagem a confirmar.\n":" · regra de cobrança pendente.\n"):" · cobrança por passagem.\n");
+   if(passageTime.isPresent())out.append("  Horário estimado: ").append(passageTime.get()).append("\n");
    if(!t.sourceUrl().isBlank())out.append("  Fonte: ").append(t.sourceUrl()).append("\n");
    out.append("  Mapa: ").append(mapLink(t.latitude(),t.longitude())).append("\n");
    if(t.id().startsWith("ecovias-siga-facil-2026-"))out.append("  Mapa oficial de referência: ").append(OfficialAnchietaImigrantesCatalog.MAP_SOURCE).append("\n");
@@ -139,6 +160,15 @@ public final class RouteTollPlanner {
     if(e.kmConflict())out.append("  Quilometragem divergente com a concessionária.\n");
    });
    if(OfficialNova381Catalog.hasRule(t))out.append("  Regra por pórtico: ").append(OfficialNova381Catalog.RULE_SOURCE).append("\n");
+  }
+  if(!sim.sections().charges().isEmpty()){
+   out.append("\nDutra · trechos expressos informados\n");
+   for(var c:sim.sections().charges()){
+    var t=c.traversal();
+    out.append("• ").append(t.segment()).append(" · ").append(t.enteredAt()).append(" · ").append(t.dayType())
+     .append(" · ").append(money.format(c.amount())).append(c.confirmed()?"\n":" (estimativa, fora do total)\n");
+   }
+   out.append("Fonte: ").append(OfficialDutraFreeFlow.SOURCE).append("\n");
   }
   var unlocatedFlow=unlocated.stream().filter(NationalCatalogQuality::freeFlow).toList();
   if(!unlocatedFlow.isEmpty())out.append("Referências Free Flow nas rodovias, com passagem a confirmar\n");

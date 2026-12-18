@@ -1,4 +1,10 @@
 # Histórico
+
+## 0.0.78 — Free Flow (18/12/2026)
+- Tabela da Deliberação ANTT 298/2026 para trechos completos da expressa da Dutra, com horário e tipo de dia informados.
+- Sentido dos pórticos da Dutra verificado na geometria. Horário estimado de passagem para a Rio-Santos.
+- Conferência mensal e manual do anexo da ANTT. Alterações exigem revisão. Trechos parciais e acessos incertos continuam pendentes.
+- Regressões JVM com rotas armazenadas nos dois sentidos. Homologação Android depende da CI.
 ## 0.0.70 — conciliação dos bloqueios nacionais (17/12/2026)
 - Classificação única para praça física, Free Flow e validador técnico não tarifável; nomes explícitos deixam de gerar tarifa convencional ausente.
 - Conciliação auditável de aliases BR/UF somente com nome, município, km e número de rodovia coincidentes; conflitos de tarifa preservam a base anterior.

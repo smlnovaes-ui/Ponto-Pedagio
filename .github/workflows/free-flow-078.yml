@@ -1,0 +1,38 @@
+name: Free Flow 0.0.78
+on:
+  push:
+    branches: [feat/free-flow-078]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Regressões do motor e rotas armazenadas
+        run: sh core/test.sh
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@v3
+      - name: Android SDK
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Compilar APK
+        run: gradle --no-daemon :app:assembleDebug
+      - name: Verificar assinatura
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Ponto_Rota_v0.0.78_debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist/Ponto_Rota_v0.0.78_debug.apk
+          sha256sum dist/Ponto_Rota_v0.0.78_debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ponto_Rota_v0.0.78_debug
+          path: dist/Ponto_Rota_v0.0.78_debug.apk
+          retention-days: 14

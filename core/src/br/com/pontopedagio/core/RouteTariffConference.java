@@ -44,7 +44,9 @@ public final class RouteTariffConference {
     tasks.add(new Task(geography?Owner.CARTOGRAFO:Owner.PESQUISADOR,label,t.id(),
       t.road(),t.uf(),t.kmMeters(),t.direction(),day,CAR,row.status(),geography
       ?"Confirmar localização, sentido e passagem no percurso selecionado"
-      :"Conferir tarifa integral, categoria, sentido, vigência e regra de cobrança em fontes oficiais"));
+      :NationalCatalogQuality.freeFlow(t)&&t.road().equals("BR-116")&&t.uf().equals("SP")
+       ?"Conferir pista expressa, entrada, saída, horário, isenção Arujá e tabela ANTT 298/2026: "+OfficialDutraFreeFlow.SOURCE
+       :"Conferir tarifa integral, categoria, sentido, vigência e regra de cobrança em fontes oficiais"));
    }
    return List.copyOf(tasks);
   }

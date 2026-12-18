@@ -1,7 +1,7 @@
 package br.com.pontopedagio.core;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
+import java.time.*;
 import java.util.*;
 
 /**
@@ -16,12 +16,17 @@ public final class TollRouteSimulator {
   public Passage{Objects.requireNonNull(toll);if(!Double.isFinite(distanceAlong)||!Double.isFinite(offset)||distanceAlong<0||offset<0)throw new IllegalArgumentException("passagem inválida");}
  }
  public record Simulation(List<Passage> physical,List<Passage> freeFlow,BigDecimal physicalTotal,int physicalWithoutCarTariff,
-  BigDecimal fixedFreeFlowTotal,int freeFlowWithoutFixedRule){
+  BigDecimal fixedFreeFlowTotal,int freeFlowWithoutFixedRule,OfficialDutraFreeFlow.Result sections){
+  public Simulation(List<Passage> physical,List<Passage> freeFlow,BigDecimal physicalTotal,int physicalWithoutCarTariff,
+   BigDecimal fixedFreeFlowTotal,int freeFlowWithoutFixedRule){
+   this(physical,freeFlow,physicalTotal,physicalWithoutCarTariff,fixedFreeFlowTotal,freeFlowWithoutFixedRule,
+    new OfficialDutraFreeFlow.Result(List.of(),List.of()));
+  }
   public Simulation(List<Passage> physical,List<Passage> freeFlow,BigDecimal physicalTotal,int physicalWithoutCarTariff){
    this(physical,freeFlow,physicalTotal,physicalWithoutCarTariff,BigDecimal.ZERO,freeFlow.size());
   }
   public Simulation{
-   physical=List.copyOf(physical);freeFlow=List.copyOf(freeFlow);Objects.requireNonNull(physicalTotal);Objects.requireNonNull(fixedFreeFlowTotal);
+   physical=List.copyOf(physical);freeFlow=List.copyOf(freeFlow);Objects.requireNonNull(physicalTotal);Objects.requireNonNull(fixedFreeFlowTotal);Objects.requireNonNull(sections);
    if(physicalWithoutCarTariff<0||freeFlowWithoutFixedRule<0||freeFlowWithoutFixedRule>freeFlow.size())throw new IllegalArgumentException("tarifas ausentes inválidas");
   }
   public BigDecimal confirmedTotal(){return physicalTotal.add(fixedFreeFlowTotal);}
@@ -38,7 +43,12 @@ public final class TollRouteSimulator {
   return simulate(geometry,catalog,day,150d);
  }
  public static Simulation simulate(OpenRouting.Geometry geometry,NationalTollCatalog.Catalog catalog,LocalDate day,double baseTolerance){
+  return simulate(geometry,catalog,day,baseTolerance,null,List.of());
+ }
+ public static Simulation simulate(OpenRouting.Geometry geometry,NationalTollCatalog.Catalog catalog,LocalDate day,
+  double baseTolerance,LocalDateTime departure,List<OfficialDutraFreeFlow.Traversal> traversals){
   Objects.requireNonNull(geometry);Objects.requireNonNull(catalog);Objects.requireNonNull(day);
+  var sections=OfficialDutraFreeFlow.calculate(geometry,traversals,departure);
   var byPlaza=new HashMap<String,NationalTollCatalog.Toll>();
   for(var toll:catalog.tolls())byPlaza.putIfAbsent(key(toll.name(),toll.road(),toll.uf(),toll.kmMeters()),toll);
 
@@ -64,18 +74,27 @@ public final class TollRouteSimulator {
   for(var candidate:RouteCorridor.discover(geometry,plazas,day,baseTolerance)){
    var p=candidate.plaza();var toll=byPlaza.get(key(p.name(),p.road(),p.uf(),p.kmMeters()));
    if(toll==null||!TollSemantics.active(toll)||!NationalCatalogQuality.freeFlow(toll)||!geometry.roads().contains(toll.road()))continue;
+   if(OfficialDutraFreeFlow.metroPortal(toll)){
+    var direction=RouteCorridor.inferDirectionFromCatalog(geometry,p,plazas);
+    String published=NationalPlazaCatalog.norm(toll.direction());
+    if(direction.isPresent()&&((published.equals("crescente")&&direction.get()==Cartografo.Direction.DECRESCENTE)||
+      (published.equals("decrescente")&&direction.get()==Cartografo.Direction.CRESCENTE)))continue;
+   }
    // Entry/exit tariff relations may share one gantry under different names.
    String site=toll.road()+"|"+toll.uf()+"|"+toll.latitude().replace(',','.')+"|"+toll.longitude().replace(',','.');
    var passage=new Passage(toll,candidate.distanceAlong(),candidate.offset());
    if(hasLocalRoadEvidence(geometry,passage)&&OfficialAnchietaImigrantesCatalog.matchesDirection(geometry,toll))portals.putIfAbsent(site,passage);
   }
   freeFlow.addAll(portals.values());
-  BigDecimal fixedFlow=BigDecimal.ZERO;int unresolved=0;
+  BigDecimal fixedFlow=sections.total();int unresolved=0;
   for(var passage:freeFlow){
-   BigDecimal charge=FixedFreeFlowRules.charge(geometry,passage,day);
+   if(OfficialDutraFreeFlow.covered(passage.toll(),sections))continue;
+   var time=PassageClock.estimate(geometry,passage,departure);
+   BigDecimal charge=time.isPresent()?FixedFreeFlowRules.chargeAt(geometry,passage,time.get()):
+    departure!=null&&OfficialRioSantosFreeFlow.hasRule(passage.toll())?null:FixedFreeFlowRules.charge(geometry,passage,day);
    if(charge==null)unresolved++;else fixedFlow=fixedFlow.add(charge);
   }
-  return new Simulation(physical,freeFlow,total,missing,fixedFlow,unresolved);
+  return new Simulation(physical,freeFlow,total,missing,fixedFlow,unresolved,sections);
  }
  public static Assessment simulateAndAssess(OpenRouting.Geometry geometry,NationalTollCatalog.Catalog catalog,LocalDate day){
   return assess(geometry,simulate(geometry,catalog,day),catalog,day);
@@ -88,6 +107,7 @@ public final class TollRouteSimulator {
    blockers.add("Nenhum ponto de cobrança foi identificado na rota; cobertura local precisa de conferência.");
   if(simulation.physicalWithoutCarTariff()>0)
    blockers.add(simulation.physicalWithoutCarTariff()+" praça(s) física(s) sem tarifa de automóvel.");
+  blockers.addAll(simulation.sections().blockers());
   if(simulation.freeFlowWithoutFixedRule()>0)
    blockers.add("Há "+simulation.freeFlowWithoutFixedRule()+" pórtico(s) Free Flow com regra ou tarifa pendente antes do total final.");
   if(!uncertainFreeFlow(geometry,catalog,day).isEmpty())
