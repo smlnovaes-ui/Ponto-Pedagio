@@ -11,7 +11,7 @@ import java.util.regex.*;
 public final class ArtespFreeFlowTables {
  private ArtespFreeFlowTables(){}
  public enum Scope { PASSAGE, SECTION }
- public record Context(URI source,int act,LocalDate from,LocalDate through,String documentHash,Instant observed,List<byte[]> images){
+ public record Context(URI source,int act,LocalDate from,LocalDate through,String documentHash,Instant observed,String authorityText,List<byte[]> images){
   public Context{images=List.copyOf(images);}
  }
  public record Finding(String road,String portal,int km,String name,Scope scope,BigDecimal full,
@@ -55,7 +55,7 @@ public final class ArtespFreeFlowTables {
     images.add(Base64.getDecoder().decode(im.group(1)));
    }
    if(images.isEmpty())return Optional.empty();
-   return Optional.of(new Context(source,Integer.parseInt(title.group(1)),from,through,TariffSourceMonitor.digest(bytes),observed,images));
+   return Optional.of(new Context(source,Integer.parseInt(title.group(1)),from,through,TariffSourceMonitor.digest(bytes),observed,text,images));
   }catch(RuntimeException ex){return Optional.empty();}
  }
  /** Parse one image's OCR lines. A finding remains a lead until independently reviewed. */
@@ -74,6 +74,17 @@ public final class ArtespFreeFlowTables {
    Scope scope=name.contains("acesso")||name.contains("trecho")||portal.matches(".*[A-Z]$")?Scope.SECTION:Scope.PASSAGE;
    return Optional.of(new Finding(road,portal,km,name,scope,full,doc.from(),doc.through(),doc.source(),doc.act(),false));
   }catch(RuntimeException ex){return Optional.empty();}
+ }
+ /** Only a lead for a possible conflict. Direction and rule still need review. */
+ public static Optional<BigDecimal> possibleCatalogPrice(Context doc,Finding f,NationalTollCatalog.Catalog catalog){
+  if(f.scope()!=Scope.PASSAGE)return Optional.empty();
+  String body=NationalPlazaCatalog.norm(doc.authorityText()),portal=NationalPlazaCatalog.norm(f.portal());
+  var matches=catalog.tolls().stream().filter(t->t.uf().equals("SP")&&t.road().equals(f.road())&&
+   t.kmMeters()==f.km()&&TollSemantics.kind(t)==TollSemantics.Kind.FREE_FLOW&&TollSemantics.confirmedActive(t)&&
+   !t.concession().isBlank()&&body.contains(NationalPlazaCatalog.norm(t.concession()))&&
+   Arrays.asList(NationalPlazaCatalog.norm(t.name()).split("_")).contains(portal)).toList();
+  if(matches.size()!=1)return Optional.empty();
+  return Optional.ofNullable(matches.get(0).verifiedTariff(1,f.from()));
  }
  private static BigDecimal decimal(String s){return new BigDecimal(s.replace(',','.'));}
  /** A pinned reviewed image is usable only with the exact official publication and effective period. */

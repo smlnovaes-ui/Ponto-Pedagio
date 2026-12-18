@@ -20,11 +20,14 @@ final class ArtespImageResearch {
  private static final String PREFS="artesp-image-research-v1";
  private static String key(URI source){return TariffSourceMonitor.digest(source.toString().getBytes(StandardCharsets.UTF_8));}
  private static android.content.SharedPreferences prefs(Context c){return c.getSharedPreferences(PREFS,Context.MODE_PRIVATE);}
- static void inspect(Context c,URI source,byte[] bytes)throws Exception{
+ static void inspect(Context c,URI source,byte[] bytes,NationalTollCatalog.Catalog catalog)throws Exception{
   var parsed=ArtespFreeFlowTables.context(source,bytes,Instant.now());String key=key(source);
   if(parsed.isEmpty()){prefs(c).edit().remove(key).commit();return;}
   var doc=parsed.get();
-  if(doc.documentHash().equals(prefs(c).getString("hash:"+key,"")))return;
+  String catalogSignature=String.join("\n",catalog.tolls().stream().filter(t->t.uf().equals("SP"))
+   .map(t->t.id()+"|"+t.road()+"|"+t.kmMeters()+"|"+t.carTariff()+"|"+t.validFrom()+"|"+t.sourceUrl()).sorted().toList());
+  String signature=doc.documentHash()+":"+TariffSourceMonitor.digest(catalogSignature.getBytes(StandardCharsets.UTF_8));
+  if(signature.equals(prefs(c).getString("hash:"+key,"")))return;
   // Clear old findings before inspecting a changed publication.
   prefs(c).edit().remove(key).remove("hash:"+key).commit();
   var findings=new ArrayList<ArtespFreeFlowTables.Finding>();boolean complete=true;
@@ -41,10 +44,13 @@ final class ArtespImageResearch {
    var j=new JSONObject();j.put("road",f.road());j.put("portal",f.portal());j.put("km",f.km());j.put("name",f.name());
    j.put("scope",f.scope().name());j.put("full",f.full().toPlainString());j.put("from",f.from().toString());
    j.put("through",f.through()==null?"":f.through().toString());j.put("source",f.source().toString());
-   j.put("act",f.act());j.put("reviewed",f.reviewed());a.put(j);
+   j.put("act",f.act());j.put("reviewed",f.reviewed());
+   ArtespFreeFlowTables.possibleCatalogPrice(doc,f,catalog).ifPresent(price->{
+    if(price.compareTo(f.full())!=0)try{j.put("possibleConflict",price.toPlainString());}catch(JSONException ignored){}
+   });a.put(j);
   }
   var edit=prefs(c).edit().putString(key,a.toString());
-  if(complete)edit.putString("hash:"+key,doc.documentHash());
+  if(complete)edit.putString("hash:"+key,signature);
   edit.commit();
  }
  private record Line(String text,Rect box){}

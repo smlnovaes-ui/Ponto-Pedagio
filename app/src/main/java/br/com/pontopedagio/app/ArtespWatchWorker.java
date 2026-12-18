@@ -53,7 +53,7 @@ public final class ArtespWatchWorker extends Worker {
     var catalog=new NationalCatalogRepository(ctx).load();
     var source=URI.create(docs.get(index));
     var document=ArtespPublicationReader.fetchDocument(source,catalog);
-    try{ArtespImageResearch.inspect(ctx,source,document.bytes());}
+    try{ArtespImageResearch.inspect(ctx,source,document.bytes(),catalog);}
     catch(Exception e){prefs.edit().putBoolean(plan+":pending",true).commit();
      android.util.Log.w("PontoRota","Pesquisa das imagens pendente",e);}
     StateTariffControls.parse("SP",source,document.text(),Instant.now()).ifPresent(h->new StateControlStore(ctx).save(h));
