@@ -14,10 +14,15 @@ public final class TariffRevisionLedger {
   public static Identity of(NationalTollCatalog.Toll t){return new Identity(t.id(),t.concession(),t.road(),t.uf(),t.kmMeters());}
  }
  public record Revision(Identity identity,LocalDate from,LocalDate through,BigDecimal price,
-                        URI source,String sha256,Instant observed) {
+                        URI source,String sha256,Instant observed,BigDecimal holidayPrice) {
+  public Revision(Identity identity,LocalDate from,LocalDate through,BigDecimal price,URI source,String sha256,Instant observed){
+   this(identity,from,through,price,source,sha256,observed,null);
+  }
   public Revision {
    Objects.requireNonNull(identity);Objects.requireNonNull(from);Objects.requireNonNull(price);Objects.requireNonNull(source);Objects.requireNonNull(observed);
-   if(price.signum()<0||price.scale()>2||through!=null&&through.isBefore(from)||!sha256.matches("[0-9a-f]{64}")||
+   if(holidayPrice!=null&&(holidayPrice.signum()<0||holidayPrice.scale()>2||
+      !source.equals(URI.create("https://www.agetransp.rj.gov.br/operadoras/vialagos")))||
+      price.signum()<0||price.scale()>2||through!=null&&through.isBefore(from)||!sha256.matches("[0-9a-f]{64}")||
      !(SourceDiscovery.allowed(source)||AnttLegislation.allowed(source)||ArtespPublicationReader.allowed(source)||StateTariffReader.allowed(source))||observed.equals(Instant.EPOCH))throw new IllegalArgumentException("Revisão inválida");
   }
  }
@@ -72,7 +77,7 @@ public final class TariffRevisionLedger {
   for(var r:concat(old,incoming)){
    String key=r.identity().id()+"\u0000"+r.from();var previous=map.get(key);
    if(previous!=null&&(!previous.identity().equals(r.identity())||previous.price().compareTo(r.price())!=0||
-       !Objects.equals(previous.through(),r.through())))throw new IllegalArgumentException("Revisões conflitantes");
+       !Objects.equals(previous.through(),r.through())||!Objects.equals(previous.holidayPrice(),r.holidayPrice())))throw new IllegalArgumentException("Revisões conflitantes");
    if(previous==null||r.observed().isAfter(previous.observed()))map.put(key,r);
   }
   return List.copyOf(map.values());
@@ -98,7 +103,9 @@ public final class TariffRevisionLedger {
   for(var r:merge(List.of(),revisions)){
    var i=r.identity();String[] fields={i.id(),i.concession(),i.road(),i.uf(),Integer.toString(i.km()),
     r.from().toString(),r.through()==null?"":r.through().toString(),r.price().toPlainString(),r.source().toString(),r.sha256(),r.observed().toString()};
-   out.append(String.join("\t",Arrays.stream(fields).map(TariffRevisionLedger::b64).toList())).append('\n');
+   out.append(String.join("\t",Arrays.stream(fields).map(TariffRevisionLedger::b64).toList()));
+   if(r.holidayPrice()!=null)out.append('\t').append(b64(r.holidayPrice().toPlainString()));
+   out.append('\n');
   }
   return out.toString();
  }
@@ -108,9 +115,9 @@ public final class TariffRevisionLedger {
   var out=new ArrayList<Revision>();
   for(int n=1;n<lines.length;n++)if(!lines[n].isBlank()){
    var f=Arrays.stream(lines[n].split("\t",-1)).map(TariffRevisionLedger::unb64).toArray(String[]::new);
-   if(f.length!=11)throw new IllegalArgumentException("Linha inválida");
+   if(f.length!=11&&f.length!=12)throw new IllegalArgumentException("Linha inválida");
    out.add(new Revision(new Identity(f[0],f[1],f[2],f[3],Integer.parseInt(f[4])),LocalDate.parse(f[5]),
-    f[6].isEmpty()?null:LocalDate.parse(f[6]),new BigDecimal(f[7]),URI.create(f[8]),f[9],Instant.parse(f[10])));
+    f[6].isEmpty()?null:LocalDate.parse(f[6]),new BigDecimal(f[7]),URI.create(f[8]),f[9],Instant.parse(f[10]),f.length==12?new BigDecimal(f[11]):null));
   }
   return merge(List.of(),out);
  }

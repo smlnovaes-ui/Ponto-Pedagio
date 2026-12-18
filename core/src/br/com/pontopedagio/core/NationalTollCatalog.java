@@ -43,8 +43,16 @@ public final class NationalTollCatalog {
   SourceKind sourceKind,
   String sourceUrl,
   Instant retrievedAt,
-  List<TariffRevisionLedger.Revision> revisions
+  List<TariffRevisionLedger.Revision> revisions,
+  List<StateTariffControls.Hold> holds
  ){
+  public Toll(String id,String name,String concession,String road,String uf,String municipality,int kmMeters,
+   String latitude,String longitude,String regulator,String direction,String type,String status,
+   Map<String,BigDecimal> tariffs,LocalDate validFrom,LocalDate validTo,SourceKind sourceKind,String sourceUrl,Instant retrievedAt,
+   List<TariffRevisionLedger.Revision> revisions){
+   this(id,name,concession,road,uf,municipality,kmMeters,latitude,longitude,regulator,direction,type,status,
+    tariffs,validFrom,validTo,sourceKind,sourceUrl,retrievedAt,revisions,List.of());
+  }
   public Toll(String id,String name,String concession,String road,String uf,String municipality,int kmMeters,
    String latitude,String longitude,String regulator,String direction,String type,String status,
    Map<String,BigDecimal> tariffs,LocalDate validFrom,LocalDate validTo,SourceKind sourceKind,String sourceUrl,Instant retrievedAt){
@@ -62,6 +70,7 @@ public final class NationalTollCatalog {
    sourceKind=sourceKind==null?SourceKind.AUXILIARY:sourceKind;
    retrievedAt=retrievedAt==null?Instant.EPOCH:retrievedAt;
    revisions=List.copyOf(revisions==null?List.of():revisions);
+   holds=List.copyOf(holds==null?List.of():holds);
    if(kmMeters<0)throw new IllegalArgumentException("KM inválido");
   }
   public boolean hasTariff(){return tariffs.keySet().stream().anyMatch(key->!key.equals(TollSemantics.CAR_EXEMPTION_MARKER));}
@@ -78,7 +87,7 @@ public final class NationalTollCatalog {
    return retrievedAt.atZone(java.time.ZoneId.of("America/Sao_Paulo")).toLocalDate();
   }
   public BigDecimal verifiedTariff(int category,LocalDate date){
-   if(!revisions.isEmpty()&&date!=null){var resolved=at(date);if(resolved!=this)return resolved.verifiedTariff(category,date);}
+   if((!revisions.isEmpty()||!holds.isEmpty())&&date!=null){var resolved=at(date);if(resolved!=this)return resolved.verifiedTariff(category,date);}
    if(date==null||validFrom==null||date.isBefore(validFrom)||(validTo!=null&&date.isAfter(validTo))
      ||retrievedAt.equals(Instant.EPOCH)||sourceUrl.isBlank()||!Set.of(SourceKind.OFFICIAL_ANTT,SourceKind.OFFICIAL_STATE,SourceKind.OFFICIAL_OPERATOR).contains(sourceKind))
     return null;
@@ -86,19 +95,27 @@ public final class NationalTollCatalog {
   }
   /** Materializes the tariff effective on the requested date. */
   public Toll at(LocalDate date){
-   if(date==null||revisions.isEmpty())return this;
+   if(date==null)return this;
+   var activeHold=holds.stream().filter(h->!date.isBefore(h.from())&&(h.through()==null||!date.isAfter(h.through()))).findFirst();
+   if(activeHold.isPresent()){
+    var hold=activeHold.get();
+    return new Toll(id,name,concession,road,uf,municipality,kmMeters,latitude,longitude,regulator,direction,type,status,
+     Map.of(),hold.from(),null,SourceKind.AUXILIARY,hold.source().toString(),hold.observed(),List.of(),List.of());
+   }
+   if(revisions.isEmpty())return this;
    var revision=revisions.stream().filter(r->!r.from().isAfter(date))
     .max(Comparator.comparing(TariffRevisionLedger.Revision::from));
    if(revision.isEmpty())return this;
    var r=revision.get();
+   var price=r.holidayPrice()==null?r.price():StateTariffCalendar.price(date,r.price(),r.holidayPrice());
    return new Toll(id,name,concession,road,uf,municipality,kmMeters,latitude,longitude,regulator,direction,type,status,
-    Map.of("categoria_1",r.price()),r.from(),r.through(),(ArtespPublicationReader.allowed(r.source())||StateTariffReader.allowed(r.source()))?
+    price==null?Map.of():Map.of("categoria_1",price),r.from(),r.through(),(ArtespPublicationReader.allowed(r.source())||StateTariffReader.allowed(r.source()))?
      NationalTollCatalog.SourceKind.OFFICIAL_STATE:NationalTollCatalog.SourceKind.OFFICIAL_ANTT,
     r.source().toString(),r.observed(),List.of());
   }
   /** Historical reference for the local lookup UI only, never evidence for the requested date. */
   public BigDecimal lastKnownOfficialTariff(int category,LocalDate date){
-   if(!revisions.isEmpty()&&date!=null){var resolved=at(date);if(resolved!=this)return resolved.lastKnownOfficialTariff(category,date);}
+   if((!revisions.isEmpty()||!holds.isEmpty())&&date!=null){var resolved=at(date);if(resolved!=this)return resolved.lastKnownOfficialTariff(category,date);}
    var collected=evidenceDate();
    if(date==null||!date.isAfter(collected)||(validTo!=null&&date.isAfter(validTo)))return null;
    return verifiedTariff(category,collected);

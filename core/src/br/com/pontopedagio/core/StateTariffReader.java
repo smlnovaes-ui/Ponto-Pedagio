@@ -56,6 +56,17 @@ public final class StateTariffReader {
   }
   return out.stream().limit(8).toList();
  }
+ /** Official news can announce suspension or reinstatement of a tariff act. */
+ public static List<URI> mgNotices(URI index,String html){
+  if(!State.MG.indexes.contains(index.toString())||html==null||html.length()>4_000_000)return List.of();
+  var out=new LinkedHashSet<URI>();var links=Pattern.compile("(?is)<a\\b[^>]*?href\\s*=\\s*[\\x22']([^\\x22']+)[\\x22'][^>]*>(.*?)</a>").matcher(html);
+  while(links.find())try{
+   URI u=index.resolve(HtmlEntities.decode(links.group(1)));String label=norm(plain(links.group(2)));
+   if(StateTariffControls.allowed("MG",u)&&u.getPath().startsWith("/noticias/")&&
+      label.matches(".*(suspens|suspend|restabelec|retomada).*")&&label.contains("tarifa"))out.add(u);
+  }catch(RuntimeException ignored){}
+  return out.stream().limit(12).toList();
+ }
  /** Discover only links explicitly described as tariff-related on official indexes. */
  public static Discovery discover(State state,URI index,String html){
   if(!(state.indexes.contains(index.toString())||state==State.MG&&mgDetail(index))||html==null||html.length()>4_000_000)
@@ -94,6 +105,41 @@ public final class StateTariffReader {
  private static final Pattern MG_PERIOD=Pattern.compile("vigente no periodo de (\\d{2})/(\\d{2})/(20\\d{2}) a (\\d{2})/(\\d{2})/(20\\d{2})");
  private static final Pattern RJ_PRICE=Pattern.compile("autorizar[^.]{0,100}?a cobranca da tarifa basica de pedagio \\(tbp\\) no valor de r\\$\\s*(\\d{1,4},\\d{2})(?!\\d)[^.]{0,100}?a vigorar a partir de "+DATE);
  private static LocalDate date(Matcher m,int offset){return LocalDate.of(Integer.parseInt(m.group(offset+2)),MONTHS.indexOf(m.group(offset+1))+1,Integer.parseInt(m.group(offset)));}
+ private static List<TariffRevisionLedger.Revision> lagosTable(URI source,byte[] bytes,Instant observed,NationalTollCatalog.Catalog catalog){
+  String html=new String(bytes,java.nio.charset.StandardCharsets.UTF_8),n=norm(plain(html));
+  if(!n.contains("tarifa maxima homologada para ccr via lagos")||
+     !html.matches("(?s).*href=[\"'](?:https://www\\.agetransp\\.rj\\.gov\\.br)?/atos-normativos/deliberacoes/numero/[1-9][0-9]*/visualizar[\"'].*"))return List.of();
+  var dt=Pattern.compile("cobranca praticada a partir de (\\d{2})/(\\d{2})/(20\\d{2})").matcher(n);
+  if(!dt.find())return List.of();
+  LocalDate from=LocalDate.of(Integer.parseInt(dt.group(3)),Integer.parseInt(dt.group(2)),Integer.parseInt(dt.group(1)));
+  if(dt.find())return List.of();
+  var tables=Pattern.compile("(?is)<table\\b[^>]*>(.*?)</table>").matcher(html);
+  BigDecimal weekday=null,holiday=null;int count=0;
+  while(tables.find()){
+   String table=tables.group(1),label=norm(plain(table));
+   if(!label.contains("dias uteis")||!label.contains("feriados")||!label.contains("tarifa"))continue;
+   var rows=Pattern.compile("(?is)<tr\\b[^>]*>(.*?)</tr>").matcher(table);
+   while(rows.find()){
+    var cells=Pattern.compile("(?is)<td\\b[^>]*>(.*?)</td>").matcher(rows.group(1));var v=new ArrayList<String>();
+    while(cells.find())v.add(plain(cells.group(1)));
+    if(v.size()!=5||!norm(v.get(0)).startsWith("automovel")||!v.get(2).strip().equals("1"))continue;
+    var money=Pattern.compile("^R\\$\\s*(\\d{1,4},\\d{2})$");
+    var a=money.matcher(v.get(3));var b=money.matcher(v.get(4));
+    if(a.matches()&&b.matches()){
+     weekday=new BigDecimal(a.group(1).replace(',','.'));holiday=new BigDecimal(b.group(1).replace(',','.'));count++;
+    }
+   }
+  }
+  if(count!=1)return List.of();
+  var out=new ArrayList<TariffRevisionLedger.Revision>();String hash=TariffSourceMonitor.digest(bytes);
+  for(var t:catalog.tolls()){
+   if(!t.uf().equals("RJ")||!Set.of("via_lagos","ccr_via_lagos").contains(NationalPlazaCatalog.norm(t.concession()))||
+      !t.road().equals("RJ-124")||t.kmMeters()!=22000||!TollSemantics.confirmedActive(t)||
+      TollSemantics.kind(t)!=TollSemantics.Kind.PHYSICAL||t.validFrom()!=null&&from.isBefore(t.validFrom()))continue;
+   out.add(new TariffRevisionLedger.Revision(TariffRevisionLedger.Identity.of(t),from,null,weekday,source,hash,observed,holiday));
+  }
+  return List.copyOf(out);
+ }
  private static List<TariffRevisionLedger.Revision> rjTable(URI source,byte[] bytes,Instant observed,NationalTollCatalog.Catalog catalog){
   if(!source.getPath().equals("/operadoras/rota116"))return List.of();
   String html=new String(bytes,java.nio.charset.StandardCharsets.UTF_8),n=norm(plain(html));
@@ -133,10 +179,11 @@ public final class StateTariffReader {
       Instant observed,NationalTollCatalog.Catalog catalog){
   if(!allowed(source)||bytes.length==0||observed.equals(Instant.EPOCH)||text==null||text.length()>500000)return List.of();
   if(state==State.RJ&&source.getPath().startsWith("/operadoras/")){
-   try{return rjTable(source,bytes,observed,catalog);}catch(RuntimeException ex){return List.of();}
+   try{return source.getPath().equals("/operadoras/vialagos")?lagosTable(source,bytes,observed,catalog):
+    rjTable(source,bytes,observed,catalog);}catch(RuntimeException ex){return List.of();}
   }
   String n=norm(text).replace('–','-').replace('—','-').replaceAll("\\s+"," ");
-  if(n.matches("(?s).*(suspender a aplicacao|suspensa a aplicacao|suspensao da aplicacao|nao aplicar|revogar|revogada|anular|anulada).*"))return List.of();
+  if(n.matches("(?s).*(suspender a aplicacao|suspensa a aplicacao|suspensao da aplicacao|suspensao dos efeitos|suspender os efeitos|nao aplicar|revogar|revogada|anular|anulada).*"))return List.of();
   String concession;LocalDate from,through=null;String price;
   try{
    if(state==State.MG&&"artemig.mg.gov.br".equals(source.getHost())&&n.contains("deliberacao artemig")&&

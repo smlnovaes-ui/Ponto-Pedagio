@@ -87,6 +87,8 @@ public final class RouteTollPlanner {
    if(!t.sourceUrl().isBlank())out.append("  Fonte: ").append(t.sourceUrl()).append("\n");
    if(!t.latitude().isBlank()&&!t.longitude().isBlank())out.append("  Mapa: ").append(mapLink(t.latitude(),t.longitude())).append("\n");
    VerifiedTollLocations.find(t).ifPresent(e->out.append("  Localização aproximada: OpenStreetMap © colaboradores · ").append(e.mapUrl()).append("\n"));
+   if(t.id().equals("state-vialagos-rj124-22"))out.append("  Localização oficial: ").append(OfficialStateTollLocations.VIA_LAGOS_LOCATION)
+    .append(" · coordenadas aproximadas: ").append(OfficialStateTollLocations.VIA_LAGOS_MAP).append("\n");
    OfficialMinasTollLocations.find(t).ifPresent(e->out.append("  Localização oficial: ").append(e.source()).append("\n"));
    if(artesp!=null)artesp.find(t).ifPresent(e->out.append("  Referência geográfica ARTESP: ").append(e.url()).append("\n"));
    OfficialReviewedTariffs.find(t).filter(s->s.source().equals(OfficialReviewedTariffs.FLUMINENSE)||s.source().equals(OfficialReviewedTariffs.ECOPONTE))

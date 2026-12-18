@@ -34,7 +34,10 @@ public final class ArtespPublicationReader {
   Map.entry("oeste",List.of("rodoanel oeste")),
   Map.entry("spmar",List.of("spmar")),
   Map.entry("tamoios",List.of("rodovia dos tamoios","rodovias dos tamoios")),
-  Map.entry("renovias",List.of("renovias")));
+  Map.entry("renovias",List.of("renovias")),
+  Map.entry("rota_das_bandeiras",List.of("rota das bandeiras")),
+  Map.entry("viapaulista",List.of("viapaulista","via paulista")),
+  Map.entry("viarondon",List.of("viarondon","via rondon")));
  static boolean allowed(URI u){
   return u!=null&&"https".equals(u.getScheme())&&"do-api-web-search.doe.sp.gov.br".equalsIgnoreCase(u.getHost())&&
    u.getPort()==-1&&u.getUserInfo()==null&&u.getRawQuery()==null&&u.getFragment()==null&&
@@ -56,6 +59,9 @@ public final class ArtespPublicationReader {
  }
  private record Key(String concession,String road,int km,String name){}
  private record Price(Key key,BigDecimal value){}
+ private static String plazaName(String s){
+  return norm(s).replaceFirst("^(?:praca(?: de pedagio)? |p ?[0-9]+ |[0-9]+ )","").strip();
+ }
  public record Result(URI source,int number,Integer corrects,LocalDate effective,String hash,Instant observed,List<TariffRevisionLedger.Revision> revisions){
   public Result{revisions=List.copyOf(revisions);}
  }
@@ -114,6 +120,7 @@ public final class ArtespPublicationReader {
       !norm(String.valueOf(m.get("title"))).startsWith("deliberacao artesp ")||!"Atos Normativos".equals(m.get("firstLevelSectionName"))||
       !(m.get("content") instanceof String html))return Optional.empty();
    String text=RegulatoryActReader.normalized(plain(html));
+   if(text.matches("(?s).*(suspensao dos efeitos|suspender os efeitos|revogacao das tarifas|anular as tarifas).*"))return Optional.empty();
    var number=Pattern.compile("^deliberacao artesp n\\s*(\\d+)").matcher(norm(String.valueOf(m.get("title"))));
    if(!number.find())return Optional.empty();int actNumber=Integer.parseInt(number.group(1));
    var start=START.matcher(text);String scope;int day,month,year;Integer corrects=null;
@@ -137,21 +144,36 @@ public final class ArtespPublicationReader {
     String table=tables.group(1);
     // Ignore other annexes and tables that do not explicitly label the car price.
     String tableText=norm(plain(table));
-    if(!tableText.contains("pracas de pedagio")||!tableText.contains("passeio")||!tableText.contains("localizacao km"))continue;
+    if(!(tableText.contains("pracas de pedagio")||tableText.contains("lote praca de pedagio"))||!tableText.contains("passeio")||!tableText.contains("localizacao km"))continue;
     String concession="";var rows=ROW.matcher(table);
     while(rows.find()){
      var cells=CELL.matcher(rows.group(1));var values=new ArrayList<String>();
      while(cells.find())values.add(plain(cells.group(3)));
+     // The 2026 annex also uses concession, road, plaza, km and passenger price columns.
+     if(values.size()==6&&tableText.contains("concessionaria")&&tableText.contains("localizacao km")&&
+        tableText.contains("lote praca de pedagio")&&tableText.contains("passeio")){
+      String concessionKey=alias(values.get(0));
+      var location=Pattern.compile("^(SP-\\d{3});\\s*(.+)$",Pattern.CASE_INSENSITIVE).matcher(values.get(2).strip());
+      var km=Pattern.compile("^(\\d{1,3})\\+(\\d{3})$").matcher(values.get(3).strip());
+      var money=Pattern.compile("^R\\$\\s*(\\d{1,4},\\d{2})$").matcher(values.get(4).strip());
+      if(!concessionKey.isEmpty()&&location.matches()&&km.matches()&&money.matches()){
+       int meters=Integer.parseInt(km.group(1))*1000+Integer.parseInt(km.group(2));
+       var key=new Key(concessionKey,location.group(1).toUpperCase(Locale.ROOT),meters,plazaName(location.group(2)));
+       var price=new BigDecimal(money.group(1).replace(',','.'));
+       var old=prices.putIfAbsent(key,price);if(old!=null&&old.compareTo(price)!=0)conflicts.add(key);
+      }
+      continue;
+     }
      if(values.size()>=4&&norm(values.get(1)).contains("pracas de pedagio")&&
        norm(values.get(3)).equals("passeio")){concession=alias(values.get(0));continue;}
      if(!approved.contains(concession)||values.size()<5)continue;
      if(values.get(2).contains("*"))continue;
      String road=values.get(1).toUpperCase(Locale.ROOT).strip();
-     var km=Pattern.compile("^(\\d{1,3})\\+(\\d{3})$").matcher(values.get(3).strip());
-     var money=Pattern.compile("^R\\$\\s*(\\d{1,4},\\d{2})$").matcher(values.get(4).strip());
+      var km=Pattern.compile("^(\\d{1,3})\\+(\\d{3})$").matcher(values.get(3).strip());
+      var money=Pattern.compile("^R\\$\\s*(\\d{1,4},\\d{2})$").matcher(values.get(4).strip());
      if(!road.matches("SP-\\d{3}")||!km.matches()||!money.matches())continue;
      int meters=Integer.parseInt(km.group(1))*1000+Integer.parseInt(km.group(2));
-     var key=new Key(concession,road,meters,norm(values.get(2).replace("*","")));
+     var key=new Key(concession,road,meters,plazaName(values.get(2).replace("*","")));
      var price=new BigDecimal(money.group(1).replace(',','.'));
      var old=prices.putIfAbsent(key,price);if(old!=null&&old.compareTo(price)!=0)conflicts.add(key);
     }
@@ -160,7 +182,7 @@ public final class ArtespPublicationReader {
    for(var t:catalog.tolls()){
     if(!t.uf().equals("SP")||!TollSemantics.confirmedActive(t)||TollSemantics.kind(t)!=TollSemantics.Kind.PHYSICAL||
        t.validFrom()!=null&&effective.isBefore(t.validFrom()))continue;
-    var key=new Key(alias(t.concession()),t.road(),t.kmMeters(),norm(t.name()));
+    var key=new Key(alias(t.concession()),t.road(),t.kmMeters(),plazaName(t.name()));
     var price=prices.get(key);if(price==null||conflicts.contains(key))continue;
     out.add(new TariffRevisionLedger.Revision(TariffRevisionLedger.Identity.of(t),effective,null,price,source,hash,observed));
    }
@@ -181,7 +203,7 @@ public final class ArtespPublicationReader {
  public record Search(List<URI> documents,boolean truncated){public Search{documents=List.copyOf(documents);}}
  public static Search discover(LocalDate today)throws IOException{
   var docs=new LinkedHashSet<URI>();boolean truncated=false;
-  for(String term:List.of("Publicação Tarifas de Pedágio","retificação da publicação das tarifas de pedágio","homologa e publica as tarifas de pedágio")){
+  for(String term:List.of("Publicação Tarifas de Pedágio","retificação da publicação das tarifas de pedágio","homologa e publica as tarifas de pedágio","suspensão tarifas pedágio","restabelece tarifas pedágio")){
    for(int page=1;page<=3;page++){
     String query="FromDate="+today.minusDays(400)+"&ToDate="+today.plusDays(60)+"&Terms="+
      URLEncoder.encode(term,"UTF-8")+"&PageNumber="+page+"&PageSize=50";
@@ -196,6 +218,17 @@ public final class ArtespPublicationReader {
    }
   }
   return new Search(List.copyOf(docs),truncated);
+ }
+ public record Document(Optional<Result> result,String text){}
+ public static Document fetchDocument(URI source,NationalTollCatalog.Catalog catalog)throws IOException{
+  if(!allowed(source))throw new IOException("Publicação inválida");
+  byte[] bytes=get(source);String text="";
+  try{
+   Object obj=new RoutingClient.Json(new String(bytes,StandardCharsets.UTF_8)).read();
+   if(obj instanceof Map<?,?> m&&source.getPath().endsWith("/"+m.get("id"))&&m.get("content") instanceof String html)
+    text=plain(html);
+  }catch(RuntimeException ignored){}
+  return new Document(parse(source,bytes,Instant.now(),catalog),text);
  }
  public static Optional<Result> fetch(URI source,NationalTollCatalog.Catalog catalog)throws IOException{
   if(!allowed(source))throw new IOException("Publicação inválida");

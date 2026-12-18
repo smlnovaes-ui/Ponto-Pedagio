@@ -58,7 +58,8 @@ public final class NationalCatalogRepository {
   NationalTollCatalog.Catalog downloaded=loadDownloaded();
   var base=br.com.pontopedagio.core.BundledCatalog.apply(
    downloaded.tolls().isEmpty()?loadBundled():downloaded,artespLocations(),novaBundled());
-  return br.com.pontopedagio.core.TariffRevisionLedger.attach(base,new TariffWatchStore(context).load());
+  var revised=br.com.pontopedagio.core.TariffRevisionLedger.attach(base,new TariffWatchStore(context).load());
+  return br.com.pontopedagio.core.StateTariffControls.apply(revised,new StateControlStore(context).load());
  }
  private String novaBundled(){
   try(InputStream in=context.getAssets().open("nova381-pedagios-2026-12-17.json")){

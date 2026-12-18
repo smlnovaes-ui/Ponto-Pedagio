@@ -84,6 +84,26 @@ final class TariffWatchStore {
     .append(p.getInt("stateApplied:"+s,0)).append(" registros aplicados, ").append(p.getInt("stateFailures:"+s,0))
     .append(" falhas. ").append(p.getString("stateLast:"+s,"Ainda não consultado."));
   }
+  var catalog=new NationalCatalogRepository(context).load();
+  var today=java.time.LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo"));
+  var coverage=new StringBuilder();
+  for(String uf:List.of("SP","MG","RJ")){
+   long physical=0,flow=0,verified=0,unconfirmed=0;
+   for(var t:catalog.tolls())if(t.uf().equals(uf)&&br.com.pontopedagio.core.TollSemantics.confirmedActive(t)){
+    var kind=br.com.pontopedagio.core.TollSemantics.kind(t);
+    if(kind==br.com.pontopedagio.core.TollSemantics.Kind.PHYSICAL)physical++;
+    else if(br.com.pontopedagio.core.NationalCatalogQuality.freeFlow(t)){flow++;continue;}
+    else continue;
+    if(t.verifiedTariff(1,today)!=null||t.at(today).carExempt())verified++;else unconfirmed++;
+   }
+   coverage.append("\n").append(uf).append(" · ").append(physical).append(" praças físicas, ")
+    .append(verified).append(" com tarifa de automóvel verificada hoje, ").append(unconfirmed)
+    .append(" sem confirmação, ").append(flow).append(" registros Free Flow.");
+  }
+  var holds=new StateControlStore(context).load();
+  for(var h:holds)if(h.through()==null||!h.through().isBefore(today))
+   coverage.append("\nSuspensão ").append(h.uf()).append(" · ").append(h.concession().replace('_',' '))
+    .append(" · ato ").append(h.act()).append("/").append(h.year()).append(" · ").append(h.source());
   return "Acompanhamento de tarifas: "+p.getString("lastCycle","ainda não concluído")+
    "\nFontes cadastradas no último ciclo: "+p.getInt("sources",0)+
    " | Concessões federais localizadas: "+p.getInt("roots",0)+
@@ -92,6 +112,6 @@ final class TariffWatchStore {
    "\nARTESP/SP: "+p.getInt("artespDocuments",0)+" atos consultados, "+p.getInt("artespRevisions",0)+
    " registros conciliados no último ciclo. "+p.getString("artespLastCycle","Ainda não consultado.")+
    " | Alterações ou atos pendentes: "+pending+" | Falhas de consulta: "+failed+
-   "\nRevisões registradas: "+new TariffWatchStore(context).load().size()+details;
+   "\nRevisões registradas: "+new TariffWatchStore(context).load().size()+"\nCobertura do catálogo"+coverage+details;
  }
 }

@@ -25,6 +25,14 @@ public final class StateWatchWorker extends Worker {
    String plan="state-plan:"+cycle;int index=getInputData().getInt("index",-1);
    if(index<0){
     var docs=new LinkedHashSet<String>();boolean pending=false;int failures=0;
+    if(state==StateTariffReader.State.MG){
+     try{
+      var notice=StateTariffControls.MG_NOTICE;
+      var hold=StateTariffControls.parse("MG",notice,StateResearch.https(notice),Instant.now());
+      if(hold.isPresent())new StateControlStore(ctx).save(hold.get());
+      else pending=true;
+     }catch(Exception ex){pending=true;failures++;}
+    }
     for(String indexUrl:state.indexes){
      try{
       URI indexUri=URI.create(indexUrl);String html=StateResearch.https(indexUri);
@@ -32,6 +40,13 @@ public final class StateWatchWorker extends Worker {
       String indexHash=TariffSourceMonitor.digest(html.getBytes(java.nio.charset.StandardCharsets.UTF_8));
       if(TariffSourceMonitor.compare(prefs.getString("state-index:"+indexKey,""),indexHash)==TariffSourceMonitor.Change.CHANGED)pending=true;
       prefs.edit().putString("state-index:"+indexKey,indexHash).commit();
+      if(state==StateTariffReader.State.MG)for(URI notice:StateTariffReader.mgNotices(indexUri,html)){
+       try{
+        String body=StateResearch.https(notice);
+        StateTariffControls.parse("MG",notice,body,Instant.now()).ifPresent(h->new StateControlStore(ctx).save(h));
+        StateTariffControls.release("MG",notice,body,Instant.now()).ifPresent(r->new StateControlStore(ctx).save(r));
+       }catch(Exception ex){failures++;pending=true;}
+      }
       var d=StateTariffReader.discover(state,indexUri,html);
       for(var c:d.candidates())docs.add(c.url().toString());
       pending|=d.truncated();
@@ -68,6 +83,9 @@ public final class StateWatchWorker extends Worker {
       var stripper=new com.tom_roush.pdfbox.text.PDFTextStripper();stripper.setSortByPosition(true);text=stripper.getText(pdf);
      }
     }
+    var control=StateTariffControls.parse(state.name(),source,text,Instant.now());
+    if(control.isPresent())new StateControlStore(ctx).save(control.get());
+    StateTariffControls.release(state.name(),source,text,Instant.now()).ifPresent(r->new StateControlStore(ctx).save(r));
     var catalog=new NationalCatalogRepository(ctx).load();
     var revisions=StateTariffReader.parse(state,source,bytes,text,Instant.now(),catalog);
     if(revisions.isEmpty()){

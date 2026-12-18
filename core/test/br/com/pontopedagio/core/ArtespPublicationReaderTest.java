@@ -44,6 +44,13 @@ public final class ArtespPublicationReaderTest {
   var resolved=TariffRevisionLedger.attach(cat,revision).tolls().get(0);
   check(resolved.verifiedTariff(1,LocalDate.parse("2026-07-01")).equals(new BigDecimal("8.80")),"vigência aplicada");
   check(resolved.at(LocalDate.parse("2026-07-01")).sourceKind()==NationalTollCatalog.SourceKind.OFFICIAL_STATE,"fonte estadual");
+  String annex="<table><tr><th>Concessionária</th><th>Rodovia</th><th>Lote / praça de pedágio</th>"+
+   "<th>Localização (km)</th><th>Passeio</th><th>Comercial por eixo</th></tr>"+
+   "<tr><td>Renovias</td><td>Rodovia</td><td>SP-340; JAGUARIÚNA</td><td>123+500</td><td>R$ 8,50</td><td>R$ 8,50</td></tr></table>";
+  String doc="{\"id\":\""+ID+"\",\"title\":\"DELIBERAÇÃO ARTESP Nº 467\",\"firstLevelSectionName\":\"Atos Normativos\",\"content\":\""+ORIGINAL+annex+"\"}";
+  var modern=ArtespPublicationReader.parse(uri(ID),doc.getBytes(StandardCharsets.UTF_8),NOW,cat).orElseThrow();
+  check(modern.revisions().size()==1&&modern.revisions().get(0).price().equals(new BigDecimal("8.50")),"anexo de seis colunas");
+  check(ArtespPublicationReader.parse(uri(ID),doc.replace("123+500","123+501").getBytes(StandardCharsets.UTF_8),NOW,cat).isEmpty(),"anexo com km divergente");
   System.out.println("Publicações e retificações ARTESP aprovadas");
  }
 }

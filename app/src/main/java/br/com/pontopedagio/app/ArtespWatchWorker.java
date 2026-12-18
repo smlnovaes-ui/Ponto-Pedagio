@@ -30,7 +30,11 @@ public final class ArtespWatchWorker extends Worker {
    if(index>=docs.size()){TariffCheckRuns.finish(ctx,run,TariffCheckRuns.SP,true);return Result.success();}
    try{
     var catalog=new NationalCatalogRepository(ctx).load();
-    var result=ArtespPublicationReader.fetch(URI.create(docs.get(index)),catalog);
+    var source=URI.create(docs.get(index));
+    var document=ArtespPublicationReader.fetchDocument(source,catalog);
+    StateTariffControls.parse("SP",source,document.text(),Instant.now()).ifPresent(h->new StateControlStore(ctx).save(h));
+    StateTariffControls.release("SP",source,document.text(),Instant.now()).ifPresent(r->new StateControlStore(ctx).save(r));
+    var result=document.result();
     if(result.isPresent()){
      var r=result.get();
      prefs.edit().putString(plan+":doc:"+index,TariffRevisionLedger.encode(r.revisions()))
