@@ -24,6 +24,10 @@ public final class LocalRouteCache {
   }
   return Optional.ofNullable(found);
  }
+ /** Exact cache file for a public city pair, used to bind reviewed reference results to geometry. */
+ public static Optional<String> legFile(String index,String origin,String destination){
+  return leg(index,origin,destination).map(l->"route-cache/"+l.file());
+ }
  public static Optional<RouteWorkflow.RoundTrip> roundTrip(String origin,String destination,Reader reader){
   try{
    String index=reader.read("route-cache/index.tsv");

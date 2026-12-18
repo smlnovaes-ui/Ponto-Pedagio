@@ -77,9 +77,11 @@ public final class ArtespWatchWorker extends Worker {
     results.add(new ArtespPublicationReader.Result(first.source(),prefs.getInt(plan+":number:"+i,0),
      corrects==0?null:Integer.valueOf(corrects),first.from(),first.sha256(),first.observed(),revisions));
    }
-   var batch=ArtespPublicationReader.consolidate(results,new NationalCatalogRepository(ctx).load());
+   var catalog=new NationalCatalogRepository(ctx).load();
+   var batch=ArtespPublicationReader.consolidate(results,catalog);
    boolean pending=new TariffWatchStore(ctx).addState(batch);
    if(pending)prefs.edit().putBoolean(plan+":pending",true).commit();
+   else ValidatedInvestigationRecorder.record(ctx,catalog,batch.revisions());
    boolean incomplete=prefs.getBoolean(plan+":pending",true);
    TariffCheckRuns.finish(ctx,run,TariffCheckRuns.SP,incomplete);
    finish(prefs,plan,docs.size(),results.size(),batch.revisions().size());
