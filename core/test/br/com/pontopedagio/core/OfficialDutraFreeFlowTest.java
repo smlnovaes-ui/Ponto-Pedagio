@@ -47,6 +47,9 @@ public class OfficialDutraFreeFlowTest {
   check(!OfficialDutraFreeFlow.calculate(g,List.of(t,t)).blockers().isEmpty());
   check(!OfficialDutraFreeFlow.calculate(g,List.of(t),t.enteredAt().plusMinutes(1)).blockers().isEmpty());
   check(!OfficialDutraFreeFlow.calculate(g,List.of(new OfficialDutraFreeFlow.Traversal(t.segment(),t.enteredAt(),util,false))).blockers().isEmpty());
+  var parsedPartial=FlowRouteOptions.parse("2026-12-18T07:00","SP2@2026-12-18T08:00@UTIL@216000@220000",true).traversals().get(0);
+  check(parsedPartial.valid()&&!parsedPartial.full()&&parsedPartial.entryMeters()==216000);
+  try{FlowRouteOptions.parse("","SP2@2026-12-18T08:00@UTIL@220000@216000",true);throw new AssertionError();}catch(IllegalArgumentException expected){checks++;}
   check(FlowRouteOptions.parse("2026-12-18T07:00","SP2@2026-12-18T08:00@UTIL",true).traversals().size()==1);
   try{FlowRouteOptions.parse("","SP2@2026-12-18T08:00@UTIL",false);throw new AssertionError();}catch(IllegalArgumentException expected){checks++;}
   check(PassageClock.estimate(g,new TollRouteSimulator.Passage(portal("Crescente"),100,0),

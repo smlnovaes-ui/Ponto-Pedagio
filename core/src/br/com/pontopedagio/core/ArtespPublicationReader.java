@@ -70,47 +70,60 @@ public final class ArtespPublicationReader {
  }
  /** A rectification only replaces the referenced act for matching plazas and dates. */
  public static Batch consolidate(List<Result> results,NationalTollCatalog.Catalog catalog){
-  var originals=new HashMap<Integer,Result>();var ambiguous=new HashSet<Integer>();boolean pending=false;
-  for(var r:results)if(r.corrects()==null&&originals.putIfAbsent(r.number(),r)!=null)ambiguous.add(r.number());
-  var selected=new LinkedHashMap<String,TariffRevisionLedger.Revision>();var blocked=new HashSet<String>();
-  var links=new HashMap<URI,URI>();
-  for(var r:results)if(r.corrects()==null)for(var v:r.revisions()){
-   String key=v.identity().id()+"|"+v.from();var old=selected.putIfAbsent(key,v);
-   if(old!=null&&old.price().compareTo(v.price())!=0){blocked.add(key);pending=true;}
-  }
-  for(var r:results)if(r.corrects()!=null){
-   var original=originals.get(r.corrects());
-   if(original==null||ambiguous.contains(r.corrects())||!original.effective().equals(r.effective())){pending=true;continue;}
-   links.put(r.source(),original.source());
-   for(var v:r.revisions()){
-    String key=v.identity().id()+"|"+v.from();var old=selected.get(key);
-    // A correction can publish rows omitted from the original annex.
-    // Its explicit act reference, date and exact catalog match still apply.
-    if(old==null&&!blocked.contains(key)){selected.put(key,v);continue;}
-    if(old==null||blocked.contains(key)||!old.identity().equals(v.identity())){
-     pending=true;continue;
-    }
-    if(!old.source().equals(original.source())){
-     if(old.price().compareTo(v.price())!=0){blocked.add(key);pending=true;}
-     continue;
-    }
-    selected.put(key,v);
+  var numbers=new HashMap<Integer,Result>();var ambiguous=new HashSet<Integer>();boolean pending=false;
+  for(var r:results){var prior=numbers.putIfAbsent(r.number(),r);
+   if(prior!=null&&!prior.source().equals(r.source()))ambiguous.add(r.number());}
+  var links=new HashMap<URI,URI>();var valid=new ArrayList<Result>();
+  var blocked=new HashSet<String>();
+  for(var r:results){
+   var visited=new HashSet<Integer>();var node=r;boolean ok=true;
+   while(true){
+    if(!visited.add(node.number())||ambiguous.contains(node.number())){ok=false;break;}
+    if(node.corrects()==null)break;
+    var parent=numbers.get(node.corrects());
+    if(parent==null||!parent.effective().equals(node.effective())){ok=false;break;}
+    node=parent;
    }
+   if(!ok){pending=true;for(var v:r.revisions())blocked.add(revisionKey(v));continue;}
+   valid.add(r);
   }
-  blocked.forEach(selected::remove);
+  for(var r:valid)if(r.corrects()!=null)links.put(r.source(),numbers.get(r.corrects()).source());
+  var groups=new TreeMap<String,List<TariffRevisionLedger.Revision>>();
+  for(var r:valid)for(var v:r.revisions())groups.computeIfAbsent(revisionKey(v),k->new ArrayList<>()).add(v);
+  var selected=new ArrayList<TariffRevisionLedger.Revision>();
   var byId=new HashMap<String,NationalTollCatalog.Toll>();
   for(var t:catalog.tolls())byId.put(t.id(),t);
-  var correctionSources=links.keySet();
-  var it=selected.entrySet().iterator();
-  while(it.hasNext()){
-   var v=it.next().getValue();var t=byId.get(v.identity().id());
-   if(t!=null&&v.from().equals(t.validFrom())&&t.carTariff()!=null&&
-      v.price().compareTo(t.carTariff())!=0&&!correctionSources.contains(v.source())&&
-      !TariffReconciliation.mayReplaceOperator(t,v.from(),v.price(),v.source())){
-    it.remove();pending=true;
+  for(var entry:groups.entrySet()){
+   if(blocked.contains(entry.getKey()))continue;
+   var group=entry.getValue();
+   var finalists=group.stream().filter(v->group.stream().noneMatch(other->
+    !other.source().equals(v.source())&&descendsFrom(other.source(),v.source(),links))).toList();
+   var first=finalists.get(0);
+   if(finalists.stream().anyMatch(v->!v.identity().equals(first.identity())||
+      v.price().compareTo(first.price())!=0||!Objects.equals(v.through(),first.through()))){
+    pending=true;continue;
    }
+   // Equal independent acts are deterministic. A correction is already linked to its original.
+   var chosen=finalists.stream().min(Comparator.comparing(v->v.source().toString())).orElseThrow();
+   var t=byId.get(chosen.identity().id());
+   if(t!=null&&chosen.from().equals(t.validFrom())&&t.carTariff()!=null&&
+      chosen.price().compareTo(t.carTariff())!=0&&!links.containsKey(chosen.source())&&
+      !TariffReconciliation.mayReplaceOperator(t,chosen.from(),chosen.price(),chosen.source())){
+    pending=true;continue;
+   }
+   selected.add(chosen);
   }
-  return new Batch(new ArrayList<>(selected.values()),links,pending);
+  return new Batch(selected,links,pending);
+ }
+ private static String revisionKey(TariffRevisionLedger.Revision r){return r.identity().id()+"|"+r.from();}
+ /** Explicit act references only. Cycles and missing links never establish precedence. */
+ public static boolean descendsFrom(URI child,URI ancestor,Map<URI,URI> links){
+  var seen=new HashSet<URI>();URI current=child;
+  while(current!=null&&seen.add(current)){
+   if(current.equals(ancestor))return true;
+   current=links.get(current);
+  }
+  return false;
  }
  /** Only the explicitly approved first annex and exact plaza identities are eligible. */
  public static Optional<Result> parse(URI source,byte[] bytes,Instant observed,NationalTollCatalog.Catalog catalog){

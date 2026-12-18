@@ -26,7 +26,26 @@ public final class RegulatoryActReader {
   var m=EFFECT.matcher(flat);while(m.find()){String context=flat.substring(Math.max(0,m.start()-220),m.start());if(!context.matches("(?s).*(tarifa|pedagio|novos valores|cobranca).*"))continue;try{dates.add(LocalDate.of(Integer.parseInt(m.group(3)),Arrays.asList(MONTHS.split(" ")).indexOf(m.group(2))+1,Integer.parseInt(m.group(1))));}catch(DateTimeException e){invalid=true;}}
   var numeric=NUMERIC_EFFECT.matcher(flat);while(numeric.find()){String context=flat.substring(Math.max(0,numeric.start()-220),numeric.start());String after=flat.substring(numeric.end(),Math.min(flat.length(),numeric.end()+180));if(!context.matches("(?s).*(tarifa|pedagio|novos valores|cobranca).*")&&!after.matches("(?s).*(novos valores|tarifa|pedagio).*"))continue;try{dates.add(LocalDate.of(Integer.parseInt(numeric.group(3)),Integer.parseInt(numeric.group(2)),Integer.parseInt(numeric.group(1))));}catch(DateTimeException e){invalid=true;}}
   var rows=new ArrayList<Row>();var numbers=new HashSet<Integer>();boolean duplicate=false;boolean category=false;
-  for(String line:n.split("\\R")){String l=line.strip();if(l.matches("(?:categoria 1|automoveis)\\s*[|;]\\s*(?:tarifa integral|tarifa de pedagio)(?:\\s*\\(r\\$\\))?")){category=true;continue;}if(l.isBlank())continue;if(category){var r=ROW.matcher(l);if(r.matches()){int p=Integer.parseInt(r.group(1));if(p==0||!numbers.add(p))duplicate=true;rows.add(new Row(p,Long.parseLong(r.group(2))*100+Long.parseLong(r.group(3)),line));}else category=false;}}
+  // PDF text often preserves column spacing instead of HTML separators. Accept
+  // only a labelled category-one table and exactly one price per plaza.
+  var pdfRow=Pattern.compile("^p(?:raca)?\\s*0*([1-9][0-9]{0,2})\\s{2,}(?:r\\$\\s*)?([0-9]{1,5}),([0-9]{2})$");
+  for(String line:n.split("\\R")){
+   String l=line.strip();
+   if(l.matches("(?:categoria 1|automoveis)\\s*[|;]\\s*(?:tarifa integral|tarifa de pedagio)(?:\\s*\\(r\\$\\))?")||
+      l.matches("praca(?:\\s+n[º°o.]?)?\\s{2,}(?:categoria 1|automoveis)\\s{2,}tarifa integral\\s*\\(r\\$\\)")){
+    category=true;continue;
+   }
+   if(l.isBlank())continue;
+   if(category){
+    var r=ROW.matcher(l);var pdf=pdfRow.matcher(l);
+    int plaza;long cents;
+    if(r.matches()){plaza=Integer.parseInt(r.group(1));cents=Long.parseLong(r.group(2))*100+Long.parseLong(r.group(3));}
+    else if(pdf.matches()){plaza=Integer.parseInt(pdf.group(1));cents=Long.parseLong(pdf.group(2))*100+Long.parseLong(pdf.group(3));}
+    else {category=false;continue;}
+    if(plaza==0||!numbers.add(plaza))duplicate=true;
+    rows.add(new Row(plaza,cents,line));
+   }
+  }
   List<Integer> header=null;boolean annex=false;
   for(String line:n.split("\\R")){
    String l=line.strip();

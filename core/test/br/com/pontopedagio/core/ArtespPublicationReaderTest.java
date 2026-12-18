@@ -40,6 +40,20 @@ public final class ArtespPublicationReaderTest {
   var missing=ArtespPublicationReader.parse(uri(CORR),publication(CORR,"DELIBERAÇÃO ARTESP Nº 480",FIX,"SP-340","123+500","8,80"),NOW,cat).orElseThrow();
   var onlyCorrection=ArtespPublicationReader.consolidate(List.of(new ArtespPublicationReader.Result(a.source(),a.number(),null,a.effective(),a.hash(),a.observed(),List.of()),missing),cat);
   check(!onlyCorrection.pending()&&onlyCorrection.revisions().size()==1,"linha publicada só na retificação");
+  var thirdUri=uri("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
+  var old=b.revisions().get(0);
+  var thirdRevision=new TariffRevisionLedger.Revision(old.identity(),old.from(),old.through(),new BigDecimal("9.10"),
+   thirdUri,old.sha256(),NOW);
+  var third=new ArtespPublicationReader.Result(thirdUri,490,480,a.effective(),old.sha256(),NOW,List.of(thirdRevision));
+  var chain=ArtespPublicationReader.consolidate(List.of(third,b,a),cat);
+  check(!chain.pending()&&chain.revisions().size()==1&&chain.revisions().get(0).price().equals(new BigDecimal("9.10")),"cadeia de retificações");
+  check(ArtespPublicationReader.descendsFrom(thirdUri,uri(ID),chain.supersedes()),"ancestralidade explícita");
+  var branch=new ArtespPublicationReader.Result(thirdUri,491,467,a.effective(),old.sha256(),NOW,List.of(thirdRevision));
+  var conflict=ArtespPublicationReader.consolidate(List.of(a,b,branch),cat);
+  check(conflict.pending()&&conflict.revisions().isEmpty(),"retificações concorrentes");
+  var cycleA=new ArtespPublicationReader.Result(a.source(),467,480,a.effective(),a.hash(),NOW,a.revisions());
+  var cycle=ArtespPublicationReader.consolidate(List.of(cycleA,b),cat);
+  check(cycle.pending()&&cycle.revisions().isEmpty(),"ciclo não autoriza tarifa");
   var revision=TariffRevisionLedger.decode(TariffRevisionLedger.encode(batch.revisions()));
   var resolved=TariffRevisionLedger.attach(cat,revision).tolls().get(0);
   check(resolved.verifiedTariff(1,LocalDate.parse("2026-07-01")).equals(new BigDecimal("8.80")),"vigência aplicada");

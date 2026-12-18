@@ -388,7 +388,7 @@ public final class MainActivity extends Activity {
   out.setHint("Trechos da ida, um por linha");back.setHint("Trechos da volta, um por linha");
   form.addView(departure);form.addView(returnDeparture);
   TextView help=new TextView(this);
-  help.setText("Dutra metropolitana · informe cada trecho cobrável completo na expressa. Exemplo: RJ1@2026-12-18T08:00@UTIL. Tipos: UTIL, SABADO, DOMINGO, IDA_FERIADO, EMENDA, VOLTA_FERIADO.");
+  help.setText("Dutra metropolitana · informe cada trecho na expressa. Exemplo: RJ1@2026-12-18T08:00@UTIL. Para trecho parcial, acrescente @ENTRADA_M@SAIDA_M (km em metros). O valor parcial permanece estimado. Tipos: UTIL, SABADO, DOMINGO, IDA_FERIADO, EMENDA, VOLTA_FERIADO.");
   form.addView(help);form.addView(out);form.addView(back);
   CheckBox confirmed=new CheckBox(this);confirmed.setText("Confirmo os trechos na expressa, sem isenção pela praça de Arujá.");form.addView(confirmed);
   ScrollView scroll=new ScrollView(this);scroll.addView(form);

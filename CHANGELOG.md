@@ -1,3 +1,9 @@
+# 0.0.86 — Evidências e retificações
+
+- Conciliação de cadeias explícitas de retificações ARTESP, com bloqueio de ciclos e ramificações conflitantes.
+- Leitura conservadora de tabelas PDF de categoria 1 com colunas identificadas.
+- Entrada de limites de trechos parciais da Dutra, mantidos como estimativa pendente.
+
 # 0.0.85 — Experiências e avaliação
 
 - Traços públicos locais, revisão de erros e recuperação de fontes em casos semelhantes.
