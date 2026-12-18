@@ -13,9 +13,16 @@ public final class StateTariffReader {
   RJ(List.of("https://www.agetransp.rj.gov.br/operadoras/rota116",
    "https://www.agetransp.rj.gov.br/operadoras/vialagos","https://www.agetransp.rj.gov.br/atos-normativos/deliberacoes",
    "https://www.agetransp.rj.gov.br/atos-normativos/deliberacoes?page=2",
-   "https://www.agetransp.rj.gov.br/atos-normativos/deliberacoes?page=3")),
+   "https://www.agetransp.rj.gov.br/atos-normativos/deliberacoes?page=3",
+   "https://www.agetransp.rj.gov.br/atos-normativos/deliberacoes?page=4",
+   "https://www.agetransp.rj.gov.br/atos-normativos/deliberacoes?page=5",
+   "https://www.agetransp.rj.gov.br/atos-normativos/deliberacoes?page=6",
+   "https://www.agetransp.rj.gov.br/atos-normativos/deliberacoes?page=7",
+   "https://www.agetransp.rj.gov.br/atos-normativos/deliberacoes?page=8")),
   MG(List.of("https://artemig.mg.gov.br/?s=tarifa+pedagio",
-   "https://artemig.mg.gov.br/artemig/consultas-e-audiencias-publicas/")),
+   "https://artemig.mg.gov.br/artemig/consultas-e-audiencias-publicas/",
+   "https://artemig.mg.gov.br/?s=deliberacao+tarifaria",
+   "https://artemig.mg.gov.br/?s=free+flow")),
   PR(List.of("https://www.agepar.pr.gov.br/Pagina/Rodovias",
    "https://www.agepar.pr.gov.br/Pagina/Leis-e-Atos-3",
    "https://www.der.pr.gov.br/Pagina/Concessoes-Rodoviarias"));
@@ -169,7 +176,8 @@ public final class StateTariffReader {
    if(!t.uf().equals("RJ")||!NationalPlazaCatalog.norm(t.concession()).equals("rota_116")||
       !TollSemantics.confirmedActive(t)||TollSemantics.kind(t)!=TollSemantics.Kind.PHYSICAL||
       t.validFrom()!=null&&from.isBefore(t.validFrom())||
-      from.equals(t.validFrom())&&t.carTariff()!=null&&amount.compareTo(t.carTariff())!=0)continue;
+      from.equals(t.validFrom())&&t.carTariff()!=null&&amount.compareTo(t.carTariff())!=0&&
+      !TariffReconciliation.mayReplaceOperator(t,from,amount,source))continue;
    out.add(new TariffRevisionLedger.Revision(TariffRevisionLedger.Identity.of(t),from,null,amount,source,hash,observed));
   }
   return List.copyOf(out);
@@ -215,7 +223,8 @@ public final class StateTariffReader {
        !TollSemantics.confirmedActive(t)||TollSemantics.kind(t)!=TollSemantics.Kind.PHYSICAL||
        t.validFrom()!=null&&from.isBefore(t.validFrom()))continue;
     var amount=new BigDecimal(price.replace(',','.'));
-    if(from.equals(t.validFrom())&&t.carTariff()!=null&&amount.compareTo(t.carTariff())!=0)continue;
+    if(from.equals(t.validFrom())&&t.carTariff()!=null&&amount.compareTo(t.carTariff())!=0&&
+      !TariffReconciliation.mayReplaceOperator(t,from,amount,source))continue;
     out.add(new TariffRevisionLedger.Revision(TariffRevisionLedger.Identity.of(t),from,through,amount,source,hash,observed));
    }
    return List.copyOf(out);

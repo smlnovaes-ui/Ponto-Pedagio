@@ -59,8 +59,8 @@ public final class StateWatchWorker extends Worker {
       }
      }catch(Exception ex){failures++;pending=true;}
     }
-    if(docs.size()>24)pending=true;
-    var bounded=docs.stream().limit(24).toList();pending|=bounded.isEmpty();
+    if(docs.size()>160)pending=true;
+    var bounded=docs.stream().limit(160).toList();pending|=bounded.isEmpty();
     prefs.edit().putString(plan,String.join("\n",bounded)).putBoolean(plan+":pending",pending)
      .putInt(plan+":applied",0).putInt(plan+":failures",failures).commit();
     if(bounded.isEmpty()){TariffCheckRuns.finish(ctx,run,state.name(),true);finish(prefs,plan,state,0);return Result.success();}
@@ -86,8 +86,13 @@ public final class StateWatchWorker extends Worker {
     var control=StateTariffControls.parse(state.name(),source,text,Instant.now());
     if(control.isPresent())new StateControlStore(ctx).save(control.get());
     StateTariffControls.release(state.name(),source,text,Instant.now()).ifPresent(r->new StateControlStore(ctx).save(r));
+    StateFreeFlowResearch.save(ctx,source,StateFreeFlowTables.parse(state,source,text));
     var catalog=new NationalCatalogRepository(ctx).load();
-    var revisions=StateTariffReader.parse(state,source,bytes,text,Instant.now(),catalog);
+    var revisions=new ArrayList<>(StateTariffReader.parse(state,source,bytes,text,Instant.now(),catalog));
+    revisions.addAll(StateStructuredTariffs.parse(state,source,bytes,text,Instant.now(),catalog));
+    var combined=StateTariffReader.consolidate(revisions);
+    if(combined.pending())prefs.edit().putBoolean(plan+":pending",true).commit();
+    revisions=new ArrayList<>(combined.revisions());
     if(revisions.isEmpty()){
      prefs.edit().putBoolean(plan+":pending",true).commit();
     }else{
