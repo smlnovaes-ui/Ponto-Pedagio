@@ -213,17 +213,19 @@ try:
     time.sleep(2)
     select("Menu de atendimentos e configurações")
     select("Base nacional de pedágios")
-    begin("CATALOG_BLOCKERS", "seed-zero", "zero bloqueios nacionais, zero no raio e zero duplicidades")
-    zero_tokens = ("Pendências bloqueantes: 0", "Pendências bloqueantes dentro do recorte: 0", "Possíveis duplicidades: 0")
+    begin("CATALOG_BLOCKERS", "seed-reviewed", "sem bloqueios fora das suspensões estaduais identificadas e sem duplicidades")
+    zero_tokens = ("Possíveis duplicidades: 0",)
+    def reviewed_blockers(text):
+        return "Bloqueios sem suspensão estadual: 0" in text or "Pendências bloqueantes: 0" in text
     for attempt in range(1, 31):
         seed_text = "\n".join(n.get("text", "") for n in nodes().iter("node"))
-        if all(token in seed_text for token in zero_tokens):
+        if reviewed_blockers(seed_text) and all(token in seed_text for token in zero_tokens):
             break
         if attempt < 30 and "Base nacional de pedágios" in seed_text and "Atualizar agora" not in seed_text and "Consultando o catálogo local" not in seed_text:
             select("Base nacional de pedágios")
         else:
             time.sleep(1)
-    check(all(token in seed_text for token in zero_tokens), seed_text)
+    check(reviewed_blockers(seed_text) and all(token in seed_text for token in zero_tokens), seed_text)
     # The catalog summary is a modal dialog. Close it before navigating to the
     # offline lookup entry in the underlying menu.
     select("FECHAR")

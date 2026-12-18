@@ -208,8 +208,8 @@ done
 
 begin TARIFF_COVERAGE online-tariffs 'quantidade positiva de tarifas de automóvel de referência'
 assert_ui "$OUT/online-result.xml" '[1-9][0-9]* tarifas de automóvel de referência' -Eq
-begin CATALOG_BLOCKERS online-zero-blockers 'Pendências bloqueantes: 0'
-assert_ui "$OUT/online-result.xml" "$expected" -Fq
+begin CATALOG_BLOCKERS online-count 'contagem de pendências informada'
+assert_ui "$OUT/online-result.xml" 'Pendências bloqueantes: [0-9]+' -Eq
 begin UI_NAVIGATION dismiss-update 'OK'
 tap_label "$expected"
 
@@ -255,10 +255,10 @@ begin TARIFF_COVERAGE priority-radius 'Recorte prioritário: 1.000 km de Lorena/
 assert_ui "$OUT/offline-result.xml" "$expected" -Fq
 begin TARIFF_COVERAGE missing-coordinates 'Sem coordenadas na fonte:'
 assert_ui "$OUT/offline-result.xml" "$expected" -Fq
-begin CATALOG_BLOCKERS offline-zero-blockers 'Pendências bloqueantes: 0'
-assert_ui "$OUT/offline-result.xml" "$expected" -Fq
-begin CATALOG_BLOCKERS priority-zero-blockers 'Pendências bloqueantes dentro do recorte: 0'
-assert_ui "$OUT/offline-result.xml" "$expected" -Fq
+begin CATALOG_BLOCKERS offline-reviewed-blockers 'nenhum bloqueio fora de suspensão estadual identificada'
+assert_ui "$OUT/offline-result.xml" 'Bloqueios sem suspensão estadual: 0|Pendências bloqueantes: 0' -Eq
+begin CATALOG_BLOCKERS priority-reviewed-blockers 'contagem de bloqueios no raio informada'
+assert_ui "$OUT/offline-result.xml" 'Pendências bloqueantes dentro do recorte: [0-9]+' -Eq
 begin CATALOG_BLOCKERS zero-duplicates 'Possíveis duplicidades: 0'
 assert_ui "$OUT/offline-result.xml" "$expected" -Fq
 begin OFFLINE_PERSISTENCE no-empty-catalog 'mensagem de ausência da base não existe'

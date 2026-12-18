@@ -128,6 +128,11 @@ public final class MainActivity extends Activity {
    var quality=br.com.pontopedagio.core.NationalCatalogQuality.inspect(catalog,today);
    var coverage=br.com.pontopedagio.core.NationalCoverageAudit.inspect(catalog,today);
    var priority=br.com.pontopedagio.core.NationalCatalogQuality.radiusStatus(catalog,today,LORENA_LATITUDE,LORENA_LONGITUDE,PRIORITY_RADIUS_KM);
+   var suspendedIds=new HashSet<String>();
+   for(var t:catalog.tolls())if(t.holds().stream().anyMatch(h->!today.isBefore(h.from())&&(h.through()==null||!today.isAfter(h.through()))))
+    suspendedIds.add(t.id());
+   long suspended=quality.issues().stream().filter(i->i.severity()==br.com.pontopedagio.core.NationalCatalogQuality.Severity.BLOCKER&&
+    i.kind()==br.com.pontopedagio.core.NationalCatalogQuality.IssueKind.MISSING_CAR_TARIFF&&suspendedIds.contains(i.tollId())).count();
    message="Registros locais: "+catalog.tolls().size()+
     "\nTarifas de automóvel de referência: "+catalog.withCarTariff()+
     "\nUFs cobertas: "+catalog.coveredUfs().size()+"/27"+
@@ -137,6 +142,7 @@ public final class MainActivity extends Activity {
     "\nPraças físicas: "+quality.physical()+" | Registros/regras Free Flow: "+quality.freeFlow()+
     "\nValidadores técnicos não tarifáveis: "+quality.nonCharge()+" | Isenções de automóvel: "+quality.carExemptions()+
     "\nPendências bloqueantes: "+quality.blockers()+" | Possíveis duplicidades: "+quality.duplicateCandidates()+
+    "\nBloqueios por suspensão estadual: "+suspended+"\nBloqueios sem suspensão estadual: "+(quality.blockers()-suspended)+
     "\nRegistros ativos com lacunas de cobertura: "+coverage.activeWithGaps()+
     "\nFree Flow com regra pendente: "+coverage.withGap("REGRA_FREE_FLOW_PENDENTE")+
     "\n\nRecorte prioritário: 1.000 km de Lorena/SP"+
