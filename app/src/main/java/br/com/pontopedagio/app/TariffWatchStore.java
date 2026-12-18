@@ -3,6 +3,7 @@ package br.com.pontopedagio.app;
 import android.content.Context;
 import android.util.AtomicFile;
 import br.com.pontopedagio.core.TariffRevisionLedger;
+import br.com.pontopedagio.core.ArtespPublicationReader;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
