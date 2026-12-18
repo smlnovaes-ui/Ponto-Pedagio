@@ -709,6 +709,8 @@ public final class MainActivity extends Activity {
   try{var metrics=intake.metrics();StringBuilder report=new StringBuilder("Sessão atual (respostas aceitas, não telas): "+metrics.responses()+"; campos distintos: "+metrics.distinctFields()+"; respostas repetidas ou retomadas: "+metrics.repeatedResponses()+"; não lembro: "+metrics.unknownResponses()+"; auditoria pronta: "+metrics.auditReady()+"; PDF gerado: "+metrics.pdfGenerated()+"\n\n");
    for(var agent:br.com.pontopedagio.core.Collaboration.Specialist.values()){
     var profile=specialistKnowledge().profile(agent);report.append(agent.name()).append('\n');
+    String guidance=br.com.pontopedagio.core.ChatGptTollLessons.guidance(agent.name());
+    if(!guidance.isEmpty())report.append("  Conferência SP/RJ/MG · ").append(guidance).append('\n');
     for(var capability:profile.capabilities()){report.append("  ").append(capability.name()).append(": ");
      for(var entry:profile.scores().get(capability).entrySet()){var score=entry.getValue();report.append(entry.getKey()).append(" ").append(score.verified()).append(" validados / ").append(score.rejected()).append(" rejeitados / ").append(score.pending()).append(" pendentes");if(score.suspended())report.append(" (suspenso)");report.append("; ");}
      report.append('\n');

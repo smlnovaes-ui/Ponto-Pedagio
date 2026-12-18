@@ -7,7 +7,8 @@ import java.math.BigDecimal;
 public final class FixedFreeFlowRules {
  private FixedFreeFlowRules(){}
  public static boolean hasFixedRule(NationalTollCatalog.Toll t){
-  return OfficialRioSantosFreeFlow.hasRule(t)||OfficialNova381Catalog.hasRule(t)||OfficialAnchietaImigrantesCatalog.hasRule(t);
+  if(ChatGptTollLessons.blocksFixedCharge(t))return false;
+  return OfficialCnlFreeFlow.hasRule(t)||OfficialRioSantosFreeFlow.hasRule(t)||OfficialNova381Catalog.hasRule(t)||OfficialAnchietaImigrantesCatalog.hasRule(t);
  }
  public static BigDecimal charge(OpenRouting.Geometry geometry,TollRouteSimulator.Passage passage,LocalDate day){
   var t=passage.toll();
