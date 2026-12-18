@@ -10,12 +10,23 @@ public final class NationalCoverageAudit {
  public record Row(NationalTollCatalog.Toll toll,String location,String radius,Double distanceKm,List<String> gaps){
   public Row{gaps=List.copyOf(gaps);}
  }
+ public record StateCoverage(String uf,long active,long withoutGaps,long withGaps,long gapsWithinRadius,long gapsUnknownRadius){}
  public record Report(List<Row> rows){
   public Report{rows=List.copyOf(rows);}
   public long withGap(String gap){return rows.stream().filter(r->r.gaps().contains(gap)).count();}
   public long activeWithGaps(){return rows.stream().filter(r->TollSemantics.active(r.toll())&&!r.gaps().isEmpty()).count();}
   public long gapInRadius(){return rows.stream().filter(r->r.radius().equals("DENTRO")&&!r.gaps().isEmpty()).count();}
   public long gapUnknownRadius(){return rows.stream().filter(r->r.radius().equals("INDETERMINADO")&&!r.gaps().isEmpty()).count();}
+  public List<StateCoverage> primaryStates(){
+   return CoveragePriority.PRIMARY.stream().map(uf->{
+    var active=rows.stream().filter(r->r.toll().uf().equals(uf)&&TollSemantics.active(r.toll())&&
+     TollSemantics.kind(r.toll())!=TollSemantics.Kind.NON_CHARGE).toList();
+    long gaps=active.stream().filter(r->!r.gaps().isEmpty()).count();
+    return new StateCoverage(uf,active.size(),active.size()-gaps,gaps,
+     active.stream().filter(r->!r.gaps().isEmpty()&&r.radius().equals("DENTRO")).count(),
+     active.stream().filter(r->!r.gaps().isEmpty()&&r.radius().equals("INDETERMINADO")).count());
+   }).toList();
+  }
  }
  public static Report inspect(NationalTollCatalog.Catalog catalog,LocalDate day){
   var rows=new ArrayList<Row>();

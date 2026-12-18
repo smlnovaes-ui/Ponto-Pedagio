@@ -133,6 +133,9 @@ public final class MainActivity extends Activity {
     suspendedIds.add(t.id());
    long suspended=quality.issues().stream().filter(i->i.severity()==br.com.pontopedagio.core.NationalCatalogQuality.Severity.BLOCKER&&
     i.kind()==br.com.pontopedagio.core.NationalCatalogQuality.IssueKind.MISSING_CAR_TARIFF&&suspendedIds.contains(i.tollId())).count();
+   String primaryCoverage=coverage.primaryStates().stream().map(s->s.uf()+" — "+s.withoutGaps()+"/"+s.active()+
+    " sem lacunas | "+s.withGaps()+" com lacunas ("+s.gapsWithinRadius()+" no raio, "+s.gapsUnknownRadius()+" sem raio definido)")
+    .collect(java.util.stream.Collectors.joining("\n"));
    message="Registros locais: "+catalog.tolls().size()+
     "\nTarifas de automóvel de referência: "+catalog.withCarTariff()+
     "\nUFs cobertas: "+catalog.coveredUfs().size()+"/27"+
@@ -145,6 +148,7 @@ public final class MainActivity extends Activity {
     "\nBloqueios por suspensão estadual: "+suspended+"\nBloqueios sem suspensão estadual: "+(quality.blockers()-suspended)+
     "\nRegistros ativos com lacunas de cobertura: "+coverage.activeWithGaps()+
     "\nFree Flow com regra pendente: "+coverage.withGap("REGRA_FREE_FLOW_PENDENTE")+
+    "\n\nCobertura principal\n"+primaryCoverage+
     "\n\nRecorte prioritário: 1.000 km de Lorena/SP"+
     "\nRegistros com coordenadas dentro do recorte: "+scope.withinRadius()+
     "\nCom tarifa de automóvel no recorte: "+scope.withinRadiusWithCarTariff()+

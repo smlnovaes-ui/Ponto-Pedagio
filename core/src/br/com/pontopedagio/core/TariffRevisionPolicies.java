@@ -29,16 +29,20 @@ public final class TariffRevisionPolicies {
  }
  public static List<TariffRevisionLedger.Policy> forCatalog(NationalTollCatalog.Catalog catalog){
   var groups=new TreeMap<String,Map<Integer,List<TariffRevisionLedger.Identity>>>();
+  var ranks=new HashMap<String,CoveragePriority.Rank>();
   for(var t:catalog.tolls()){
    if(!TollSemantics.confirmedActive(t)||TollSemantics.kind(t)!=TollSemantics.Kind.PHYSICAL)continue;
    int number=rioSpNumber(t);String root=number>0?BASE+"ccr-rio-sp":"";
    var site=OfficialReviewedTariffs.find(t);
    if(number==0&&site.isPresent()){number=site.get().number();root=root(site.get().source());}
    if(number<=0||root.isBlank())continue;
+   ranks.merge(root,CoveragePriority.rank(t),(a,b)->a.compareTo(b)<=0?a:b);
    groups.computeIfAbsent(root,k->new TreeMap<>()).computeIfAbsent(number,k->new ArrayList<>()).add(TariffRevisionLedger.Identity.of(t));
   }
   var out=new ArrayList<TariffRevisionLedger.Policy>();
   groups.forEach((url,plazas)->out.add(new TariffRevisionLedger.Policy(URI.create(url),plazas)));
+  out.sort(Comparator.<TariffRevisionLedger.Policy,CoveragePriority.Rank>comparing(p->ranks.get(p.concessionRoot().toString()))
+   .thenComparing(p->p.concessionRoot().toString()));
   return List.copyOf(out);
  }
 }

@@ -16,53 +16,52 @@ public final class TariffSourceMonitor {
   return host.endsWith(".gov.br")||host.equals("gov.br")||OPERATORS.contains(host);
  }
  public static List<URI> sources(NationalTollCatalog.Catalog catalog){
-  var urls=new TreeSet<String>();
-  urls.add(OfficialDutraFreeFlow.SOURCE);
+  var ranks=new HashMap<String,CoveragePriority.Rank>();
   for(var t:catalog.tolls()){
    if(!Set.of(NationalTollCatalog.SourceKind.OFFICIAL_ANTT,NationalTollCatalog.SourceKind.OFFICIAL_STATE,
      NationalTollCatalog.SourceKind.OFFICIAL_OPERATOR).contains(t.sourceKind()))continue;
    for(String raw:t.sourceUrl().split("\\s+\\|\\s+"))try{
-    var u=URI.create(raw.strip());if(allowed(u))urls.add(u.toString());
+    var u=URI.create(raw.strip());if(allowed(u))ranks.merge(u.toString(),CoveragePriority.rank(t),
+      (a,b)->a.compareTo(b)<=0?a:b);
    }catch(IllegalArgumentException ignored){}
   }
+  var urls=new ArrayList<>(ranks.keySet());
+  urls.sort(Comparator.<String,CoveragePriority.Rank>comparing(ranks::get).thenComparing(Comparator.naturalOrder()));
+  // The verified Dutra annex is checked even if absent from the catalog source fields.
+  urls.remove(OfficialDutraFreeFlow.SOURCE);
+  urls.add(0,OfficialDutraFreeFlow.SOURCE);
   return urls.stream().map(URI::create).toList();
  }
  public record Discovery(List<URI> roots,int unresolved){
   public Discovery{roots=List.copyOf(roots);}
  }
  public static List<URI> stateSeeds(NationalTollCatalog.Catalog catalog){
-  var seeds=new TreeSet<String>();
-  for(String uf:catalog.coveredUfs())for(var lead:ResearchSources.leads(uf)){
+  var seeds=new LinkedHashSet<String>();
+  var states=new ArrayList<String>();
+  for(String uf:CoveragePriority.PRIMARY)if(catalog.coveredUfs().contains(uf))states.add(uf);
+  catalog.coveredUfs().stream().filter(uf->!CoveragePriority.primary(uf)).sorted().forEach(states::add);
+  for(String uf:states)for(var lead:ResearchSources.leads(uf)){
    URI u=lead.url();String host=u.getHost();
    if(host!=null&&!host.contains("antt")&&allowed(u))seeds.add(u.toString());
   }
   return seeds.stream().map(URI::create).toList();
  }
- private static double distanceFromLorena(NationalTollCatalog.Toll t){
-  try{
-   double lat=Double.parseDouble(t.latitude().replace(',','.')),lon=Double.parseDouble(t.longitude().replace(',','.'));
-   if(!Double.isFinite(lat)||!Double.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return Double.POSITIVE_INFINITY;
-   double a=Math.pow(Math.sin(Math.toRadians(lat+22.7368)/2),2)+Math.cos(Math.toRadians(lat))*
-    Math.cos(Math.toRadians(-22.7368))*Math.pow(Math.sin(Math.toRadians(lon+45.1071)/2),2);
-   return 12742*Math.asin(Math.sqrt(Math.min(1,a)));
-  }catch(RuntimeException ex){return Double.POSITIVE_INFINITY;}
- }
  /** Federal discovery is a lead. Ambiguous names remain unresolved. */
  public static Discovery discoverRoots(SourceDiscovery.Page directory,NationalTollCatalog.Catalog catalog){
-  var distances=new LinkedHashMap<String,Double>();
+  var ranks=new LinkedHashMap<String,CoveragePriority.Rank>();
   for(var t:catalog.tolls())if(TollSemantics.active(t)&&!t.concession().isBlank()){
    String name=t.concession().strip();if(NationalPlazaCatalog.norm(name).equals("motiva_riosp"))name="RioSP";
-   if(name.length()>=3)distances.merge(name,distanceFromLorena(t),Math::min);
+   if(name.length()>=3)ranks.merge(name,CoveragePriority.rank(t),(a,b)->a.compareTo(b)<=0?a:b);
   }
-  var matches=SourceDiscovery.concessions(directory,distances.keySet());
-  var roots=new HashMap<URI,Double>();int unresolved=0;
-  for(var e:distances.entrySet()){
+  var matches=SourceDiscovery.concessions(directory,ranks.keySet());
+  var roots=new HashMap<URI,CoveragePriority.Rank>();int unresolved=0;
+  for(var e:ranks.entrySet()){
    var links=matches.get(e.getKey()).stream().filter(l->l.status()==SourceDiscovery.ContractStatus.UNCONFIRMED).toList();
    if(links.size()!=1){unresolved++;continue;}
-   roots.merge(links.get(0).url(),e.getValue(),Math::min);
+   roots.merge(links.get(0).url(),e.getValue(),(a,b)->a.compareTo(b)<=0?a:b);
   }
   var ordered=new ArrayList<>(roots.keySet());
-  ordered.sort(Comparator.<URI>comparingDouble(roots::get).thenComparing(URI::toString));
+  ordered.sort(Comparator.<URI,CoveragePriority.Rank>comparing(roots::get).thenComparing(URI::toString));
   return new Discovery(ordered,unresolved);
  }
  public static String digest(byte[] bytes){
