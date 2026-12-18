@@ -52,7 +52,7 @@ public final class TollResearchTraining {
   return h.endsWith(".gov.br")||h.equals("anttlegis.antt.gov.br");
  }
  private static boolean geographic(Task task){
-  return task.gaps().contains("BASE_GEOGRAPHY")||task.gaps().contains("BASE_ROAD");
+  return AgentPedagogy.focus(task.gaps())==AgentPedagogy.Focus.GEOGRAPHY;
  }
  private static List<String> sources(NationalTollCatalog.Toll t){
   String regulator=norm(t.regulator());
@@ -124,6 +124,9 @@ public final class TollResearchTraining {
  }
  /** Previous leads guide the next search, but never replace fresh validation. */
  public static Result search(Task task,Fetcher fetcher,Reviewer reviewer,int budget,List<URI> prior){
+  return search(task,fetcher,reviewer,budget,prior,Map.of());
+ }
+ public static Result search(Task task,Fetcher fetcher,Reviewer reviewer,int budget,List<URI> prior,Map<Strategy,Integer> ranks){
   if(budget<1||budget>12)throw new IllegalArgumentException("Limite de pesquisa inválido");
   var queue=new ArrayDeque<Step>();var scheduled=new HashSet<URI>();
   // Start with the responsible authority, then the catalog's evidence and
@@ -131,6 +134,15 @@ public final class TollResearchTraining {
   var candidates=new ArrayList<URI>();
   for(String s:sources(task.toll()))try{URI u=URI.create(s);if(allowed(u))candidates.add(u);}catch(RuntimeException ignored){}
   var seed=new ArrayList<Step>();
+  if(AgentPedagogy.focus(task.gaps())==AgentPedagogy.Focus.RULE){
+   var toll=task.toll();
+   if(ArtespFreeFlowTables.sectionReference(toll,task.day()).isPresent())
+    seed.add(new Step(Strategy.REGULATOR,ArtespFreeFlowTables.MOGI_SOURCE,0));
+   else if(OfficialDutraFreeFlow.metroPortal(toll))
+    seed.add(new Step(Strategy.REGULATOR,URI.create(OfficialDutraFreeFlow.SOURCE),0));
+   else if(OfficialRioSantosFreeFlow.hasRule(toll))
+    seed.add(new Step(Strategy.OPERATOR,URI.create(OfficialRioSantosFreeFlow.RULE_SOURCE),0));
+  }
   if(geographic(task)){
    if(task.toll().uf().equals("SP"))
     seed.add(new Step(Strategy.GEOGRAPHIC,URI.create("https://dadosabertos.artesp.sp.gov.br/api/3/action/package_show?id=malha-rodoviaria"),0));
@@ -148,11 +160,14 @@ public final class TollResearchTraining {
    .limit(2).forEach(u->seed.add(new Step(Strategy.OPERATOR,u,0)));
   candidates.stream().filter(TollResearchTraining::regulator).skip(1).findFirst()
    .ifPresent(u->seed.add(new Step(Strategy.REGULATOR,u,0)));
+  seed.removeIf(step->!allowed(step.url()));
   if(!seed.isEmpty()){
    var first=seed.remove(0);if(scheduled.add(first.url()))queue.add(first);
   }
   for(var u:prior.stream().limit(2).toList())
    if(allowed(u)&&scheduled.add(u))queue.add(new Step(Strategy.LINKED_DOCUMENTS,u,1));
+  // Keep the required first source. Feedback only orders the remaining candidates.
+  seed.sort(Comparator.comparingInt((Step step)->ranks.getOrDefault(step.strategy(),0)).reversed());
   for(var step:seed)if(scheduled.add(step.url()))queue.add(step);
   var leads=new ArrayList<Lead>();var attempts=new ArrayList<Attempt>();boolean failure=false;
   while(!queue.isEmpty()&&attempts.size()<budget){

@@ -1,0 +1,51 @@
+name: Pedagogia dos agentes 0.0.84
+on:
+  push:
+    branches: [feat/pedagogia-agentes-084]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verificar provas e auditoria
+        run: |
+          python3 scripts/verify_fundamental_proofs.py
+          python3 scripts/test_fundamental_proofs.py
+          sh scripts/audit_fundamental_base.sh 2026-12-18 /tmp/base-fundamental
+      - name: Testes do motor
+        run: sh core/test.sh
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Android SDK
+        shell: bash
+        run: |
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          manager=$(find "$sdk_root/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)
+          test -x "$manager"
+          echo "ANDROID_HOME=$sdk_root" >> "$GITHUB_ENV"
+          "$manager" --licenses < <(yes) >/dev/null
+          "$manager" 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Compilar APK
+        run: gradle --no-daemon :app:assembleDebug
+      - name: Verificar assinatura
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Ponto_Rota_v0.0.84_debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist/Ponto_Rota_v0.0.84_debug.apk
+          sha256sum dist/Ponto_Rota_v0.0.84_debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ponto_Rota_v0.0.84_debug
+          path: dist/Ponto_Rota_v0.0.84_debug.apk
+          retention-days: 14

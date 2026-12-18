@@ -266,7 +266,7 @@ public final class MainActivity extends Activity {
    });
   }).start();
  }
- private void menu(){String[] options={"Atendimentos salvos","Histórico de PDFs","Novo atendimento","Diagnóstico dos especialistas","Memória de aliases públicos","Serviços de mapas (configuração técnica)","Base nacional de pedágios","Consultar base offline","Simular rota e pedágios","Google Routes · teste local","Conferir reajustes","Base fundamental"};new AlertDialog.Builder(this).setTitle("Ponto Pedágio").setItems(options,(d,w)->{switch(w){case 0->draftMenu();case 1->historyMenu();case 2->{persist();resetDraft();draftId=java.util.UUID.randomUUID().toString();show();}case 3->specialistDiagnostic();case 4->learningMenu();case 5->routeSettings();case 6->nationalCatalogMenu();case 7->offlineCatalogLookup();case 8->routeTollForm();case 9->googleRoutesForm();case 10->tariffCheckDialog();case 11->fundamentalMenu();}}).setNegativeButton("Fechar",null).show();}
+ private void menu(){String[] options={"Atendimentos salvos","Histórico de PDFs","Novo atendimento","Diagnóstico dos especialistas","Memória de aliases públicos","Serviços de mapas (configuração técnica)","Base nacional de pedágios","Consultar base offline","Simular rota e pedágios","Google Routes · teste local","Conferir reajustes","Base fundamental","Pedagogia dos agentes"};new AlertDialog.Builder(this).setTitle("Ponto Pedágio").setItems(options,(d,w)->{switch(w){case 0->draftMenu();case 1->historyMenu();case 2->{persist();resetDraft();draftId=java.util.UUID.randomUUID().toString();show();}case 3->specialistDiagnostic();case 4->learningMenu();case 5->routeSettings();case 6->nationalCatalogMenu();case 7->offlineCatalogLookup();case 8->routeTollForm();case 9->googleRoutesForm();case 10->tariffCheckDialog();case 11->fundamentalMenu();case 12->pedagogyMenu();}}).setNegativeButton("Fechar",null).show();}
 
  private void tariffCheckDialog(){
   new AlertDialog.Builder(this).setTitle("Conferir reajustes")
@@ -741,6 +741,34 @@ public final class MainActivity extends Activity {
   return new br.com.pontopedagio.core.SpecialistKnowledge(new java.io.File(getFilesDir(),"specialist-knowledge-v1").toPath());
  }
  private void observeQuality(br.com.pontopedagio.core.SpecialistKnowledge.Capability c,br.com.pontopedagio.core.SpecialistKnowledge.Verdict v){try{br.com.pontopedagio.core.NexusStrategy.record(specialistKnowledge(),java.util.UUID.randomUUID(),c,br.com.pontopedagio.core.SpecialistKnowledge.Strategy.PRIMARY,v);}catch(Exception ignored){}}
+ private void pedagogyMenu(){
+  var practice=new br.com.pontopedagio.core.AgentPedagogy.PracticeStore(
+   new java.io.File(getFilesDir(),"agent-pedagogy-v1").toPath());
+  var lessons=br.com.pontopedagio.core.AgentPedagogy.LESSONS;
+  String[] names=lessons.stream().map(l->l.owner().name()+" · "+l.objective()).toArray(String[]::new);
+  String progress;try{progress="Exercícios aprovados na última execução · "+practice.completed()+"/"+
+   lessons.stream().mapToInt(l->l.exercises().size()).sum();}catch(Exception e){progress="Progresso indisponível";}
+  new AlertDialog.Builder(this).setTitle("Pedagogia dos agentes · "+progress).setItems(names,(d,w)->{
+   var l=lessons.get(w);var text=new StringBuilder(br.com.pontopedagio.core.AgentPedagogy.guidance(l.owner()));
+   for(var e:l.exercises())text.append("\n\n").append(e.question()).append("\n").append(e.feedback());
+   new AlertDialog.Builder(this).setTitle(l.owner().name()).setMessage(text.toString()).setPositiveButton("Fechar",null).show();
+  }).setNeutralButton("Testar agentes",(d,w)->{
+   try{var grades=practice.run();long ok=grades.values().stream().filter(g->g.correct()).count();
+    StringBuilder result=new StringBuilder(ok+"/"+grades.size()+" exercícios aprovados.");
+    for(var g:grades.values())if(!g.correct())result.append("\n").append(g.exerciseId()).append(" · ").append(g.feedback());
+    result.append("\nOs exercícios não validam tarifas reais.");
+    new AlertDialog.Builder(this).setTitle("Avaliação local").setMessage(result.toString()).setPositiveButton("Fechar",null).show();
+   }catch(Exception e){Toast.makeText(this,"Não foi possível salvar a avaliação.",Toast.LENGTH_LONG).show();}
+  }).setPositiveButton("Memória",(d,w)->{
+   var memory=new br.com.pontopedagio.core.ResearchPracticeMemory(new java.io.File(getFilesDir(),"research-practice-v1").toPath());
+   var text=new StringBuilder();
+   try{for(var f:br.com.pontopedagio.core.AgentPedagogy.Focus.values()){
+    text.append(f.name()).append(" · ").append(memory.ranks(f)).append("\n");
+   }}catch(Exception e){text.append("Memória indisponível.");}
+   new AlertDialog.Builder(this).setTitle("Resultados de pesquisa revisados")
+    .setMessage(text.toString()).setPositiveButton("Fechar",null).show();
+  }).setNegativeButton("Fechar",null).show();
+ }
  private void specialistDiagnostic(){
   try{var metrics=intake.metrics();StringBuilder report=new StringBuilder("Sessão atual (respostas aceitas, não telas): "+metrics.responses()+"; campos distintos: "+metrics.distinctFields()+"; respostas repetidas ou retomadas: "+metrics.repeatedResponses()+"; não lembro: "+metrics.unknownResponses()+"; auditoria pronta: "+metrics.auditReady()+"; PDF gerado: "+metrics.pdfGenerated()+"\n\n");
    for(var agent:br.com.pontopedagio.core.Collaboration.Specialist.values()){
