@@ -71,7 +71,8 @@ public final class TariffWatchWorker extends Worker {
    String html=StateResearch.https(uri);
    var found=StateResearch.discover(uri,html);
    for(var link:found.candidates().stream().filter(u->Objects.equals(uri.getHost(),u.getHost())&&
-     NationalPlazaCatalog.norm(u.getPath()).matches(".*(tarifa|reajuste|pedagio).*")).limit(4).toList())checkSource(link,prefs);
+     java.text.Normalizer.normalize(u.getPath(),java.text.Normalizer.Form.NFD).replaceAll("\\p{M}","")
+      .toLowerCase(Locale.ROOT).matches(".*(tarifa|reajuste|pedagio).*")).limit(4).toList())checkSource(link,prefs);
    prefs.edit().remove("failed:"+id).apply();
   }catch(Exception e){prefs.edit().putBoolean("failed:"+id,true).putString("url:"+id,uri.toString()).apply();}
  }
