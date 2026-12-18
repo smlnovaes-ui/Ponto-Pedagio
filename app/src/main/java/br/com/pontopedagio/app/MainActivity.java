@@ -163,6 +163,29 @@ public final class MainActivity extends Activity {
   }
   return message;
  }
+ private void fundamentalMenu(){
+  catalogTask(()->{
+   var repo=new NationalCatalogRepository(this);
+   return br.com.pontopedagio.core.FundamentalBase.inspect(repo.load(),
+    LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo")),repo.artespLocations(),repo.fundamentalProofs());
+  },report->{
+   new AlertDialog.Builder(this).setTitle("Base fundamental SP, RJ e MG")
+    .setMessage(br.com.pontopedagio.core.FundamentalBase.summary(report))
+    .setPositiveButton("Ver registros",(d,w)->fundamentalRows(report))
+    .setNegativeButton("Fechar",null).show();
+  });
+ }
+ private void fundamentalRows(br.com.pontopedagio.core.FundamentalBase.Report report){
+  var rows=report.rows().stream().sorted(java.util.Comparator
+   .comparing((br.com.pontopedagio.core.FundamentalBase.Row r)->r.uf())
+   .thenComparing(r->r.road()).thenComparingInt(r->r.km())).toList();
+  String[] titles=rows.stream().map(r->r.road()+" / "+r.uf()+" km "+r.km()/1000.0+" · "+r.gaps().size()+" pendências").toArray(String[]::new);
+  new AlertDialog.Builder(this).setTitle("Registros da base fundamental").setItems(titles,(d,w)->
+   new AlertDialog.Builder(this).setTitle(rows.get(w).id())
+    .setMessage(br.com.pontopedagio.core.FundamentalBase.describe(rows.get(w)))
+    .setPositiveButton("Voltar",(a,b)->fundamentalRows(report)).show())
+   .setNegativeButton("Fechar",null).show();
+ }
  private record OfflineCatalogView(br.com.pontopedagio.core.NationalTollCatalog.Catalog catalog,boolean ready){}
  private void offlineCatalogLookup(){
   catalogTask(()->{
@@ -243,7 +266,7 @@ public final class MainActivity extends Activity {
    });
   }).start();
  }
- private void menu(){String[] options={"Atendimentos salvos","Histórico de PDFs","Novo atendimento","Diagnóstico dos especialistas","Memória de aliases públicos","Serviços de mapas (configuração técnica)","Base nacional de pedágios","Consultar base offline","Simular rota e pedágios","Google Routes · teste local","Conferir reajustes"};new AlertDialog.Builder(this).setTitle("Ponto Pedágio").setItems(options,(d,w)->{switch(w){case 0->draftMenu();case 1->historyMenu();case 2->{persist();resetDraft();draftId=java.util.UUID.randomUUID().toString();show();}case 3->specialistDiagnostic();case 4->learningMenu();case 5->routeSettings();case 6->nationalCatalogMenu();case 7->offlineCatalogLookup();case 8->routeTollForm();case 9->googleRoutesForm();case 10->tariffCheckDialog();}}).setNegativeButton("Fechar",null).show();}
+ private void menu(){String[] options={"Atendimentos salvos","Histórico de PDFs","Novo atendimento","Diagnóstico dos especialistas","Memória de aliases públicos","Serviços de mapas (configuração técnica)","Base nacional de pedágios","Consultar base offline","Simular rota e pedágios","Google Routes · teste local","Conferir reajustes","Base fundamental"};new AlertDialog.Builder(this).setTitle("Ponto Pedágio").setItems(options,(d,w)->{switch(w){case 0->draftMenu();case 1->historyMenu();case 2->{persist();resetDraft();draftId=java.util.UUID.randomUUID().toString();show();}case 3->specialistDiagnostic();case 4->learningMenu();case 5->routeSettings();case 6->nationalCatalogMenu();case 7->offlineCatalogLookup();case 8->routeTollForm();case 9->googleRoutesForm();case 10->tariffCheckDialog();case 11->fundamentalMenu();}}).setNegativeButton("Fechar",null).show();}
 
  private void tariffCheckDialog(){
   new AlertDialog.Builder(this).setTitle("Conferir reajustes")

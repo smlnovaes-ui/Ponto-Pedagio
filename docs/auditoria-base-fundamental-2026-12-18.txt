@@ -1,0 +1,38 @@
+Base fundamental · 2026-12-18
+
+SP · 220 registros ativos
+Geografia · 61 comprovados, 65 incompletos, 94 ausentes
+Malha rodoviária · 0 comprovados, 220 incompletos, 0 ausentes
+Tarifas · 34 comprovados, 186 incompletos, 0 ausentes
+Regulação · 15 comprovados, 205 incompletos, 0 ausentes
+Documentos · 34 comprovados, 186 incompletos, 0 ausentes
+Cálculo · 30 comprovados, 190 incompletos, 0 ausentes
+Auditoria · 0 comprovados, 220 incompletos, 0 ausentes
+Testes · 0 comprovados, 3 incompletos, 217 ausentes
+
+RJ · 19 registros ativos
+Geografia · 0 comprovados, 17 incompletos, 2 ausentes
+Malha rodoviária · 0 comprovados, 19 incompletos, 0 ausentes
+Tarifas · 17 comprovados, 2 incompletos, 0 ausentes
+Regulação · 14 comprovados, 5 incompletos, 0 ausentes
+Documentos · 17 comprovados, 2 incompletos, 0 ausentes
+Cálculo · 16 comprovados, 3 incompletos, 0 ausentes
+Auditoria · 0 comprovados, 19 incompletos, 0 ausentes
+Testes · 0 comprovados, 3 incompletos, 16 ausentes
+
+MG · 54 registros ativos
+Geografia · 14 comprovados, 35 incompletos, 5 ausentes
+Malha rodoviária · 0 comprovados, 54 incompletos, 0 ausentes
+Tarifas · 33 comprovados, 21 incompletos, 0 ausentes
+Regulação · 20 comprovados, 34 incompletos, 0 ausentes
+Documentos · 33 comprovados, 21 incompletos, 0 ausentes
+Cálculo · 32 comprovados, 22 incompletos, 0 ausentes
+Auditoria · 0 comprovados, 54 incompletos, 0 ausentes
+Testes · 0 comprovados, 1 incompletos, 53 ausentes
+
+A verificação de cada passagem e a homologação de rotas são independentes.
+
+Registros com todas as dimensões comprovadas
+SP · 0/220
+RJ · 0/19
+MG · 0/54

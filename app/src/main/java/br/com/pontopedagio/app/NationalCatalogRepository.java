@@ -54,6 +54,13 @@ public final class NationalCatalogRepository {
   return artesP;
  }
 
+ public List<br.com.pontopedagio.core.FundamentalProofLedger.Proof> fundamentalProofs(){
+  try(InputStream in=context.getAssets().open("fundamental-proofs-v1.tsv")){
+   var out=new ByteArrayOutputStream();byte[] buffer=new byte[4096];int n;
+   while((n=in.read(buffer))!=-1){if(out.size()+n>500000)throw new IOException("Registro extenso");out.write(buffer,0,n);}
+   return br.com.pontopedagio.core.FundamentalProofLedger.parse(new String(out.toByteArray(),StandardCharsets.UTF_8));
+  }catch(IOException|RuntimeException e){throw new IllegalStateException("Provas da base fundamental inválidas",e);}
+ }
  public NationalTollCatalog.Catalog load(){
   NationalTollCatalog.Catalog downloaded=loadDownloaded();
   var base=br.com.pontopedagio.core.BundledCatalog.apply(
