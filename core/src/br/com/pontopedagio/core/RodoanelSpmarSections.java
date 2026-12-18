@@ -7,6 +7,7 @@ import java.util.*;
 /** Section estimates for the documented SPMAR Leste/Sul connection. */
 public final class RodoanelSpmarSections {
  private RodoanelSpmarSections(){}
+ public static final LocalDate REFERENCE_EFFECTIVE_FROM=LocalDate.of(2026,7,1);
  public static final String TARIFF_SOURCE="https://do-api-publication-pdf.doe.sp.gov.br/v1/editions/aaa2e3f8-d4f3-4c2d-a681-cb59638d200b#page=58";
  public static final String RULE_SOURCE="https://www.spmar.com.br/web/spmar-passar-a-aceitar-pagamento-de-pedagio-com-cartao-por-aproximacao-nos-trechos-sul-e-leste-do-rodoanel/";
  private static final GeoRouteMatcher.Coordinate AYRTON=new GeoRouteMatcher.Coordinate(-23.45843996,-46.34420472);
@@ -20,9 +21,10 @@ public final class RodoanelSpmarSections {
    if(!steps.get(i).roads().isEmpty())return steps.get(i).roads();
   return Set.of();
  }
- /** Returns access markers and section estimates, never exact toll-booth coordinates. */
+ /** Returns indicative section costs from the last recorded tariff. The reference has no known end date.
+  * Estimates remain subject to access and tariff verification before closing a total. */
  public static List<Estimate> estimate(OpenRouting.Geometry geometry,LocalDate day){
-  if(day==null||day.isBefore(LocalDate.of(2026,7,1))||day.isAfter(LocalDate.of(2026,12,17)))return List.of();
+  if(day==null||day.isBefore(REFERENCE_EFFECTIVE_FROM))return List.of();
   var steps=geometry.steps();var out=new ArrayList<Estimate>();
   for(int i=0;i<steps.size();i++){
    if(!steps.get(i).roads().contains("SP-021"))continue;

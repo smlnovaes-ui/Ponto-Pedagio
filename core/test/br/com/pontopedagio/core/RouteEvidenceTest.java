@@ -41,7 +41,7 @@ public class RouteEvidenceTest {
   for(var road:List.of(forward,reverse)){
    var estimates=RodoanelSpmarSections.estimate(road,DAY);check(estimates.size()==2);
    check(estimates.stream().map(RodoanelSpmarSections.Estimate::tariff).reduce(BigDecimal.ZERO,BigDecimal::add).compareTo(new BigDecimal("10.00"))==0);
-   check(RodoanelSpmarSections.estimate(road,DAY.plusDays(1)).isEmpty());
+   check(RodoanelSpmarSections.estimate(road,DAY.plusDays(1)).size()==2);
   }
   check(RodoanelSpmarSections.estimate(geometry(List.of(step("SP-021",east,south))),DAY).isEmpty());
   check(!TollRouteSimulator.simulateAndAssess(forward,flowCatalog,DAY).readyForFixedTotal());

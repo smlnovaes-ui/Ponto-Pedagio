@@ -167,6 +167,7 @@ public final class RouteTollPlanner {
    for(var e:sections)out.append("• ").append(e.section()).append(" · ").append(money.format(e.tariff()))
     .append(" · referência ").append(e.direction()).append(" (acesso aproximado, praça a confirmar)\n  Mapa: ")
     .append(mapLink(Double.toString(e.access().lat()),Double.toString(e.access().lon()))).append("\n");
+   out.append("  Tabela de referência desde ").append(RodoanelSpmarSections.REFERENCE_EFFECTIVE_FROM).append(" · confira a vigência e as alças.\n");
    out.append("  Tarifas: ").append(RodoanelSpmarSections.TARIFF_SOURCE).append("\n");
    out.append("  Regra de saída: ").append(RodoanelSpmarSections.RULE_SOURCE).append("\n");
    out.append("Estimativa com Rodoanel: ").append(money.format(sim.confirmedTotal().add(sections.stream().map(RodoanelSpmarSections.Estimate::tariff).reduce(java.math.BigDecimal.ZERO,java.math.BigDecimal::add))))
