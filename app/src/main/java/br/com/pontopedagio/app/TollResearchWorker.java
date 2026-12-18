@@ -101,7 +101,7 @@ public final class TollResearchWorker extends Worker {
      var task=byId.get(ids.get(i));if(task==null)continue;
      var candidates=new ArrayList<TariffRevisionLedger.Revision>();
      var practice=new ResearchPracticeMemory(new File(c.getFilesDir(),"research-practice-v1").toPath());
-     var episodes=new InvestigationMemory(new File(c.getFilesDir(),"investigation-memory-v1").toPath(),Clock.systemUTC());
+     var episodes=new InvestigationMemory(new File(c.getFilesDir(),"investigation-memory-v1").toPath(),java.time.Clock.systemUTC());
      var suggestions=new LinkedHashSet<URI>(episodes.suggest(task));suggestions.addAll(prior(c,task.toll().id()));
      var focus=AgentPedagogy.focus(task.gaps());
      Map<TollResearchTraining.Strategy,Integer> ranks;
