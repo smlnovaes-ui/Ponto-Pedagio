@@ -28,6 +28,11 @@ public class TollResearchTrainingTest {
   var priorResult=TollResearchTraining.search(task,u->{throw new java.io.IOException();},(a,b)->{},2,
    List.of(priorUrl,URI.create("https://evil.example/tarifa")));
   check(priorResult.attempts().size()==2&&priorResult.attempts().get(1).url().equals(priorUrl));
+  var geoTask=new TollResearchTraining.Task(t,List.of("BASE_GEOGRAPHY"),LocalDate.of(2026,12,18));
+  var geoResult=TollResearchTraining.search(geoTask,u->new TollResearchTraining.Page(u,
+   "EPR Sul de Minas MG-459 localização coordenadas",false,new byte[]{1}),(a,b)->{},1);
+  check(geoResult.attempts().get(0).strategy()==TollResearchTraining.Strategy.GEOGRAPHIC);
+  check(geoResult.outcome()==TollResearchTraining.Outcome.LEADS_FOUND);
   var failed=TollResearchTraining.search(task,u->{throw new java.io.IOException();},(a,b)->{},8);
   check(failed.outcome()==TollResearchTraining.Outcome.SOURCE_UNAVAILABLE);
   check(!TollResearchTraining.allowed(URI.create("https://www.gov.br.evil.example/antt/")));

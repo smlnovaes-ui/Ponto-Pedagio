@@ -12,7 +12,7 @@ import java.util.regex.*;
  */
 public final class TollResearchTraining {
  private TollResearchTraining(){}
- public enum Strategy { REGULATOR, OPERATOR, LINKED_DOCUMENTS, CATALOG_SOURCE }
+ public enum Strategy { REGULATOR, OPERATOR, LINKED_DOCUMENTS, CATALOG_SOURCE, GEOGRAPHIC }
  public enum Outcome { LEADS_FOUND, NO_MATCH, SOURCE_UNAVAILABLE, LIMIT_REACHED }
  public record Task(NationalTollCatalog.Toll toll,List<String> gaps,LocalDate day){
   public Task{Objects.requireNonNull(toll);gaps=List.copyOf(gaps);Objects.requireNonNull(day);}
@@ -40,7 +40,7 @@ public final class TollResearchTraining {
   return switch(h){
    case "www.gov.br" -> u.getPath().startsWith("/antt/");
    case "anttlegis.antt.gov.br","www.artesp.sp.gov.br","artesp.sp.gov.br",
-    "do-api-web-search.doe.sp.gov.br","www.agetransp.rj.gov.br","agetransp.rj.gov.br",
+    "do-api-web-search.doe.sp.gov.br","dadosabertos.artesp.sp.gov.br","www.agetransp.rj.gov.br","agetransp.rj.gov.br",
     "artemig.mg.gov.br","novolitoral.com.br","www.novolitoral.com.br",
     "eprsuldeminas.com.br","rodovias.motiva.com.br","www.ecoviasriominas.com.br",
     "www.ecoviaslestepaulista.com.br","www.rotadasbandeiras.com.br","nova381.com" -> true;
@@ -50,6 +50,9 @@ public final class TollResearchTraining {
  private static boolean regulator(URI u){
   String h=u.getHost().toLowerCase(Locale.ROOT);
   return h.endsWith(".gov.br")||h.equals("anttlegis.antt.gov.br");
+ }
+ private static boolean geographic(Task task){
+  return task.gaps().contains("BASE_GEOGRAPHY")||task.gaps().contains("BASE_ROAD");
  }
  private static List<String> sources(NationalTollCatalog.Toll t){
   String regulator=norm(t.regulator());
@@ -99,6 +102,7 @@ public final class TollResearchTraining {
   if(!concession.isBlank()&&n.contains(concession))score+=6;
   if(n.matches(".*\\b(tarifa|tarifas|pedagio|pedagios|reajuste|deliberacao|resolucao|decisao)\\b.*"))score+=3;
   if(n.contains("suspens")||n.contains("restabelec"))score+=2;
+  if(geographic(task)&&n.matches("(?s).*\\b(malha|georreferenciamento|coordenadas|localizacao|acessos|geografico|geoespacial)\\b.*"))score+=6;
   return score;
  }
  /** Links must remain on the same registered host as their parent. */
@@ -127,6 +131,14 @@ public final class TollResearchTraining {
   var candidates=new ArrayList<URI>();
   for(String s:sources(task.toll()))try{URI u=URI.create(s);if(allowed(u))candidates.add(u);}catch(RuntimeException ignored){}
   var seed=new ArrayList<Step>();
+  if(geographic(task)){
+   if(task.toll().uf().equals("SP"))
+    seed.add(new Step(Strategy.GEOGRAPHIC,URI.create("https://dadosabertos.artesp.sp.gov.br/api/3/action/package_show?id=malha-rodoviaria"),0));
+   else if(task.toll().uf().equals("MG"))
+    seed.add(new Step(Strategy.GEOGRAPHIC,URI.create(OfficialMinasTollLocations.ANTT),0));
+   else if(task.toll().uf().equals("RJ"))
+    seed.add(new Step(Strategy.GEOGRAPHIC,URI.create(SourceDiscovery.DIRECTORY),0));
+  }
   candidates.stream().filter(TollResearchTraining::regulator).findFirst()
    .ifPresent(u->seed.add(new Step(Strategy.REGULATOR,u,0)));
   for(String raw:task.toll().sourceUrl().split("\\s+\\|\\s+"))try{
@@ -153,9 +165,10 @@ public final class TollResearchTraining {
    String road=norm(task.toll().road()),concession=norm(task.toll().concession());
    boolean identity=(!road.isBlank()&&n.contains(road))||(!concession.isBlank()&&n.contains(concession));
    boolean topic=n.matches("(?s).*\\b(tarifa|tarifas|pedagio|pedagios|reajuste|deliberacao|resolucao)\\b.*");
-   if(identity&&topic)leads.add(new Lead(page.url(),"Identidade e tema presentes; conferir escopo e vigência"));
+   boolean geoTopic=geographic(task)&&n.matches("(?s).*\\b(malha|georreferenciamento|coordenadas|localizacao|acessos|geografico|geoespacial)\\b.*");
+   if(identity&&(topic||geoTopic))leads.add(new Lead(page.url(),"Identidade e tema presentes; conferir escopo e vigência"));
    try{reviewer.inspect(task,page);}catch(IOException|RuntimeException ex){failure=true;}
-   attempts.add(new Attempt(step.strategy(),step.url(),identity&&topic?"indício":"sem correspondência suficiente"));
+   attempts.add(new Attempt(step.strategy(),step.url(),identity&&(topic||geoTopic)?"indício":"sem correspondência suficiente"));
    if(step.depth()<2)for(var u:links(task,page))if(scheduled.add(u))queue.addLast(new Step(Strategy.LINKED_DOCUMENTS,u,step.depth()+1));
   }
   Outcome result=!leads.isEmpty()?Outcome.LEADS_FOUND:!queue.isEmpty()?Outcome.LIMIT_REACHED:
