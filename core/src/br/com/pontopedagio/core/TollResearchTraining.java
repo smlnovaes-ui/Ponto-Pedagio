@@ -70,12 +70,20 @@ public final class TollResearchTraining {
   return urls;
  }
  public static List<Task> tasks(NationalTollCatalog.Catalog c,LocalDate day){
+  return tasks(c,day,null,List.of());
+ }
+ public static List<Task> tasks(NationalTollCatalog.Catalog c,LocalDate day,OfficialArtespLocations artesp,
+                                List<FundamentalProofLedger.Proof> proofs){
+  var foundations=new HashMap<String,FundamentalBase.Row>();
+  for(var row:FundamentalBase.inspect(c,day,artesp,proofs).rows())foundations.putIfAbsent(row.id(),row);
   var out=new ArrayList<Task>();var ids=new HashSet<String>();
   for(var row:NationalCoverageAudit.inspect(c,day).rows()){
    var t=row.toll();
-   if(!primary(t.uf())||!TollSemantics.active(t)||TollSemantics.kind(t)==TollSemantics.Kind.NON_CHARGE||row.gaps().isEmpty())continue;
+   if(!primary(t.uf())||!TollSemantics.active(t)||TollSemantics.kind(t)==TollSemantics.Kind.NON_CHARGE)continue;
    if(!ids.add(t.id()))continue;
-   out.add(new Task(t,row.gaps(),day));
+   var gaps=new LinkedHashSet<>(row.gaps());
+   var foundation=foundations.get(t.id());if(foundation!=null)gaps.addAll(FundamentalBase.researchGaps(foundation));
+   if(!gaps.isEmpty())out.add(new Task(t,List.copyOf(gaps),day));
   }
   out.sort(Comparator.<Task,CoveragePriority.Rank>comparing(t->CoveragePriority.rank(t.toll()))
    .thenComparing(t->t.toll().uf()).thenComparing(t->t.toll().road())

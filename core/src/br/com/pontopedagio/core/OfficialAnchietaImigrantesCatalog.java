@@ -28,6 +28,12 @@ public final class OfficialAnchietaImigrantesCatalog {
      &&s.km()==toll.kmMeters()&&s.direction().equals(toll.direction()));
  }
 
+ /** Only the positions actually published in the government map are evidence. */
+ public static boolean hasMappedLocation(NationalTollCatalog.Toll toll){
+  return hasRule(toll)&&SITES.stream().anyMatch(s->siteId(s).equals(toll.id())&&
+   !s.latitude().isEmpty()&&s.latitude().equals(toll.latitude())&&s.longitude().equals(toll.longitude()));
+ }
+
  /** The government map positions are approximate. At these sites the coast lies south/east. */
  public static boolean matchesDirection(OpenRouting.Geometry geometry,NationalTollCatalog.Toll toll){
   if(!toll.id().startsWith("ecovias-siga-facil-2026-"))return true;

@@ -1,3 +1,9 @@
+# 0.0.83 — Base fundamental
+
+- Diagnóstico das oito dimensões por registro ativo de SP, RJ e MG.
+- Pesquisa orientada pelas lacunas, com provas revisadas e vigência.
+- Auditoria reproduzível e validação de evidências fixadas no GitHub.
+
 # Histórico
 
 ## 0.0.82 — Conciliação tarifária

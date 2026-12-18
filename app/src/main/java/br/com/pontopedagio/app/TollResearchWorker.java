@@ -80,9 +80,9 @@ public final class TollResearchWorker extends Worker {
   String key="run:"+cycle+":";
   try{
    if(p.getBoolean(key+"done",false))return Result.success();
-   var catalog=new NationalCatalogRepository(c).load();
+   var repository=new NationalCatalogRepository(c);var catalog=repository.load();
    LocalDate today=LocalDate.now(ZoneId.of("America/Sao_Paulo"));
-   var tasks=TollResearchTraining.tasks(catalog,today);
+   var tasks=TollResearchTraining.tasks(catalog,today,repository.artespLocations(),repository.fundamentalProofs());
    if(!p.contains(key+"plan")){
     String plan=String.join("\n",tasks.stream().map(t->t.toll().id()).filter(id->!id.contains("\n")).toList());
     p.edit().putString(key+"plan",plan).putInt(key+"cursor",0).putInt(key+"leads",0)
