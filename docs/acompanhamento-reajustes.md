@@ -12,9 +12,11 @@ Para concessões com correspondências revisadas, o leitor procura atos oficiais
 
 A descoberta e o monitoramento abrangem o catálogo disponível. A aplicação automática inicial cobre praças físicas de categoria 1 com correspondências explícitas em RioSP, Rio Minas, Autopista Fluminense, Ecoponte e Via Cristais. A quantidade depende dos registros ativos no catálogo instalado.
 
-A consulta a fontes estaduais e a identificação de outras concessões geram sinais para revisão. Ainda faltam leitores e correspondências validados para aplicar automaticamente reajustes estaduais, cobranças por trecho e Free Flow. Um hash alterado sozinho não comprova preço novo. Atos sem data explícita, tabelas ambíguas, fontes indisponíveis e novas praças permanecem pendentes.
+Em São Paulo, o aplicativo também pesquisa diariamente as deliberações da ARTESP no Diário Oficial estadual. O leitor cruza concessionária, rodovia, quilômetro e nome da praça física com o catálogo. Usa a coluna de automóveis e a data de vigência expressa. Retificações com referência inequívoca ao ato original prevalecem para as linhas correspondentes, preservando o histórico. A fonte e o hash ficam registrados.
 
-Para ampliar a cobertura, registre a concessão e as correspondências de praça em TariffRevisionPolicies, valide o formato do ato e acrescente testes com fontes oficiais e casos de conflito. Sistemas por trecho exigem regras próprias de entrada, saída e categoria.
+A cobertura estadual automática inicial se limita aos formatos reconhecidos de publicações da ARTESP em SP. Anexos em imagem, novas praças sem correspondência, atos de outros estados, cobranças por trecho e Free Flow permanecem pendentes. Um hash alterado sozinho não comprova preço novo. Atos sem data explícita, tabelas ambíguas, fontes indisponíveis e novas praças permanecem pendentes.
+
+Para ampliar a cobertura, valide o regulador e o formato de cada ato, registre correspondências e acrescente testes com fontes oficiais e casos de conflito. Para fontes federais, as correspondências ficam em TariffRevisionPolicies. Sistemas por trecho exigem regras próprias de entrada, saída e categoria.
 
 ## Verificação
 

@@ -23,11 +23,36 @@ final class TariffWatchStore {
  void add(Collection<TariffRevisionLedger.Revision> incoming)throws IOException{
   synchronized(LOCK){
    var merged=TariffRevisionLedger.merge(load(),incoming);
+   write(merged);
+  }
+ }
+ /** Preserve unrelated revisions and replace only explicitly referenced official acts. */
+ boolean addState(ArtespPublicationReader.Batch batch)throws IOException{
+  synchronized(LOCK){
+   var merged=new ArrayList<>(load());boolean conflict=batch.pending();
+   for(var r:batch.revisions()){
+    int at=-1;for(int i=0;i<merged.size();i++){
+     var old=merged.get(i);
+     if(old.identity().id().equals(r.identity().id())&&old.from().equals(r.from())){at=i;break;}
+    }
+    if(at<0){merged.add(r);continue;}
+    var old=merged.get(at);
+    if(!old.identity().equals(r.identity())){conflict=true;continue;}
+    if(old.source().equals(r.source())||old.source().equals(batch.supersedes().get(r.source()))){
+     if(old.price().compareTo(r.price())!=0&&!old.source().equals(batch.supersedes().get(r.source()))){conflict=true;continue;}
+     merged.set(at,r);
+    }else if(r.source().equals(batch.supersedes().get(old.source()))){
+     // An earlier act cannot replace its rectification.
+    }else if(old.price().compareTo(r.price())!=0)conflict=true;
+   }
+   write(TariffRevisionLedger.merge(List.of(),merged));return conflict;
+  }
+ }
+ private void write(Collection<TariffRevisionLedger.Revision> merged)throws IOException{
    byte[] bytes=TariffRevisionLedger.encode(merged).getBytes(StandardCharsets.UTF_8);
    FileOutputStream out=null;
    try{out=file.startWrite();out.write(bytes);file.finishWrite(out);}
    catch(IOException|RuntimeException e){if(out!=null)file.failWrite(out);throw e;}
-  }
  }
  static android.content.SharedPreferences prefs(Context context){return context.getSharedPreferences("tariff-watch-v1",Context.MODE_PRIVATE);}
  static boolean hasPending(Context context){
@@ -46,6 +71,8 @@ final class TariffWatchStore {
    " | Concessões federais localizadas: "+p.getInt("roots",0)+
    "\nNomes sem correspondência única: "+(p.getInt("unresolved",-1)<0?"consulta indisponível":p.getInt("unresolved",0))+
    "\nEscopos com aplicação automática: "+p.getInt("automaticScopes",0)+
+   "\nARTESP/SP: "+p.getInt("artespDocuments",0)+" atos consultados, "+p.getInt("artespRevisions",0)+
+   " registros conciliados no último ciclo. "+p.getString("artespLastCycle","Ainda não consultado.")+
    " | Alterações ou atos pendentes: "+pending+" | Falhas de consulta: "+failed+
    "\nRevisões registradas: "+new TariffWatchStore(context).load().size()+details;
  }
