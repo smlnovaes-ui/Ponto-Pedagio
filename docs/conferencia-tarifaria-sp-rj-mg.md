@@ -51,3 +51,18 @@ restrições de data e de evidência existentes.
 
 - https://www.agetransp.rj.gov.br/operadoras/vialagos
 - https://www.gov.br/antt/pt-br/assuntos/ultimas-noticias-antt/antt-aprova-novas-tarifas-do-free-flow-na-via-dutra-entre-sao-paulo-e-aruja/
+
+## Pesquisa orientada
+
+O método incorporado a partir da revisão com ChatGPT pesquisa a autoridade
+responsável, a fonte do catálogo e a concessionária. Explora links relevantes
+no mesmo domínio, com limites de profundidade e de consultas. Os indícios
+anteriores orientam a próxima pesquisa. Uma fonte indisponível permite tentar
+as alternativas registradas.
+
+A rotina é acionada pela conferência mensal e pelo botão de conferência.
+Em **Conferir reajustes → Ver pesquisa** ficam as tentativas por registro.
+A pesquisa pode encontrar documentos sem resolver a pendência. Só os leitores
+estaduais existentes podem propor revisões reconhecidas, com conciliação de
+conflitos. A pesquisa de localização requer comprovação geográfica separada.
+O aplicativo não chama o ChatGPT em tempo de execução e não treina um modelo.

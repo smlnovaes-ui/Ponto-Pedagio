@@ -15,6 +15,7 @@ public final class TariffCheckCoordinator extends Worker {
   try{
    if(monthly)scheduleNext(c).getResult().get();
    String id=TariffCheckRuns.begin(c,monthly?"mensal":"manual");
+   TollResearchWorker.request(c);
    start(c,id,TariffCheckRuns.FED,TariffWatchWorker.class);
    start(c,id,TariffCheckRuns.SP,ArtespWatchWorker.class);
    for(String state:new String[]{"RJ","MG","PR"})start(c,id,state,StateWatchWorker.class);
