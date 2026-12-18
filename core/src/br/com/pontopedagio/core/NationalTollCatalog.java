@@ -86,8 +86,11 @@ public final class NationalTollCatalog {
   public LocalDate evidenceDate(){
    return retrievedAt.atZone(java.time.ZoneId.of("America/Sao_Paulo")).toLocalDate();
   }
+  private boolean hasStateCalendar(){
+   return sourceUrl.equals(OfficialStateTollLocations.VIA_LAGOS_TARIFF)&&tariffs.containsKey("via_lagos_feriado");
+  }
   public BigDecimal verifiedTariff(int category,LocalDate date){
-   if((!revisions.isEmpty()||!holds.isEmpty())&&date!=null){var resolved=at(date);if(resolved!=this)return resolved.verifiedTariff(category,date);}
+   if((!revisions.isEmpty()||!holds.isEmpty()||hasStateCalendar())&&date!=null){var resolved=at(date);if(resolved!=this)return resolved.verifiedTariff(category,date);}
    if(date==null||validFrom==null||date.isBefore(validFrom)||(validTo!=null&&date.isAfter(validTo))
      ||retrievedAt.equals(Instant.EPOCH)||sourceUrl.isBlank()||!Set.of(SourceKind.OFFICIAL_ANTT,SourceKind.OFFICIAL_STATE,SourceKind.OFFICIAL_OPERATOR).contains(sourceKind))
     return null;
@@ -102,10 +105,16 @@ public final class NationalTollCatalog {
     return new Toll(id,name,concession,road,uf,municipality,kmMeters,latitude,longitude,regulator,direction,type,status,
      Map.of(),hold.from(),null,SourceKind.AUXILIARY,hold.source().toString(),hold.observed(),List.of(),List.of());
    }
-   if(revisions.isEmpty())return this;
    var revision=revisions.stream().filter(r->!r.from().isAfter(date))
     .max(Comparator.comparing(TariffRevisionLedger.Revision::from));
-   if(revision.isEmpty())return this;
+   if(revision.isEmpty()){
+    if(hasStateCalendar()&&validFrom!=null&&!date.isBefore(validFrom)&&(validTo==null||!date.isAfter(validTo))){
+     var price=StateTariffCalendar.price(date,carTariff(),tariffs.get("via_lagos_feriado"));
+     return new Toll(id,name,concession,road,uf,municipality,kmMeters,latitude,longitude,regulator,direction,type,status,
+      price==null?Map.of():Map.of("categoria_1",price),validFrom,validTo,sourceKind,sourceUrl,retrievedAt,List.of(),List.of());
+    }
+    return this;
+   }
    var r=revision.get();
    var price=r.holidayPrice()==null?r.price():StateTariffCalendar.price(date,r.price(),r.holidayPrice());
    return new Toll(id,name,concession,road,uf,municipality,kmMeters,latitude,longitude,regulator,direction,type,status,
@@ -115,7 +124,7 @@ public final class NationalTollCatalog {
   }
   /** Historical reference for the local lookup UI only, never evidence for the requested date. */
   public BigDecimal lastKnownOfficialTariff(int category,LocalDate date){
-   if((!revisions.isEmpty()||!holds.isEmpty())&&date!=null){var resolved=at(date);if(resolved!=this)return resolved.lastKnownOfficialTariff(category,date);}
+   if((!revisions.isEmpty()||!holds.isEmpty()||hasStateCalendar())&&date!=null){var resolved=at(date);if(resolved!=this)return resolved.lastKnownOfficialTariff(category,date);}
    var collected=evidenceDate();
    if(date==null||!date.isAfter(collected)||(validTo!=null&&date.isAfter(validTo)))return null;
    return verifiedTariff(category,collected);

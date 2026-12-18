@@ -84,6 +84,17 @@ final class TariffWatchStore {
     .append(p.getInt("stateApplied:"+s,0)).append(" registros aplicados, ").append(p.getInt("stateFailures:"+s,0))
     .append(" falhas. ").append(p.getString("stateLast:"+s,"Ainda não consultado."));
   }
+  return "Acompanhamento de tarifas: "+p.getString("lastCycle","ainda não concluído")+
+   "\nFontes cadastradas no último ciclo: "+p.getInt("sources",0)+
+   " | Concessões federais localizadas: "+p.getInt("roots",0)+
+   "\nNomes sem correspondência única: "+(p.getInt("unresolved",-1)<0?"consulta indisponível":p.getInt("unresolved",0))+
+   "\nEscopos com aplicação automática: "+p.getInt("automaticScopes",0)+
+   "\nARTESP/SP: "+p.getInt("artespDocuments",0)+" atos consultados, "+p.getInt("artespRevisions",0)+
+   " registros conciliados no último ciclo. "+p.getString("artespLastCycle","Ainda não consultado.")+
+   " | Alterações ou atos pendentes: "+pending+" | Falhas de consulta: "+failed+
+   "\nRevisões registradas: "+new TariffWatchStore(context).load().size()+details;
+ }
+ static String stateCoverage(Context context){
   var catalog=new NationalCatalogRepository(context).load();
   var today=java.time.LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo"));
   var coverage=new StringBuilder();
@@ -104,14 +115,7 @@ final class TariffWatchStore {
   for(var h:holds)if(h.through()==null||!h.through().isBefore(today))
    coverage.append("\nSuspensão ").append(h.uf()).append(" · ").append(h.concession().replace('_',' '))
     .append(" · ato ").append(h.act()).append("/").append(h.year()).append(" · ").append(h.source());
-  return "Acompanhamento de tarifas: "+p.getString("lastCycle","ainda não concluído")+
-   "\nFontes cadastradas no último ciclo: "+p.getInt("sources",0)+
-   " | Concessões federais localizadas: "+p.getInt("roots",0)+
-   "\nNomes sem correspondência única: "+(p.getInt("unresolved",-1)<0?"consulta indisponível":p.getInt("unresolved",0))+
-   "\nEscopos com aplicação automática: "+p.getInt("automaticScopes",0)+
-   "\nARTESP/SP: "+p.getInt("artespDocuments",0)+" atos consultados, "+p.getInt("artespRevisions",0)+
-   " registros conciliados no último ciclo. "+p.getString("artespLastCycle","Ainda não consultado.")+
-   " | Alterações ou atos pendentes: "+pending+" | Falhas de consulta: "+failed+
-   "\nRevisões registradas: "+new TariffWatchStore(context).load().size()+"\nCobertura do catálogo"+coverage+details;
+  return "Cobertura do catálogo"+coverage;
  }
+
 }

@@ -34,6 +34,9 @@ public final class StateTariffControlsTest {
   check(StateTariffCalendar.price(LocalDate.parse("2026-12-08"),WD,HD)==null,"feriado municipal pendente");
   var lagosCatalog=OfficialStateTollLocations.apply(catalog);
   var lagos=lagosCatalog.tolls().stream().filter(x->x.id().equals("state-vialagos-rj124-22")).findFirst().orElseThrow();
+  check(lagos.verifiedTariff(1,LocalDate.parse("2026-12-18")).equals(WD),"referência oficial em dia útil");
+  check(lagos.verifiedTariff(1,LocalDate.parse("2026-12-19")).equals(HD),"referência oficial em sábado");
+  check(lagos.verifiedTariff(1,LocalDate.parse("2025-07-31"))==null,"vigência anterior não inventada");
   String html="<h2>Tarifa máxima homologada para CCR Via Lagos</h2><table><tr><th>Veículo</th><th>eixos</th><th>mult. tarifa</th><th>Dias úteis</th><th>Sáb. Dom. e feriados</th></tr>"+
    "<tr><td>Automóvel, Caminhonete e Furgão</td><td>2 eixos simples</td><td>1</td><td>R$ 18,40</td><td>R$ 30,60</td></tr></table>"+
    "<p>Cobrança praticada a partir de 01/08/2025</p><a href='/atos-normativos/deliberacoes/numero/1630/visualizar'>Ato</a>";

@@ -28,7 +28,7 @@ O monitor estadual executa consultas independentes para RJ, MG e PR em cada conf
 
 | Estado | Fonte | Aplicação automática |
 | --- | --- | --- |
-| RJ | AGETRANSP, índices de deliberações e páginas das operadoras | Tabela homologada da Rota 116, quando houver praça física correspondente no catálogo. A Via Lagos lê os valores de dias úteis e de fins de semana e feriados na tabela da agência. A data de passagem seleciona o valor. Feriados municipais sem regra de aplicação comprovada permanecem pendentes. |
+| RJ | AGETRANSP, índices de deliberações e páginas das operadoras | Tabela homologada da Rota 116, quando houver praça física correspondente no catálogo. A Via Lagos possui uma referência inicial revisada na tabela da AGETRANSP e lê os valores de dias úteis e de fins de semana e feriados na tabela da agência. A data de passagem seleciona o valor. Feriados municipais sem regra de aplicação comprovada permanecem pendentes. |
 | MG | ARTEMIG, pesquisa e páginas de deliberações | Atos com categoria 1, preço e data explícitos para Rodovias do Sul de Minas, vinculados a praças físicas EPR Sul de Minas. Outros formatos ficam pendentes. |
 | PR | AGEPAR e DER/PR | Monitoramento de índices e documentos. Aplicação de novos preços ainda exige leitor validado. Concessões federais delegadas à ANTT seguem o fluxo federal. |
 

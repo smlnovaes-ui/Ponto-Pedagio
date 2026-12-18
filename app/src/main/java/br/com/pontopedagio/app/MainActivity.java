@@ -237,7 +237,7 @@ public final class MainActivity extends Activity {
 
  private void tariffCheckDialog(){
   new AlertDialog.Builder(this).setTitle("Conferir reajustes")
-   .setMessage(TariffCheckRuns.status(this)+"\n\n"+TariffWatchStore.summary(this))
+   .setMessage(TariffCheckRuns.status(this)+"\n\n"+TariffWatchStore.summary(this)+"\n\n"+TariffWatchStore.stateCoverage(this))
    .setPositiveButton("Conferir agora",(d,w)->{
     NationalCatalogScheduler.requestTariffWatch(this);
     Toast.makeText(this,"Conferência solicitada. A internet é necessária para consultar as fontes.",Toast.LENGTH_LONG).show();
