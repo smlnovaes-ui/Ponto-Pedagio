@@ -266,7 +266,7 @@ try:
     result("nova-381", "Caeté", "Free Flow", "Categoria 1 (automóvel): R$ 15,50", "17/12/2026")
     replace("Caete", "MG-459", 5)
     select("Consultar")
-    result("sul-de-minas", "Monte Sião", "MG-459/MG", "Free Flow", "Categoria 1 (automóvel): R$ 10,60", "16/11/2026")
+    result("sul-de-minas-suspenso", "Monte Sião", "MG-459/MG", "Free Flow", "Categoria 1 (automóvel): tarifa não verificada", "ARTEMIG")
     # The external directions shortcut must be reachable without network, API or USB.
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     select("Menu de atendimentos e configurações")
