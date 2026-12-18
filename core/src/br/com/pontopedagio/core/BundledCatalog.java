@@ -8,6 +8,6 @@ public final class BundledCatalog {
   var catalog=OfficialMinasTollLocations.apply(VerifiedTollLocations.apply(OfficialAnchietaImigrantesCatalog.apply(input)));
   catalog=OfficialRotaBandeirasCatalog.apply(OfficialRioSantosFreeFlow.apply(OfficialReviewedTariffs.apply(catalog),OfficialRioSantosFreeFlow.OBSERVED));
   catalog=OfficialStateTollLocations.apply(catalog);
-  return artesp.apply(OfficialNova381Catalog.apply(catalog,nova381,OfficialNova381Catalog.SNAPSHOT_AT)).catalog();
+  return OfficialCnlFreeFlow.apply(artesp.apply(OfficialNova381Catalog.apply(catalog,nova381,OfficialNova381Catalog.SNAPSHOT_AT)).catalog());
  }
 }

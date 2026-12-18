@@ -185,6 +185,7 @@ public final class RouteTollPlanner {
    for(var t:uncertainFlow.stream().limit(30).toList()){
     out.append("• ").append(t.name()).append(" — ").append(t.road()).append("/").append(t.uf())
      .append(" km ").append(km.format(t.kmMeters()/1000d));
+    if(ChatGptTollLessons.blocksFixedCharge(t))out.append(" · trecho P2A divergente entre fontes, conferir");
     if(OfficialRioSantosFreeFlow.hasRule(t))out.append(" · R$ 4,90 ou R$ 8,10 conforme horário e feriado");
     out.append(" · fora do subtotal\n");
     if(!t.sourceUrl().isBlank())out.append("  Fonte: ").append(t.sourceUrl()).append("\n");

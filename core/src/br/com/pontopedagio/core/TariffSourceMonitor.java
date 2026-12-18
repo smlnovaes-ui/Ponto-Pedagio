@@ -7,7 +7,7 @@ import java.util.*;
 /** Monitors registered official sources. A changed page is a lead, never a new tariff. */
 public final class TariffSourceMonitor {
  private TariffSourceMonitor(){}
- private static final Set<String> OPERATORS=Set.of("www.rotadasbandeiras.com.br","eprsuldeminas.com.br",
+ private static final Set<String> OPERATORS=Set.of("novolitoral.com.br","www.novolitoral.com.br","www.rotadasbandeiras.com.br","eprsuldeminas.com.br",
   "nova381.com","www.ecoviaslestepaulista.com.br","rodovias.motiva.com.br","www.ecoviasriominas.com.br");
  public static boolean allowed(URI u){
   if(u==null||!"https".equalsIgnoreCase(u.getScheme())||u.getHost()==null||u.getUserInfo()!=null||

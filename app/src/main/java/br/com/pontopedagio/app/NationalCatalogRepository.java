@@ -59,7 +59,15 @@ public final class NationalCatalogRepository {
   var base=br.com.pontopedagio.core.BundledCatalog.apply(
    downloaded.tolls().isEmpty()?loadBundled():downloaded,artespLocations(),novaBundled());
   var revised=br.com.pontopedagio.core.TariffRevisionLedger.attach(base,new TariffWatchStore(context).load());
-  return br.com.pontopedagio.core.StateTariffControls.apply(revised,new StateControlStore(context).load());
+  var controlled=br.com.pontopedagio.core.StateTariffControls.apply(revised,new StateControlStore(context).load());
+  var prefs=TariffWatchStore.prefs(context);
+  boolean changed=false;
+  for(String url:List.of(br.com.pontopedagio.core.ChatGptTollLessons.CNL_OPERATOR,
+    br.com.pontopedagio.core.ChatGptTollLessons.CNL_LOCATIONS,br.com.pontopedagio.core.ChatGptTollLessons.CNL_REGULATOR)){
+   String key=br.com.pontopedagio.core.TariffSourceMonitor.digest(url.getBytes(StandardCharsets.UTF_8));
+   changed|=prefs.getBoolean("pending:source:"+key,false);
+  }
+  return br.com.pontopedagio.core.OfficialCnlFreeFlow.invalidate(controlled,changed);
  }
  private String novaBundled(){
   try(InputStream in=context.getAssets().open("nova381-pedagios-2026-12-17.json")){

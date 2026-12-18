@@ -1,5 +1,11 @@
 # Histórico
 
+## 0.0.80 — Conferência tarifária assistida (18/12/2026)
+- Lições locais de pesquisa e auditoria para os especialistas, com fontes identificadas.
+- Novo Litoral com nove posições publicadas, incluindo dois pontos de monitoramento sem cobrança.
+- Divergência P2A de Mogi bloqueada. Coordenadas e passagem dos pórticos ainda exigem confirmação.
+- Alterações detectadas nas fontes da CNL suspendem as tarifas locais até revisão.
+
 ## 0.0.79 — Cobertura principal SP, RJ e MG (18/12/2026)
 - Prioriza fontes, concessões e políticas dos três estados no monitor tarifário.
 - Exibe por estado registros ativos sem lacunas e pendências, inclusive as que têm raio indeterminado.
