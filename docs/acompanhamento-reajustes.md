@@ -21,3 +21,25 @@ Para ampliar a cobertura, valide o regulador e o formato de cada ato, registre c
 ## Verificação
 
 Execute `sh core/test.sh`. O fluxo de QA do Android está em `.github/workflows/tariff-watch-qa.yml`. Os testes incluem vigência futura, histórico, conflitos, categoria, leitura do texto oficial e prevenção de vencimento artificial.
+
+## Outros estados
+
+O monitor estadual agenda consultas diárias independentes para RJ, MG e PR, também pelo botão **Conferir reajustes**. Registra a consulta, alterações de índice, fontes examinadas, falhas e pendências. O Android pode adiar a execução.
+
+| Estado | Fonte | Aplicação automática |
+| --- | --- | --- |
+| RJ | AGETRANSP, índices de deliberações e páginas das operadoras | Tabela homologada da Rota 116, quando houver praça física correspondente no catálogo. A Via Lagos possui valores distintos por calendário e permanece pendente. |
+| MG | ARTEMIG, pesquisa e páginas de deliberações | Atos com categoria 1, preço e data explícitos para Rodovias do Sul de Minas, vinculados a praças físicas EPR Sul de Minas. Outros formatos ficam pendentes. |
+| PR | AGEPAR e DER/PR | Monitoramento de índices e documentos. Aplicação de novos preços ainda exige leitor validado. Concessões federais delegadas à ANTT seguem o fluxo federal. |
+
+O leitor preserva vigências finais expressas, rejeita conflitos de preço para a mesma praça e data e mantém as fontes e os hashes. A leitura não cria praças nem valida posições ausentes. Uma página alterada gera pendência para conferência. Free Flow e tarifas por trecho continuam dependentes de regras próprias.
+
+Fontes de referência
+
+- https://www.agetransp.rj.gov.br/operadoras/rota116
+- https://www.agetransp.rj.gov.br/operadoras/vialagos
+- https://artemig.mg.gov.br/artemig/consultas-e-audiencias-publicas/
+- https://www.agepar.pr.gov.br/Pagina/Rodovias
+- https://www.der.pr.gov.br/Pagina/Concessoes-Rodoviarias
+
+O portal da ARTEMIG pode estar indisponível. A falha aparece como pendência e será tentada novamente no ciclo seguinte.

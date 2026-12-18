@@ -92,7 +92,7 @@ public final class NationalTollCatalog {
    if(revision.isEmpty())return this;
    var r=revision.get();
    return new Toll(id,name,concession,road,uf,municipality,kmMeters,latitude,longitude,regulator,direction,type,status,
-    Map.of("categoria_1",r.price()),r.from(),r.through(),ArtespPublicationReader.allowed(r.source())?
+    Map.of("categoria_1",r.price()),r.from(),r.through(),(ArtespPublicationReader.allowed(r.source())||StateTariffReader.allowed(r.source()))?
      NationalTollCatalog.SourceKind.OFFICIAL_STATE:NationalTollCatalog.SourceKind.OFFICIAL_ANTT,
     r.source().toString(),r.observed(),List.of());
   }

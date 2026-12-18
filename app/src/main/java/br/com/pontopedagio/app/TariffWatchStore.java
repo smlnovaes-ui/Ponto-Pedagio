@@ -27,6 +27,17 @@ final class TariffWatchStore {
    write(merged);
   }
  }
+ /** Keep previously recorded evidence when a state act conflicts with it. */
+ boolean addState(br.com.pontopedagio.core.StateTariffReader.Batch batch)throws IOException{
+  synchronized(LOCK){
+   var merged=load();boolean pending=batch.pending();
+   for(var r:batch.revisions()){
+    try{merged=TariffRevisionLedger.merge(merged,List.of(r));}
+    catch(IllegalArgumentException ex){pending=true;}
+   }
+   write(merged);return pending;
+  }
+ }
  /** Preserve unrelated revisions and replace only explicitly referenced official acts. */
  boolean addState(ArtespPublicationReader.Batch batch)throws IOException{
   synchronized(LOCK){
@@ -66,6 +77,12 @@ final class TariffWatchStore {
    if(k.startsWith("pending:")){pending++;id=k.substring(k.lastIndexOf(':')+1);}
    if(k.startsWith("failed:")){failed++;id=k.substring(7);}
    if(!id.isEmpty()&&details.length()<900)details.append("\n").append(p.getString("url:"+id,"Fonte pendente"));
+  }
+  StringBuilder states=new StringBuilder();
+  for(var state:br.com.pontopedagio.core.StateTariffReader.State.values()){String s=state.name();
+   states.append("\n").append(s).append(": ").append(p.getInt("stateDocs:"+s,0)).append(" atos, ")
+    .append(p.getInt("stateApplied:"+s,0)).append(" registros aplicados, ").append(p.getInt("stateFailures:"+s,0))
+    .append(" falhas. ").append(p.getString("stateLast:"+s,"Ainda não consultado."));
   }
   return "Acompanhamento de tarifas: "+p.getString("lastCycle","ainda não concluído")+
    "\nFontes cadastradas no último ciclo: "+p.getInt("sources",0)+

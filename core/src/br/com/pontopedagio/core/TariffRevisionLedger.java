@@ -18,7 +18,7 @@ public final class TariffRevisionLedger {
   public Revision {
    Objects.requireNonNull(identity);Objects.requireNonNull(from);Objects.requireNonNull(price);Objects.requireNonNull(source);Objects.requireNonNull(observed);
    if(price.signum()<0||price.scale()>2||through!=null&&through.isBefore(from)||!sha256.matches("[0-9a-f]{64}")||
-     !(SourceDiscovery.allowed(source)||AnttLegislation.allowed(source)||ArtespPublicationReader.allowed(source))||observed.equals(Instant.EPOCH))throw new IllegalArgumentException("Revisão inválida");
+     !(SourceDiscovery.allowed(source)||AnttLegislation.allowed(source)||ArtespPublicationReader.allowed(source)||StateTariffReader.allowed(source))||observed.equals(Instant.EPOCH))throw new IllegalArgumentException("Revisão inválida");
   }
  }
  public record Policy(URI concessionRoot,Map<Integer,List<Identity>> plazas) {

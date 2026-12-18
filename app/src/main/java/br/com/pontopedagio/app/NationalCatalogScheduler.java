@@ -18,6 +18,7 @@ public final class NationalCatalogScheduler {
    .setConstraints(constraints).build();
   android.content.Context app=context.getApplicationContext();
   WorkManager manager=WorkManager.getInstance(app);
+  StateWatchWorker.schedule(app,false);
   manager.enqueueUniquePeriodicWork("ponto-pedagio-national-catalog",ExistingPeriodicWorkPolicy.KEEP,work);
   PeriodicWorkRequest tariffWatch=new PeriodicWorkRequest.Builder(TariffWatchWorker.class,24,TimeUnit.HOURS)
    .setConstraints(constraints).build();
@@ -31,6 +32,7 @@ public final class NationalCatalogScheduler {
   }
  }
  public static void requestTariffWatch(Context context){
+  StateWatchWorker.schedule(context,true);
   var work=new OneTimeWorkRequest.Builder(TariffWatchWorker.class)
    .setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build();
   WorkManager.getInstance(context.getApplicationContext()).enqueueUniqueWork("ponto-tariff-watch-manual",
