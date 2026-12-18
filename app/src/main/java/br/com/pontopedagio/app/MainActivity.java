@@ -326,21 +326,61 @@ public final class MainActivity extends Activity {
   new AlertDialog.Builder(this).setTitle(selected==null?"Escolha a ida":"Escolha a volta").setItems(options,(d,w)->{
    var geometry=leg.alternatives().get(w);
    if(selected==null)chooseTollRoute(origin,destination,day,outbound,inbound,geometry);
-   else showTollRoute(origin,destination,day,selected,geometry,
-    outbound.message().startsWith("Rota local armazenada") || getSharedPreferences("routing",MODE_PRIVATE).getString("router",BuildConfig.MAP_ROUTER).startsWith("http://127.0.0.1:"));
+   else {
+    boolean local=outbound.message().startsWith("Rota local armazenada") || getSharedPreferences("routing",MODE_PRIVATE).getString("router",BuildConfig.MAP_ROUTER).startsWith("http://127.0.0.1:");
+    flowOptionsDialog(origin,destination,day,selected,geometry,local);
+   }
   }).setNegativeButton("Cancelar",null).show();
  }
  private void showTollRoute(String origin,String destination,LocalDate day,br.com.pontopedagio.core.OpenRouting.Geometry ida,br.com.pontopedagio.core.OpenRouting.Geometry volta){
   showTollRoute(origin,destination,day,ida,volta,false);
  }
+ private void flowOptionsDialog(String origin,String destination,LocalDate day,br.com.pontopedagio.core.OpenRouting.Geometry ida,
+  br.com.pontopedagio.core.OpenRouting.Geometry volta,boolean local){
+  var empty=br.com.pontopedagio.core.FlowRouteOptions.empty();
+  if(java.util.stream.Stream.concat(ida.roads().stream(),volta.roads().stream()).noneMatch(r->r.equals("BR-116")||r.equals("BR-101"))){
+   showTollRoute(origin,destination,day,ida,volta,local,empty,empty);return;
+  }
+  LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(dp(18),0,dp(18),0);
+  EditText departure=new EditText(this),returnDeparture=new EditText(this),out=new EditText(this),back=new EditText(this);
+  departure.setSingleLine();departure.setHint("Saída da ida · AAAA-MM-DDTHH:mm");
+  returnDeparture.setSingleLine();returnDeparture.setHint("Saída da volta · AAAA-MM-DDTHH:mm");
+  out.setHint("Trechos da ida, um por linha");back.setHint("Trechos da volta, um por linha");
+  form.addView(departure);form.addView(returnDeparture);
+  TextView help=new TextView(this);
+  help.setText("Dutra metropolitana · informe cada trecho cobrável completo na expressa. Exemplo: RJ1@2026-12-18T08:00@UTIL. Tipos: UTIL, SABADO, DOMINGO, IDA_FERIADO, EMENDA, VOLTA_FERIADO.");
+  form.addView(help);form.addView(out);form.addView(back);
+  CheckBox confirmed=new CheckBox(this);confirmed.setText("Confirmo os trechos na expressa, sem isenção pela praça de Arujá.");form.addView(confirmed);
+  ScrollView scroll=new ScrollView(this);scroll.addView(form);
+  AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Horários e Free Flow")
+   .setMessage("Dados opcionais. Os horários de passagem são estimados a partir da saída. Trechos sem confirmação continuam pendentes.")
+   .setView(scroll).setNegativeButton("Sem dados adicionais",(d,w)->showTollRoute(origin,destination,day,ida,volta,local,empty,empty))
+   .setPositiveButton("Calcular",null).create();
+  dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+   try{
+    var a=br.com.pontopedagio.core.FlowRouteOptions.parse(departure.getText().toString(),out.getText().toString(),confirmed.isChecked());
+    var b=br.com.pontopedagio.core.FlowRouteOptions.parse(returnDeparture.getText().toString(),back.getText().toString(),confirmed.isChecked());
+    if(a.departure()!=null&&!a.departure().toLocalDate().equals(day))throw new IllegalArgumentException("A data de saída da ida deve corresponder à data da consulta.");
+    if(TariffWatchStore.dutraRulePending(this)&&(!a.traversals().isEmpty()||!b.traversals().isEmpty()))
+     throw new IllegalArgumentException("A tabela da Dutra mudou e aguarda revisão.");
+    dialog.dismiss();showTollRoute(origin,destination,day,ida,volta,local,a,b);
+   }catch(RuntimeException e){Toast.makeText(this,e.getMessage()==null?"Confira os dados informados.":e.getMessage(),Toast.LENGTH_LONG).show();}
+  }));
+  dialog.show();
+ }
  private void showTollRoute(String origin,String destination,LocalDate day,br.com.pontopedagio.core.OpenRouting.Geometry ida,br.com.pontopedagio.core.OpenRouting.Geometry volta,boolean local){
+  showTollRoute(origin,destination,day,ida,volta,local,br.com.pontopedagio.core.FlowRouteOptions.empty(),br.com.pontopedagio.core.FlowRouteOptions.empty());
+ }
+ private void showTollRoute(String origin,String destination,LocalDate day,br.com.pontopedagio.core.OpenRouting.Geometry ida,
+  br.com.pontopedagio.core.OpenRouting.Geometry volta,boolean local,br.com.pontopedagio.core.FlowRouteOptions outbound,
+  br.com.pontopedagio.core.FlowRouteOptions inbound){
   var progress=new android.app.ProgressDialog(this);progress.setMessage("Calculando pedágios no catálogo local…");progress.setCancelable(false);progress.show();
   new Thread(()->{
    String message;
    var mapPoints=new ArrayList<br.com.pontopedagio.core.RouteTollPlanner.MapPoint>();
    try{
     var repository=new NationalCatalogRepository(this);var catalog=repository.load();
-    message=br.com.pontopedagio.core.RouteTollPlanner.describeRoundTrip(origin,destination,ida,volta,catalog,day,repository.artespLocations());
+    message=br.com.pontopedagio.core.RouteTollPlanner.describeRoundTrip(origin,destination,ida,volta,catalog,day,repository.artespLocations(),outbound,inbound);
     if(TariffWatchStore.hasPending(this))message="Acompanhamento nacional com fontes ou atos pendentes de revisão. Confira Menu → Conferir reajustes.\n\n"+message;
     if(local)message="Dados de rota © OpenStreetMap contributors (ODbL)\nhttps://www.openstreetmap.org/copyright\n\n"+message;
     for(var p:br.com.pontopedagio.core.RouteTollPlanner.mapPoints(ida,catalog,day))mapPoints.add(new br.com.pontopedagio.core.RouteTollPlanner.MapPoint("Ida · "+p.label(),p.latitude(),p.longitude()));

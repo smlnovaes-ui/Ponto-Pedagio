@@ -67,6 +67,11 @@ final class TariffWatchStore {
    catch(IOException|RuntimeException e){if(out!=null)file.failWrite(out);throw e;}
  }
  static android.content.SharedPreferences prefs(Context context){return context.getSharedPreferences("tariff-watch-v1",Context.MODE_PRIVATE);}
+ static boolean dutraRulePending(Context context){
+  String key=br.com.pontopedagio.core.TariffSourceMonitor.digest(
+   br.com.pontopedagio.core.OfficialDutraFreeFlow.SOURCE.getBytes(StandardCharsets.UTF_8));
+  return prefs(context).getBoolean("pending:source:"+key,false);
+ }
  static boolean hasPending(Context context){
   return prefs(context).getAll().entrySet().stream().anyMatch(e->e.getKey().startsWith("pending:")&&Boolean.TRUE.equals(e.getValue()));
  }
