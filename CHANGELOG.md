@@ -1,5 +1,10 @@
 # Histórico
 
+## 0.0.79 — Cobertura principal SP, RJ e MG (18/12/2026)
+- Prioriza fontes, concessões e políticas dos três estados no monitor tarifário.
+- Exibe por estado registros ativos sem lacunas e pendências, inclusive as que têm raio indeterminado.
+- Mantém os demais estados no catálogo e o recorte de 1.000 km de Lorena. Esta versão não acrescenta tarifas oficiais.
+
 ## 0.0.78 — Free Flow (18/12/2026)
 - Tabela da Deliberação ANTT 298/2026 para trechos completos da expressa da Dutra, com horário e tipo de dia informados.
 - Sentido dos pórticos da Dutra verificado na geometria. Horário estimado de passagem para a Rio-Santos.
