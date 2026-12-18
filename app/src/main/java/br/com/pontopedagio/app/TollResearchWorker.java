@@ -100,6 +100,10 @@ public final class TollResearchWorker extends Worker {
     for(int i=index;i<end;i++){
      var task=byId.get(ids.get(i));if(task==null)continue;
      var candidates=new ArrayList<TariffRevisionLedger.Revision>();
+     var practice=new ResearchPracticeMemory(new File(c.getFilesDir(),"research-practice-v1").toPath());
+     var focus=AgentPedagogy.focus(task.gaps());
+     Map<TollResearchTraining.Strategy,Integer> ranks;
+     try{ranks=practice.ranks(focus);}catch(IOException e){ranks=Map.of();}
      var result=TollResearchTraining.search(task,url->{
       var page=local.get(url);if(page==null)page=cache.read(url);
       if(page==null){page=download(url);cache.write(page);}
@@ -115,7 +119,7 @@ public final class TollResearchWorker extends Worker {
       var state=StateTariffReader.State.valueOf(uf);
       for(var r:StateTariffReader.parse(state,url,page.bytes(),page.text(),page.observed(),catalog))
        if(r.identity().equals(TariffRevisionLedger.Identity.of(target.toll())))candidates.add(r);
-     },REQUESTS,prior(c,task.toll().id()));
+     },REQUESTS,prior(c,task.toll().id()),ranks);
      if(!result.leads().isEmpty()){
       found++;var lead=result.leads().get(0);example=task.toll().road()+" / "+task.toll().uf()+" · "+lead.url();
      }
@@ -126,6 +130,11 @@ public final class TollResearchWorker extends Worker {
      if(!batch.pending()&&!batch.revisions().isEmpty()){
       boolean conflict=new TariffWatchStore(c).addState(batch);
       if(!conflict){revised++;accepted=true;}
+     }
+     if(accepted){
+      var sources=new HashSet<URI>();for(var revision:batch.revisions())sources.add(revision.source());
+      UUID event=UUID.nameUUIDFromBytes((cycle+"|"+task.toll().id()).getBytes(StandardCharsets.UTF_8));
+      try{practice.observe(event,focus,result,sources);}catch(IOException e){android.util.Log.w("PontoRota","Memória de pesquisa indisponível",e);}
      }
      saveFinding(c,task,result,accepted);
     }

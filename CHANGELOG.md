@@ -1,3 +1,8 @@
+# 0.0.84 — Pedagogia dos agentes
+
+- Currículo local por competência, exercícios com feedback e avaliação reproduzível.
+- Busca orientada pela competência e pelo tipo de regra tarifária.
+
 # 0.0.83 — Base fundamental
 
 - Diagnóstico das oito dimensões por registro ativo de SP, RJ e MG.
