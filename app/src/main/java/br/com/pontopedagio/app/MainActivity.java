@@ -114,10 +114,7 @@ public final class MainActivity extends Activity {
    new AlertDialog.Builder(this).setTitle("Base nacional de pedágios").setMessage(message)
     .setPositiveButton("Atualizar agora",(d,w)->refreshNationalCatalog())
     .setNeutralButton("Consultar base offline",(d,w)->offlineCatalogLookup())
-    .setNegativeButton("Conferir reajustes",(d,w)->{
-     NationalCatalogScheduler.requestTariffWatch(this);
-     Toast.makeText(this,"Conferência agendada com internet disponível.",Toast.LENGTH_LONG).show();
-    }).show();
+    .setNegativeButton("Fechar",null).show();
   });
  }
  private String nationalCatalogMessage(NationalCatalogRepository repository){
@@ -236,7 +233,7 @@ public final class MainActivity extends Activity {
    });
   }).start();
  }
- private void menu(){String[] options={"Atendimentos salvos","Histórico de PDFs","Novo atendimento","Diagnóstico dos especialistas","Memória de aliases públicos","Serviços de mapas (configuração técnica)","Base nacional de pedágios","Consultar base offline","Simular rota e pedágios","Google Routes · teste local"};new AlertDialog.Builder(this).setTitle("Ponto Pedágio").setItems(options,(d,w)->{switch(w){case 0->draftMenu();case 1->historyMenu();case 2->{persist();resetDraft();draftId=java.util.UUID.randomUUID().toString();show();}case 3->specialistDiagnostic();case 4->learningMenu();case 5->routeSettings();case 6->nationalCatalogMenu();case 7->offlineCatalogLookup();case 8->routeTollForm();case 9->googleRoutesForm();}}).setNegativeButton("Fechar",null).show();}
+ private void menu(){String[] options={"Atendimentos salvos","Histórico de PDFs","Novo atendimento","Diagnóstico dos especialistas","Memória de aliases públicos","Serviços de mapas (configuração técnica)","Base nacional de pedágios","Consultar base offline","Simular rota e pedágios","Google Routes · teste local","Conferir reajustes"};new AlertDialog.Builder(this).setTitle("Ponto Pedágio").setItems(options,(d,w)->{switch(w){case 0->draftMenu();case 1->historyMenu();case 2->{persist();resetDraft();draftId=java.util.UUID.randomUUID().toString();show();}case 3->specialistDiagnostic();case 4->learningMenu();case 5->routeSettings();case 6->nationalCatalogMenu();case 7->offlineCatalogLookup();case 8->routeTollForm();case 9->googleRoutesForm();case 10->{NationalCatalogScheduler.requestTariffWatch(this);Toast.makeText(this,"Conferência agendada com internet disponível.",Toast.LENGTH_LONG).show();}}}).setNegativeButton("Fechar",null).show();}
 
  private void routeTollForm(){
   LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(dp(20),0,dp(20),0);
@@ -328,7 +325,7 @@ public final class MainActivity extends Activity {
    try{
     var repository=new NationalCatalogRepository(this);var catalog=repository.load();
     message=br.com.pontopedagio.core.RouteTollPlanner.describeRoundTrip(origin,destination,ida,volta,catalog,day,repository.artespLocations());
-    if(TariffWatchStore.hasPending(this))message="Acompanhamento nacional com fontes ou atos pendentes de revisão. Confira Base nacional → Conferir reajustes.\n\n"+message;
+    if(TariffWatchStore.hasPending(this))message="Acompanhamento nacional com fontes ou atos pendentes de revisão. Confira Menu → Conferir reajustes.\n\n"+message;
     if(local)message="Dados de rota © OpenStreetMap contributors (ODbL)\nhttps://www.openstreetmap.org/copyright\n\n"+message;
     for(var p:br.com.pontopedagio.core.RouteTollPlanner.mapPoints(ida,catalog,day))mapPoints.add(new br.com.pontopedagio.core.RouteTollPlanner.MapPoint("Ida · "+p.label(),p.latitude(),p.longitude()));
     for(var p:br.com.pontopedagio.core.RouteTollPlanner.mapPoints(volta,catalog,day))mapPoints.add(new br.com.pontopedagio.core.RouteTollPlanner.MapPoint("Volta · "+p.label(),p.latitude(),p.longitude()));

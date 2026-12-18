@@ -14,7 +14,7 @@ public final class OfficialRioSpTariffOverlay {
 
  public static final String SOURCE_URL=OfficialSources.Source.ANTT_RIOSP.url;
 
- public record Result(NationalTollCatalog.Catalog catalog,int updated,Map<Integer,BigDecimal> tableTariffs,List<String> warnings){
+ public record Result(NationalTollCatalog.Catalog catalog,int updated,int matched,Map<Integer,BigDecimal> tableTariffs,List<String> warnings){
   public Result{
    Objects.requireNonNull(catalog);
    tableTariffs=Map.copyOf(tableTariffs);
@@ -41,13 +41,14 @@ public final class OfficialRioSpTariffOverlay {
   }
   if(prices.isEmpty()){
    warnings.add("Tabela oficial RioSP sem tarifas de automóvel reconhecidas");
-   return new Result(catalog,0,prices,warnings);
+   return new Result(catalog,0,0,prices,warnings);
   }
 
-  int updated=0;var rows=new ArrayList<NationalTollCatalog.Toll>();
+  int updated=0,matched=0;var rows=new ArrayList<NationalTollCatalog.Toll>();
   for(var toll:catalog.tolls()){
    int plaza=rioSpPlaza(toll);BigDecimal price=prices.get(plaza);
    if(price==null){rows.add(toll);continue;}
+   matched++;
    // A changed table alone cannot establish when a new price takes effect.
    if(toll.validFrom()!=null&&toll.carTariff()!=null&&toll.carTariff().compareTo(price)!=0){
     warnings.add("RioSP P"+plaza+": alteração sem ato e vigência conciliados");
@@ -61,7 +62,7 @@ public final class OfficialRioSpTariffOverlay {
     toll.validFrom(),toll.validTo(),NationalTollCatalog.SourceKind.OFFICIAL_ANTT,join(toll.sourceUrl(),SOURCE_URL),fetchedAt));
    if(changed)updated++;
   }
-  return new Result(new NationalTollCatalog.Catalog(rows,fetchedAt,catalog.rejected(),catalog.coveredUfs()),updated,prices,warnings);
+  return new Result(new NationalTollCatalog.Catalog(rows,fetchedAt,catalog.rejected(),catalog.coveredUfs()),updated,matched,prices,warnings);
  }
 
  private static int rioSpPlaza(NationalTollCatalog.Toll toll){

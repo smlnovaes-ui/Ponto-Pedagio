@@ -138,7 +138,8 @@ public class RoutePlazaTest {
   assertTrue("tabela oficial RioSP ausente",officialTariffFile.isFile());
   String officialTariff=new String(Files.readAllBytes(officialTariffFile.toPath()),StandardCharsets.UTF_8);
   var rioSpOverlay=OfficialRioSpTariffOverlay.apply(tariffCatalog,officialTariff,Instant.now());
-  assertTrue("tabela oficial RioSP não atualizou as praças esperadas",rioSpOverlay.updated()>=4);
+  assertTrue("tabela oficial RioSP sem as praças esperadas",rioSpOverlay.tableTariffs().size()>=4);
+  assertTrue("tabela oficial RioSP sem Moreira César",rioSpOverlay.tableTariffs().containsKey(6));
   tariffCatalog=rioSpOverlay.catalog();
   var tariffPlazas=NationalTollCatalog.toPlazaCatalog(tariffCatalog);
   assertFalse("catálogo estruturado de tarifas vazio",tariffPlazas.plazas().isEmpty());
@@ -189,8 +190,9 @@ public class RoutePlazaTest {
    assertTrue("Jacareí ausente do banco local",hasPlaza(simulation,"jacareí"));
    assertTrue("Guararema ausente do banco local",hasPlaza(simulation,"guararema"));
    assertTrue("Arujá ausente do banco local",hasPlaza(simulation,"arujá"));
-   assertEquals("tarifa de automóvel ausente na simulação local",0,simulation.physicalWithoutCarTariff());
    var saoPauloGeometry=LocalRoutingBridge.trip(2,lorena,saoPaulo,engine::routeRaw,false).outbound().alternatives().get(0);
+   if(simulation.physicalWithoutCarTariff()>0)
+    assertFalse("tarifas pendentes devem bloquear o total",TollRouteSimulator.assess(saoPauloGeometry,simulation,storedCatalog,DATE).readyForFixedTotal());
    BigDecimal confirmedSum=simulation.physical().stream()
     .filter(p->TollRouteSimulator.hasLocalRoadEvidence(saoPauloGeometry,p))
     .map(p->p.toll().verifiedTariff(1,DATE)).filter(Objects::nonNull).reduce(BigDecimal.ZERO,BigDecimal::add);

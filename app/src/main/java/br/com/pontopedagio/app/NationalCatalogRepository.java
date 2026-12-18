@@ -158,11 +158,12 @@ public final class NationalCatalogRepository {
    String officialRioSp=download(OfficialRioSpTariffOverlay.SOURCE_URL);
    var overlay=OfficialRioSpTariffOverlay.apply(finalCatalog,officialRioSp,now);
    finalCatalog=overlay.catalog();
-   audit.add("ANTT RioSP: "+overlay.updated()+" tarifas físicas atualizadas");
+   audit.add("ANTT RioSP: "+overlay.matched()+" registros encontrados, "+overlay.updated()+" atualizados");
    receipts.add(NationalCatalogManifest.receipt("antt-riosp-tarifas",NationalTollCatalog.SourceKind.OFFICIAL_ANTT,
-    OfficialRioSpTariffOverlay.SOURCE_URL,officialRioSp,overlay.updated()>0,overlay.updated(),
-    overlay.updated()>0?"tarifas físicas conciliadas":"tabela sem correspondência no catálogo"));
-   if(overlay.updated()==0)issues.add("ANTT RioSP: tabela sem correspondência no catálogo local");
+    OfficialRioSpTariffOverlay.SOURCE_URL,officialRioSp,overlay.matched()>0,overlay.matched(),
+    overlay.matched()>0?"tabela consultada; alterações sem vigência ficam pendentes":"tabela sem correspondência no catálogo"));
+   if(overlay.matched()==0)issues.add("ANTT RioSP: tabela sem correspondência no catálogo local");
+   issues.addAll(overlay.warnings());
   }catch(Exception ex){issues.add("ANTT RioSP: "+shortError(ex));}
 
   finalCatalog=OfficialMinasTollLocations.apply(VerifiedTollLocations.apply(OfficialAnchietaImigrantesCatalog.apply(finalCatalog)));

@@ -38,6 +38,14 @@ public class OfficialRioSpTariffOverlayTest {
   ok(byName(result.catalog(),"Jacareí Sul").carTariff().equals(new BigDecimal("8.20")));
   ok(byName(result.catalog(),"Moreira César Sul").carTariff().equals(new BigDecimal("17.10")));
   ok(byName(result.catalog(),"Free Flow Arujá").carTariff().equals(new BigDecimal("4.50")));
+  var original=toll("dated","Arujá Sul",204300,new BigDecimal("4.50"),"Praça física");
+  var dated=new NationalTollCatalog.Toll(original.id(),original.name(),original.concession(),original.road(),original.uf(),
+   original.municipality(),original.kmMeters(),original.latitude(),original.longitude(),original.regulator(),original.direction(),
+   original.type(),original.status(),original.tariffs(),java.time.LocalDate.of(2026,1,1),null,
+   NationalTollCatalog.SourceKind.OFFICIAL_ANTT,"https://www.gov.br/antt",Instant.parse("2026-01-01T12:00:00Z"));
+  var conflict=OfficialRioSpTariffOverlay.apply(new NationalTollCatalog.Catalog(List.of(dated),Instant.EPOCH,0,Set.of("SP")),html,Instant.now());
+  ok(conflict.matched()==1&&conflict.updated()==0&&!conflict.warnings().isEmpty());
+  ok(conflict.catalog().tolls().get(0).carTariff().equals(new BigDecimal("4.50")));
   System.out.println(n+" verificações da sobreposição tarifária oficial RioSP aprovadas");
  }
 }

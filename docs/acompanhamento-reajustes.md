@@ -4,7 +4,7 @@ Uma tarifa tem data inicial de vigência. A data de consulta registra quando a f
 
 ## Funcionamento no Android
 
-O aplicativo agenda uma conferência diária com conexão disponível. Em Base nacional, **Conferir reajustes** também agenda uma consulta. O Android pode adiar tarefas conforme as condições do aparelho. A conferência procura concessões na lista da ANTT, consulta fontes cadastradas e compara hashes. Alterações e falhas ficam visíveis no resumo.
+O aplicativo agenda uma conferência diária com conexão disponível. No menu, **Conferir reajustes** também agenda uma consulta. O Android pode adiar tarefas conforme as condições do aparelho. A conferência procura concessões na lista da ANTT, consulta fontes cadastradas e compara hashes. Alterações e falhas ficam visíveis no resumo.
 
 Para concessões com correspondências revisadas, o leitor procura atos oficiais vinculados à concessão. Ele lê o PDF e, quando necessário, busca o texto na legislação da ANTT. A atualização exige data explícita, tabela de automóvel, correspondência das praças e fonte identificada. A revisão é gravada localmente com data, valor, endereço da fonte e hash. Divergências para a mesma praça e data impedem a gravação.
 
