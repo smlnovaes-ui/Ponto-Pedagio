@@ -1,3 +1,8 @@
+# 0.0.85 — Experiências e avaliação
+
+- Traços públicos locais, revisão de erros e recuperação de fontes em casos semelhantes.
+- Avaliação de rotas com referências revisáveis e verificações de cache.
+
 # 0.0.84 — Pedagogia dos agentes
 
 - Currículo local por competência, exercícios com feedback e avaliação reproduzível.

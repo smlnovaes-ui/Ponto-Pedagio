@@ -101,6 +101,8 @@ public final class TollResearchWorker extends Worker {
      var task=byId.get(ids.get(i));if(task==null)continue;
      var candidates=new ArrayList<TariffRevisionLedger.Revision>();
      var practice=new ResearchPracticeMemory(new File(c.getFilesDir(),"research-practice-v1").toPath());
+     var episodes=new InvestigationMemory(new File(c.getFilesDir(),"investigation-memory-v1").toPath(),java.time.Clock.systemUTC());
+     var suggestions=new LinkedHashSet<URI>(episodes.suggest(task));suggestions.addAll(prior(c,task.toll().id()));
      var focus=AgentPedagogy.focus(task.gaps());
      Map<TollResearchTraining.Strategy,Integer> ranks;
      try{ranks=practice.ranks(focus);}catch(IOException e){ranks=Map.of();}
@@ -119,23 +121,31 @@ public final class TollResearchWorker extends Worker {
       var state=StateTariffReader.State.valueOf(uf);
       for(var r:StateTariffReader.parse(state,url,page.bytes(),page.text(),page.observed(),catalog))
        if(r.identity().equals(TariffRevisionLedger.Identity.of(target.toll())))candidates.add(r);
-     },REQUESTS,prior(c,task.toll().id()),ranks);
+     },REQUESTS,List.copyOf(suggestions),ranks,episodes.cautions(task));
      if(!result.leads().isEmpty()){
       found++;var lead=result.leads().get(0);example=task.toll().road()+" / "+task.toll().uf()+" · "+lead.url();
      }
      if(result.attempts().stream().anyMatch(a->a.result().equals("indisponível")))failed++;
      // Only existing state readers may produce revisions, and competing acts are reconciled together.
      var batch=StateTariffReader.consolidate(candidates);
-     boolean accepted=false;
+     boolean accepted=false,storeConflict=false;
      if(!batch.pending()&&!batch.revisions().isEmpty()){
-      boolean conflict=new TariffWatchStore(c).addState(batch);
-      if(!conflict){revised++;accepted=true;}
+      storeConflict=new TariffWatchStore(c).addState(batch);
+      if(!storeConflict){revised++;accepted=true;}
      }
      if(accepted){
       var sources=new HashSet<URI>();for(var revision:batch.revisions())sources.add(revision.source());
       UUID event=UUID.nameUUIDFromBytes((cycle+"|"+task.toll().id()).getBytes(StandardCharsets.UTF_8));
       try{practice.observe(event,focus,result,sources);}catch(IOException e){android.util.Log.w("PontoRota","Memória de pesquisa indisponível",e);}
      }
+     var verdict=accepted?InvestigationMemory.Verdict.ACCEPTED:
+      (batch.pending()||storeConflict)?InvestigationMemory.Verdict.CONFLICT:
+      result.outcome()==TollResearchTraining.Outcome.SOURCE_UNAVAILABLE?InvestigationMemory.Verdict.UNAVAILABLE:
+      result.outcome()==TollResearchTraining.Outcome.NO_MATCH?InvestigationMemory.Verdict.NO_MATCH:InvestigationMemory.Verdict.PENDING;
+     var acceptedSources=new HashSet<URI>();if(accepted)for(var revision:batch.revisions())acceptedSources.add(revision.source());
+     UUID traceId=UUID.nameUUIDFromBytes((cycle+"|trace|"+task.toll().id()).getBytes(StandardCharsets.UTF_8));
+     try{episodes.remember(episodes.capture(traceId,task,result,verdict,acceptedSources));}
+     catch(IOException|RuntimeException e){android.util.Log.w("PontoRota","Traço de pesquisa indisponível",e);}
      saveFinding(c,task,result,accepted);
     }
     int totalFound=p.getInt(key+"leads",0)+found,totalRevised=p.getInt(key+"revisions",0)+revised;

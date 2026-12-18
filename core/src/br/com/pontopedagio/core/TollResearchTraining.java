@@ -127,6 +127,9 @@ public final class TollResearchTraining {
   return search(task,fetcher,reviewer,budget,prior,Map.of());
  }
  public static Result search(Task task,Fetcher fetcher,Reviewer reviewer,int budget,List<URI> prior,Map<Strategy,Integer> ranks){
+  return search(task,fetcher,reviewer,budget,prior,ranks,Set.of());
+ }
+ public static Result search(Task task,Fetcher fetcher,Reviewer reviewer,int budget,List<URI> prior,Map<Strategy,Integer> ranks,Set<URI> cautions){
   if(budget<1||budget>12)throw new IllegalArgumentException("Limite de pesquisa inválido");
   var queue=new ArrayDeque<Step>();var scheduled=new HashSet<URI>();
   // Start with the responsible authority, then the catalog's evidence and
@@ -165,9 +168,10 @@ public final class TollResearchTraining {
    var first=seed.remove(0);if(scheduled.add(first.url()))queue.add(first);
   }
   for(var u:prior.stream().limit(2).toList())
-   if(allowed(u)&&scheduled.add(u))queue.add(new Step(Strategy.LINKED_DOCUMENTS,u,1));
+   if(allowed(u)&&!cautions.contains(u)&&scheduled.add(u))queue.add(new Step(Strategy.LINKED_DOCUMENTS,u,1));
   // Keep the required first source. Feedback only orders the remaining candidates.
-  seed.sort(Comparator.comparingInt((Step step)->ranks.getOrDefault(step.strategy(),0)).reversed());
+  seed.sort(Comparator.<Step>comparingInt(step->cautions.contains(step.url())?1:0)
+   .thenComparing(Comparator.comparingInt((Step step)->ranks.getOrDefault(step.strategy(),0)).reversed()));
   for(var step:seed)if(scheduled.add(step.url()))queue.add(step);
   var leads=new ArrayList<Lead>();var attempts=new ArrayList<Attempt>();boolean failure=false;
   while(!queue.isEmpty()&&attempts.size()<budget){

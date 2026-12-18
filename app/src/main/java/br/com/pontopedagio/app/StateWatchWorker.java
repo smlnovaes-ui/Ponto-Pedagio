@@ -111,7 +111,9 @@ public final class StateWatchWorker extends Worker {
      if(encoded!=null)all.addAll(TariffRevisionLedger.decode(encoded));
     }
     var batch=StateTariffReader.consolidate(all);
-    if(new TariffWatchStore(ctx).addState(batch))prefs.edit().putBoolean(plan+":pending",true).commit();
+    boolean conflict=new TariffWatchStore(ctx).addState(batch);
+    if(conflict)prefs.edit().putBoolean(plan+":pending",true).commit();
+    else ValidatedInvestigationRecorder.record(ctx,new NationalCatalogRepository(ctx).load(),batch.revisions());
     prefs.edit().putInt(plan+":applied",batch.revisions().size()).commit();
     boolean incomplete=prefs.getBoolean(plan+":pending",true);
     TariffCheckRuns.finish(ctx,run,state.name(),incomplete);
