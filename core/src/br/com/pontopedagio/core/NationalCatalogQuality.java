@@ -73,7 +73,8 @@ public final class NationalCatalogQuality {
   Map<String,List<NationalTollCatalog.Toll>> duplicateGroups=new LinkedHashMap<>();
   int records=0,physical=0,freeFlow=0,nonCharge=0,coordinates=0,carTariffs=0,carExemptions=0,currentCarTariffs=0,officialRecords=0;
 
-  for(NationalTollCatalog.Toll toll:catalog.tolls()){
+  for(NationalTollCatalog.Toll original:catalog.tolls()){
+   var toll=original.at(day);
    records++;
    String uf=toll.uf().isBlank()?"??":toll.uf();
    Tally tally=tallies.computeIfAbsent(uf,ignored->new Tally());

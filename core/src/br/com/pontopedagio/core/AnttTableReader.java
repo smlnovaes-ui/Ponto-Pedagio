@@ -54,7 +54,7 @@ public final class AnttTableReader {
    if(header.size()+offset!=category.size()) {warnings.add("Tabela "+number+": dimensões incompatíveis");continue;}
    var local=new ArrayList<RawCandidate>();var ids=new HashSet<Integer>();boolean invalid=false;String digest=hash(table);
    for(int i=0;i<header.size();i++){
-    Matcher p=PLAZA.matcher(header.get(i));if(!p.matches()){if(header.get(i).isBlank())continue;if(i+offset>=5&&!header.get(i).matches("(?i)P[0-9]+ FDS")){invalid=true;break;}continue;}
+    Matcher p=PLAZA.matcher(header.get(i));if(!p.matches()){if(header.get(i).isBlank())continue;if(i+offset>=5&&!header.get(i).matches("(?iu)(?:P|Praça\\s+)[0-9]+\\s+FDS(?:\\s*\\[?[0-9]+\\]?)?")){invalid=true;break;}continue;}
     int index=i+offset;if(index<5){invalid=true;break;}
     int plaza;try{plaza=Integer.parseInt(p.group(1));}catch(NumberFormatException e){invalid=true;break;}
     String cell=category.get(index);Matcher money=MONEY.matcher(cell);

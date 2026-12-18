@@ -92,8 +92,8 @@ public class TollRouteSimulatorTest {
   String report=RouteTollPlanner.describe(geometry,withPortal,LocalDate.of(2026,12,17));
   ok(report.contains("Pórtico")&&report.contains("Total final pendente"));
   var future=TollRouteSimulator.simulateAndAssess(geometry,catalog,LocalDate.of(2026,12,18));
-  ok(future.simulation().physicalWithoutCarTariff()==4);ok(!future.readyForFixedTotal());
-  ok(RouteTollPlanner.describe(geometry,catalog,LocalDate.of(2026,12,18)).contains("Tarifa não confirmada"));
+  ok(future.simulation().physicalWithoutCarTariff()==0);ok(future.readyForFixedTotal());
+  ok(RouteTollPlanner.describe(geometry,catalog,LocalDate.of(2026,12,18)).contains("R$"));
   var exempt=new NationalTollCatalog.Toll("exempt","Praça com passagem livre","RioSP","BR-116","SP","SP",87000,"-22.93","-45.36","ANTT","Crescente","Praça física","Ativa",
    Map.of(TollSemantics.CAR_EXEMPTION_MARKER,BigDecimal.ZERO),null,null,NationalTollCatalog.SourceKind.OFFICIAL_OPERATOR,"https://fonte/isencao",Instant.EPOCH);
   var validator=new NationalTollCatalog.Toll("validator","Validador 7011","RioSP","BR-116","SP","SP",165100,"-23.3","-46.01","ANTT","Crescente","Praça física","Ativa",

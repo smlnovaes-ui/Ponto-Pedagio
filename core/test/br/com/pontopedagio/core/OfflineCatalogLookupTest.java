@@ -17,7 +17,7 @@ public final class OfflineCatalogLookupTest {
   check(p6.verifiedTariff(1,date).equals(new BigDecimal("17.10")),"P6 car");
   check(p6.verifiedTariff(2,date).equals(new BigDecimal("34.20")),"P6 category 2");
   check(p6.verifiedTariff(1,LocalDate.parse("2026-08-31"))==null,"Before effective date");
-  check(p6.verifiedTariff(1,LocalDate.parse("2027-01-01"))==null,"Beyond known date");
+  check(p6.verifiedTariff(1,LocalDate.parse("2027-01-01"))!=null,"No explicit end date");
   var state=NationalTollCatalog.findLocal(catalog,"sp070","SP").stream()
     .filter(t->t.name().equals("Guararema")).findFirst().orElseThrow();
   check(state.verifiedTariff(1,date).equals(new BigDecimal("5.70"))&&state.sourceUrl().startsWith("https://"),"State car and evidence");
@@ -48,8 +48,8 @@ public final class OfflineCatalogLookupTest {
     "Tarifa nos dois sentidos sem alterar a posição original do cadastro");
   var nextDay=p6.evidenceDate().plusDays(1);
   check(p6.evidenceDate().equals(date), "A data de evidência usa o fuso de São Paulo");
-  check(p6.verifiedTariff(1,nextDay)==null&&new BigDecimal("17.10").equals(p6.lastKnownOfficialTariff(1,nextDay)),
-    "Na virada local, mostrar referência histórica sem verificar a nova data");
+  check(p6.verifiedTariff(1,nextDay)!=null&&new BigDecimal("17.10").equals(p6.lastKnownOfficialTariff(1,nextDay)),
+    "A data da consulta não encerra a vigência");
   check(p6.lastKnownOfficialTariff(1,date)==null&&p6.lastKnownOfficialTariff(1,LocalDate.parse("2026-08-31"))==null,
     "Não usar referência após verificação ou antes da vigência");
   check(new BigDecimal("5.70").equals(state.lastKnownOfficialTariff(1,nextDay))&&state.lastKnownOfficialTariff(2,nextDay)==null,

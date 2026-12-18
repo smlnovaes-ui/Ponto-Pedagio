@@ -48,6 +48,11 @@ public final class OfficialRioSpTariffOverlay {
   for(var toll:catalog.tolls()){
    int plaza=rioSpPlaza(toll);BigDecimal price=prices.get(plaza);
    if(price==null){rows.add(toll);continue;}
+   // A changed table alone cannot establish when a new price takes effect.
+   if(toll.validFrom()!=null&&toll.carTariff()!=null&&toll.carTariff().compareTo(price)!=0){
+    warnings.add("RioSP P"+plaza+": alteração sem ato e vigência conciliados");
+    rows.add(toll);continue;
+   }
    var tariffs=new LinkedHashMap<>(toll.tariffs());
    BigDecimal before=tariffs.put("categoria_1",price);
    boolean changed=!price.equals(before)||toll.sourceKind()!=NationalTollCatalog.SourceKind.OFFICIAL_ANTT||!toll.sourceUrl().contains(SOURCE_URL);

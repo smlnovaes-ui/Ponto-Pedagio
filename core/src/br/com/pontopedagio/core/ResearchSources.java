@@ -15,6 +15,8 @@ public final class ResearchSources {
    case "RJ" -> out.add(new Lead("AGETRANSP — concessionárias e tarifas",URI.create("https://www.agetransp.rj.gov.br/transparencia/perguntas-frequentes"),true));
    case "MG" -> out.add(new Lead("ARTEMIG — regulação de transportes",URI.create("https://artemig.mg.gov.br/"),true));
    case "RS" -> out.add(new Lead("AGERGS — agência reguladora",URI.create("https://agergs.rs.gov.br/"),true));
+   case "PR" -> out.add(new Lead("Agepar — rodovias",URI.create("https://www.agepar.pr.gov.br/Pagina/Rodovias"),true));
+   case "MT" -> out.add(new Lead("AGER-MT — concessões de rodovias",URI.create("https://www.ager.mt.gov.br/pedagio"),true));
   }
   return List.copyOf(out);
  }

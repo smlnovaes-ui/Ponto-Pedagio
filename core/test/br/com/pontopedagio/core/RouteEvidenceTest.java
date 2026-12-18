@@ -33,7 +33,8 @@ public class RouteEvidenceTest {
   for(var road:List.of(geometry(List.of(step("SP-150",x,y))),geometry(List.of(step("SP-150",y,x))))){
    var sim=TollRouteSimulator.simulate(road,flowCatalog,DAY);check(sim.freeFlow().size()==1);
    check(sim.fixedFreeFlowTotal().compareTo(new BigDecimal("20.30"))==0);check(sim.freeFlowWithoutFixedRule()==0);
-   check(TollRouteSimulator.simulate(road,flowCatalog,DAY.plusDays(1)).fixedFreeFlowTotal().signum()==0);
+   check(TollRouteSimulator.simulate(road,flowCatalog,DAY.plusDays(1)).fixedFreeFlowTotal().compareTo(new BigDecimal("20.30"))==0);
+   check(TollRouteSimulator.simulate(road,flowCatalog,LocalDate.of(2027,7,1)).fixedFreeFlowTotal().signum()==0);
   }
   var east=p(-23.45826,-46.345558);var south=p(-23.763668,-46.540975);
   var forward=geometry(List.of(step("SP-070",east),step("",east),step("SP-021",east,south),step("",south),step("SP-150",south)));

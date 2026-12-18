@@ -42,7 +42,7 @@ public final class RouteTariffConferenceTest {
   var conflict=List.of(e.get(0),evidence("https://operator.example/tariff",800,Pesquisador.Authority.CONCESSIONAIRE));
   var bad=RouteTariffConference.inspect(geometry(false),null,withoutLead,DAY,conflict,Map.of()).legs().get(0);
   check(bad.rows().stream().anyMatch(r->r.status()==RouteTariffConference.Status.CONFLICT)&&bad.fixedTotal().isEmpty(),"divergência bloqueia");
-  var future=RouteTariffConference.inspect(geometry(false),null,withoutLead,DAY.plusDays(1)).legs().get(0);
+  var future=RouteTariffConference.inspect(geometry(false),null,withoutLead,DAY.minusDays(2)).legs().get(0);
   check(future.rows().stream().anyMatch(r->r.status()==RouteTariffConference.Status.PENDING_TARIFF)&&future.fixedTotal().isEmpty(),"vigência");
   System.out.println("Conferência tarifária pelo motor aprovada");
  }

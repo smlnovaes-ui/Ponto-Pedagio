@@ -19,7 +19,8 @@ public final class NationalCoverageAudit {
  }
  public static Report inspect(NationalTollCatalog.Catalog catalog,LocalDate day){
   var rows=new ArrayList<Row>();
-  for(var t:catalog.tolls()){
+  for(var original:catalog.tolls()){
+   var t=original.at(day);
    var gaps=new ArrayList<String>();boolean active=TollSemantics.active(t);
    Double lat=coordinate(t.latitude(),90),lon=coordinate(t.longitude(),180),distance=null;
    String location="AUSENTE",radius="INDETERMINADO";

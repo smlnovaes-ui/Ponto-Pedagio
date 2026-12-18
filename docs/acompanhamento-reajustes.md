@@ -1,0 +1,21 @@
+# Vigência e acompanhamento de tarifas
+
+Uma tarifa tem data inicial de vigência. A data de consulta registra quando a fonte foi lida e não determina o vencimento. O motor usa a última revisão oficial com início até a data da viagem e respeita um fim explícito quando existir. A tabela anterior permanece disponível para viagens históricas.
+
+## Funcionamento no Android
+
+O aplicativo agenda uma conferência diária com conexão disponível. Em Base nacional, **Conferir reajustes** também agenda uma consulta. O Android pode adiar tarefas conforme as condições do aparelho. A conferência procura concessões na lista da ANTT, consulta fontes cadastradas e compara hashes. Alterações e falhas ficam visíveis no resumo.
+
+Para concessões com correspondências revisadas, o leitor procura atos oficiais vinculados à concessão. Ele lê o PDF e, quando necessário, busca o texto na legislação da ANTT. A atualização exige data explícita, tabela de automóvel, correspondência das praças e fonte identificada. A revisão é gravada localmente com data, valor, endereço da fonte e hash. Divergências para a mesma praça e data impedem a gravação.
+
+## Cobertura e limites
+
+A descoberta e o monitoramento abrangem o catálogo disponível. A aplicação automática inicial cobre praças físicas de categoria 1 com correspondências explícitas em RioSP, Rio Minas, Autopista Fluminense, Ecoponte e Via Cristais. A quantidade depende dos registros ativos no catálogo instalado.
+
+A consulta a fontes estaduais e a identificação de outras concessões geram sinais para revisão. Ainda faltam leitores e correspondências validados para aplicar automaticamente reajustes estaduais, cobranças por trecho e Free Flow. Um hash alterado sozinho não comprova preço novo. Atos sem data explícita, tabelas ambíguas, fontes indisponíveis e novas praças permanecem pendentes.
+
+Para ampliar a cobertura, registre a concessão e as correspondências de praça em TariffRevisionPolicies, valide o formato do ato e acrescente testes com fontes oficiais e casos de conflito. Sistemas por trecho exigem regras próprias de entrada, saída e categoria.
+
+## Verificação
+
+Execute `sh core/test.sh`. O fluxo de QA do Android está em `.github/workflows/tariff-watch-qa.yml`. Os testes incluem vigência futura, histórico, conflitos, categoria, leitura do texto oficial e prevenção de vencimento artificial.

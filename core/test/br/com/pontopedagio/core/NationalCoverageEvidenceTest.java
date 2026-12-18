@@ -34,7 +34,7 @@ public class NationalCoverageEvidenceTest {
   var refreshed=PreserveVerifiedTolls.apply(new NationalTollCatalog.Catalog(List.of(aux),NOW,0,Set.of("MG","RJ")),
    new NationalTollCatalog.Catalog(List.of(verified),NOW,0,Set.of("MG","RJ"))).tolls().get(0);
   check(refreshed.retrievedAt().equals(verified.retrievedAt())&&refreshed.carTariff().equals(verified.carTariff()));
-  check(refreshed.verifiedTariff(1,DAY.plusDays(1))==null);
+  check(refreshed.verifiedTariff(1,DAY.plusDays(1))!=null);
   check(NationalTollCatalog.encode(catalog).equals(NationalTollCatalog.encode(OfficialReviewedTariffs.apply(catalog))));
   try{OfficialReviewedTariffs.reobserve(catalog,OfficialReviewedTariffs.CRISTAIS,"Via Cristais sem tabela",NOW);throw new AssertionError();}
   catch(IllegalArgumentException expected){}
@@ -57,7 +57,7 @@ public class NationalCoverageEvidenceTest {
   check(NationalTollCatalog.encode(nova).equals(NationalTollCatalog.encode(OfficialNova381Catalog.apply(nova,json,NOW))));
   var p02=nova.tolls().stream().filter(t->t.id().equals("nova381-p02")).findFirst().orElseThrow();
   check(p02.kmMeters()==345270&&p02.verifiedTariff(1,DAY).compareTo(new BigDecimal("12.90"))==0);
-  check(p02.verifiedTariff(1,DAY.plusDays(1))==null);
+  check(p02.verifiedTariff(1,DAY.plusDays(1))!=null);
   var alias=copy(p02,"antt-generated-id",p02.latitude(),p02.longitude());
   var one=new NationalTollCatalog.Catalog(List.of(alias),NOW,0,Set.of("MG"));
   check(OfficialNova381Catalog.apply(one,json,NOW).tolls().get(0).id().equals("nova381-p02"));

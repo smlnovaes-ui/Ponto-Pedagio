@@ -39,9 +39,19 @@ public final class SourceDiscovery {
   }return list;
  }
  public static List<Link> concessions(Page directory,String name){
+  return concessions(directory,name,anchors(directory));
+ }
+ /** Match many concession names while parsing the directory only once. */
+ public static Map<String,List<Link>> concessions(Page directory,Collection<String> names){
+  var anchors=anchors(directory);var out=new LinkedHashMap<String,List<Link>>();
+  for(String name:names)out.put(name,concessions(directory,name,anchors));
+  return Collections.unmodifiableMap(out);
+ }
+ private static List<Link> concessions(Page directory,String name,List<Anchor> anchors){
   if(!directory.url().toString().replaceFirst("/$","").equals(DIRECTORY))throw new IllegalArgumentException("Diretório incorreto");
-  String query=norm(name);if(query.length()<3)throw new IllegalArgumentException("Informe concessionária");
-  var out=new LinkedHashMap<URI,Link>();for(var a:anchors(directory)){
+  String query=norm(name);if(query.equals("motiva riosp"))query="riosp";
+  if(query.length()<3)throw new IllegalArgumentException("Informe concessionária");
+  var out=new LinkedHashMap<URI,Link>();for(var a:anchors){
    if(!allowed(a.uri())||!a.uri().getPath().startsWith(ROOT.getPath()))continue;String rest=a.uri().getPath().substring(ROOT.getPath().length()).replaceFirst("/$","");
    if(!rest.matches("[a-zA-Z0-9_-]+"))continue;
    String label=norm(a.label()),compactLabel=label.replace(" ",""),compactQuery=query.replace(" ","");
@@ -71,11 +81,26 @@ public final class SourceDiscovery {
  public static List<HistoryLink> history(Page page,Set<Integer> years){
   if(!allowed(page.url()))throw new IllegalArgumentException("Fonte histórica não autorizada");
   String base=page.url().getPath().replaceFirst("/$","")+"/";var out=new LinkedHashMap<URI,HistoryLink>();
+  // ANTT also renders year tabs as div[data-url] instead of links.
+  var tabs=Pattern.compile("(?is)<div\\b([^>]*)>").matcher(page.html());
+  while(tabs.find()){
+   String attrs=tabs.group(1);
+   var id=Pattern.compile("(?i)\\bdata-id\\s*=\\s*[\"']([0-9]{4})[\"']").matcher(attrs);
+   var url=Pattern.compile("(?i)\\bdata-url\\s*=\\s*[\"']([^\"']+)[\"']").matcher(attrs);
+   if(!id.find()||!url.find())continue;
+   int year=Integer.parseInt(id.group(1));URI u=resolve(page.url(),url.group(1));
+   if(years.contains(year)&&allowed(u)&&u.getPath().equals(base+year))
+    out.putIfAbsent(u,new HistoryLink(Integer.toString(year),u,year,false,page.url()));
+  }
   for(var a:anchors(page)){
    if(!allowed(a.uri())||!a.uri().getPath().startsWith(base))continue;
    String label=norm(a.label());String path=a.uri().getPath();String tail=path.substring(base.length()).replaceFirst("/$","");
    if(tail.matches("[0-9]{4}")&&label.equals(tail)){int year=Integer.parseInt(tail);if(years.contains(year))out.putIfAbsent(a.uri(),new HistoryLink(a.label(),a.uri(),year,false,page.url()));}
-   else if(path.toLowerCase(Locale.ROOT).endsWith(".pdf")&&(label.contains("decisao")||label.contains("deliberacao")||label.contains("resolucao")||label.contains("nota tecnica")))out.putIfAbsent(a.uri(),new HistoryLink(a.label(),a.uri(),null,true,page.url()));
+   else {
+    URI doc=path.toLowerCase(Locale.ROOT).endsWith(".pdf/view")?URI.create(a.uri().toString().replaceFirst("/view$","")):a.uri();
+    if(doc.getPath().toLowerCase(Locale.ROOT).endsWith(".pdf")&&allowed(doc)&&(label.contains("decisao")||label.contains("deliberacao")||label.contains("resolucao")||label.contains("nota tecnica")))
+     out.putIfAbsent(doc,new HistoryLink(a.label(),doc,null,true,page.url()));
+   }
   }
   return List.copyOf(out.values());
  }
@@ -90,6 +115,12 @@ public final class SourceDiscovery {
   }finally{c.disconnect();}
  }
  public static Page fetchDirectory()throws IOException{return fetch(URI.create(DIRECTORY));}
+ /** Fetch an explicitly registered concession root. */
+ public static Page fetchRegisteredConcession(URI root)throws IOException{
+  if(!allowed(root)||!root.getPath().startsWith(ROOT.getPath())||!root.getPath().substring(ROOT.getPath().length()).matches("[a-zA-Z0-9_-]+"))
+   throw new IllegalArgumentException("Concessão não autorizada");
+  return fetch(root);
+ }
  public static Page fetchConcession(Link link)throws IOException{if(link.kind()!=Kind.CONCESSION||!link.discoveredFrom().toString().replaceFirst("/$","").equals(DIRECTORY))throw new IllegalArgumentException("Link não vinculado");return fetch(link.url());}
  public static Page fetchTariff(Link link)throws IOException{if(!tariffLink(link))throw new IllegalArgumentException("Fonte tarifária não vinculada");return fetch(link.url());}
  static boolean tariffLink(Link link){return link.kind()==Kind.TARIFF&&allowed(link.url())&&allowed(link.discoveredFrom())&&link.url().getPath().startsWith(link.discoveredFrom().getPath().replaceFirst("/$","")+"/");}

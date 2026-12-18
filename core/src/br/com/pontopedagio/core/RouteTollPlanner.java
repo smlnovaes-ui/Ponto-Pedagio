@@ -78,7 +78,7 @@ public final class RouteTollPlanner {
   out.append("\nPraças físicas\n");
   if(sim.physical().isEmpty())out.append("Nenhuma identificada. Confira a cobertura da rota.\n");
   for(var passage:sim.physical()){
-   var t=passage.toll();var tariff=t.verifiedTariff(1,day);
+   var t=passage.toll().at(day);var tariff=t.verifiedTariff(1,day);
    out.append("• ").append(t.name()).append(" — ").append(t.road()).append("/").append(t.uf()).append(" km ").append(km.format(t.kmMeters()/1000d))
     .append(" — ").append(t.carExempt()?"Isento para automóvel":tariff==null?"Tarifa não confirmada":money.format(tariff));
    if(tariff!=null)out.append(" (desde ").append(t.validFrom()).append(")");

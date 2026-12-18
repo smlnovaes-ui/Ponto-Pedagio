@@ -76,7 +76,7 @@ public final class RouteTariffConference {
   passages.addAll(simulation.physical());passages.addAll(simulation.freeFlow());
   passages.sort(Comparator.comparingDouble(TollRouteSimulator.Passage::distanceAlong));
   for(var passage:passages) {
-   var t=passage.toll();if(!seen.add(t.id()))continue;
+   var t=passage.toll().at(day);if(!seen.add(t.id()))continue;
    if(!TollRouteSimulator.hasLocalRoadEvidence(geometry,passage)) {
     rows.add(new Row(t,Status.PENDING_PASSAGE,null,"Confirmar passagem no trecho",List.of()));continue;
    }

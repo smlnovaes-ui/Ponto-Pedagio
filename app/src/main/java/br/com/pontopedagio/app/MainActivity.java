@@ -114,7 +114,10 @@ public final class MainActivity extends Activity {
    new AlertDialog.Builder(this).setTitle("Base nacional de pedágios").setMessage(message)
     .setPositiveButton("Atualizar agora",(d,w)->refreshNationalCatalog())
     .setNeutralButton("Consultar base offline",(d,w)->offlineCatalogLookup())
-    .setNegativeButton("Fechar",null).show();
+    .setNegativeButton("Conferir reajustes",(d,w)->{
+     NationalCatalogScheduler.requestTariffWatch(this);
+     Toast.makeText(this,"Conferência agendada com internet disponível.",Toast.LENGTH_LONG).show();
+    }).show();
   });
  }
  private String nationalCatalogMessage(NationalCatalogRepository repository){
@@ -131,7 +134,7 @@ public final class MainActivity extends Activity {
    message="Registros locais: "+catalog.tolls().size()+
     "\nTarifas de automóvel de referência: "+catalog.withCarTariff()+
     "\nUFs cobertas: "+catalog.coveredUfs().size()+"/27"+
-    "\nÚltima coleta: "+catalog.retrievedAt()+
+    "\nÚltima coleta: "+catalog.retrievedAt()+"\n"+TariffWatchStore.summary(this)+
     "\nVersão local: "+(manifest==null?"sem manifesto validado":manifest.version())+
     "\nIntegridade: "+(manifest==null?"não confirmada":"hash do catálogo confirmado")+
     "\nPraças físicas: "+quality.physical()+" | Registros/regras Free Flow: "+quality.freeFlow()+
@@ -193,7 +196,7 @@ public final class MainActivity extends Activity {
   var fmt=java.time.format.DateTimeFormatter.ofPattern("dd/MM/uuuu");
   var text=new StringBuilder(results.isEmpty()?"Sem registros nesse filtro. Isso não comprova ausência de pedágio.":"Data consultada: "+fmt.format(date));
   for(int i=0;i<Math.min(results.size(),60);i++){
-   var t=results.get(i);var tariff=t.verifiedTariff(category,date);boolean exempt=category==1&&t.carExempt();
+   var t=results.get(i).at(date);var tariff=t.verifiedTariff(category,date);boolean exempt=category==1&&t.carExempt();
    text.append("\n\n").append(t.name()).append(" • ").append(t.road()).append("/").append(t.uf())
     .append(" km ").append(km.format(t.kmMeters()/1000.0)).append("\n").append(t.municipality())
     .append(" • ").append(t.concession());
@@ -211,6 +214,8 @@ public final class MainActivity extends Activity {
    if(tariff!=null){
     text.append("\nVigência: desde ").append(fmt.format(t.validFrom()));
     if(t.validTo()!=null)text.append(" até ").append(fmt.format(t.validTo()));
+    else text.append(" · sem término registrado");
+    text.append("\nÚltima consulta da fonte: ").append(fmt.format(t.evidenceDate()));
    }
    if(!t.sourceUrl().isBlank())text.append("\nFonte: ").append(t.regulator().isBlank()?t.sourceKind().name():t.regulator()).append(" • ").append(t.sourceUrl());
   }
@@ -323,6 +328,7 @@ public final class MainActivity extends Activity {
    try{
     var repository=new NationalCatalogRepository(this);var catalog=repository.load();
     message=br.com.pontopedagio.core.RouteTollPlanner.describeRoundTrip(origin,destination,ida,volta,catalog,day,repository.artespLocations());
+    if(TariffWatchStore.hasPending(this))message="Acompanhamento nacional com fontes ou atos pendentes de revisão. Confira Base nacional → Conferir reajustes.\n\n"+message;
     if(local)message="Dados de rota © OpenStreetMap contributors (ODbL)\nhttps://www.openstreetmap.org/copyright\n\n"+message;
     for(var p:br.com.pontopedagio.core.RouteTollPlanner.mapPoints(ida,catalog,day))mapPoints.add(new br.com.pontopedagio.core.RouteTollPlanner.MapPoint("Ida · "+p.label(),p.latitude(),p.longitude()));
     for(var p:br.com.pontopedagio.core.RouteTollPlanner.mapPoints(volta,catalog,day))mapPoints.add(new br.com.pontopedagio.core.RouteTollPlanner.MapPoint("Volta · "+p.label(),p.latitude(),p.longitude()));
