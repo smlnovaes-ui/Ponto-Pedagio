@@ -847,8 +847,21 @@ public final class MainActivity extends Activity {
     public br.com.pontopedagio.core.SourceDiscovery.Page year(br.com.pontopedagio.core.SourceDiscovery.HistoryLink link)throws java.io.IOException{return br.com.pontopedagio.core.SourceDiscovery.fetchHistoryYear(link);}
    });
    for(var h:history){if(out.length()>16000)break;out.append("\nHistórico: ").append(h.reason());for(var doc:h.documents()){if(out.length()>16000)break;out.append("\n").append(doc.label()).append(" — ").append(doc.url());}}
-   var ufs=new java.util.LinkedHashSet<String>();for(var leg:engine.conference().legs())for(var row:leg.rows())ufs.add(row.toll().uf());
-   int ufBudget=3;for(String uf:ufs){if(ufBudget--<=0||out.length()>16000)break;for(var f:br.com.pontopedagio.core.StateResearch.crawl(uf,br.com.pontopedagio.core.StateResearch::https,2)){out.append("\nFonte estadual ").append(uf).append(": ").append(f.status());for(var uri:f.candidates()){if(out.length()>16000)break;out.append("\n").append(uri);}}}
+   for(var visit:engine.sourceResearch().state()){
+    if(out.length()>16000)break;
+    out.append("\nFonte estadual ").append(visit.uf()).append(" · ").append(visit.concession())
+     .append(" — ").append(visit.status()).append("\n").append(visit.source());
+    for(var uri:visit.candidates()){if(out.length()>16000)break;out.append("\n").append(uri);}
+   }
+   for(var visit:engine.sourceResearch().operators()){
+    if(out.length()>16000)break;
+    out.append("\nConcessionária · ").append(visit.concession()).append(" — ").append(visit.status())
+     .append("\n").append(visit.source());
+   }
+   for(var finding:result.tariffs()){
+    if(out.length()>16000)break;
+    out.append("\nTabela candidata: ").append(finding.link().url()).append(" · ").append(finding.reason());
+   }
    out.append("\nFontes descobertas: ").append(result.sources().size()).append("; tabelas consultadas: ").append(result.tariffs().size()).append(". Tabelas candidatas exigem revisão de praça, sentido, categoria e vigência.");message=out.toString();
   }catch(Exception e){message="Pesquisa indisponível; nenhuma despesa presumida.";}
   final String result=message;runOnUiThread(()->{if(isDestroyed()||isFinishing())return;progress.dismiss();if(owner!=intake||revision!=owner.revision()||!ida.equals(owner.chosenRouteHypothesis())||!volta.equals(owner.chosenReturnHypothesis()))return;new AlertDialog.Builder(this).setTitle("Pesquisa de pedágios").setMessage(result).setPositiveButton("Fechar",null).show();});}).start();
