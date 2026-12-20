@@ -435,9 +435,20 @@ public final class MainActivity extends Activity {
     shown.setMessage(result+"\n\nPesquisando tarifas por trecho em segundo plano…");
     new Thread(()->{
      String detail;
-     try{detail=JurisdictionResearch.tariffs(this,ida,volta,new NationalCatalogRepository(this).load(),day,active::get);}
-     catch(RuntimeException e){detail="\nPesquisa de tarifas indisponível nesta consulta.";}
-     final String update=detail;runOnUiThread(()->{if(active.get()&&shown.isShowing()&&!isFinishing()&&!isDestroyed())shown.setMessage(result+update);});
+     try{
+      var repository=new NationalCatalogRepository(this);
+      var outcome=JurisdictionResearch.tariffs(this,ida,volta,repository.load(),day,outbound,inbound,active::get);
+      if(outcome==null)return;
+      String calculated=result;
+      if(outcome.applied()>0){
+       calculated=br.com.pontopedagio.core.RouteTollPlanner.describeRoundTrip(origin,destination,ida,volta,
+        outcome.outbound(),outcome.inbound(),day,repository.artespLocations(),outbound,inbound);
+       if(TariffWatchStore.hasPending(this))calculated="Acompanhamento nacional com fontes ou atos pendentes de revisão. Confira Menu → Conferir reajustes.\n\n"+calculated;
+       if(local)calculated="Dados de rota © OpenStreetMap contributors (ODbL)\nhttps://www.openstreetmap.org/copyright\n\n"+calculated;
+      }
+      detail=calculated+outcome.detail();
+     }catch(RuntimeException e){detail=result+"\nPesquisa de tarifas indisponível nesta consulta.";}
+     final String update=detail;runOnUiThread(()->{if(active.get()&&shown.isShowing()&&!isFinishing()&&!isDestroyed())shown.setMessage(update);});
     }).start();
    });
   }).start();
