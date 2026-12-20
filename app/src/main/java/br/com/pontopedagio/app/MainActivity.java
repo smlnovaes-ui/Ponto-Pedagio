@@ -266,7 +266,7 @@ public final class MainActivity extends Activity {
    });
   }).start();
  }
- private void menu(){String[] options={"Atendimentos salvos","Histórico de PDFs","Novo atendimento","Diagnóstico dos especialistas","Memória de aliases públicos","Serviços de mapas (configuração técnica)","Base nacional de pedágios","Consultar base offline","Simular rota e pedágios","Google Routes · teste local","Conferir reajustes","Base fundamental","Pedagogia dos agentes","Experiências e avaliação"};new AlertDialog.Builder(this).setTitle("Ponto Pedágio").setItems(options,(d,w)->{switch(w){case 0->draftMenu();case 1->historyMenu();case 2->{persist();resetDraft();draftId=java.util.UUID.randomUUID().toString();show();}case 3->specialistDiagnostic();case 4->learningMenu();case 5->routeSettings();case 6->nationalCatalogMenu();case 7->offlineCatalogLookup();case 8->routeTollForm();case 9->googleRoutesForm();case 10->tariffCheckDialog();case 11->fundamentalMenu();case 12->pedagogyMenu();case 13->experienceMenu();}}).setNegativeButton("Fechar",null).show();}
+ private void menu(){String[] options={"Atendimentos salvos","Histórico de PDFs","Novo atendimento","Diagnóstico dos especialistas","Memória de aliases públicos","Serviços de mapas (configuração técnica)","Base nacional de pedágios","Consultar base offline","Simular rota e pedágios","Google Routes · teste local","Conferir reajustes","Base fundamental","Pedagogia dos agentes","Experiências e avaliação","Pesquisa de jurisdição"};new AlertDialog.Builder(this).setTitle("Ponto Pedágio").setItems(options,(d,w)->{switch(w){case 0->draftMenu();case 1->historyMenu();case 2->{persist();resetDraft();draftId=java.util.UUID.randomUUID().toString();show();}case 3->specialistDiagnostic();case 4->learningMenu();case 5->routeSettings();case 6->nationalCatalogMenu();case 7->offlineCatalogLookup();case 8->routeTollForm();case 9->googleRoutesForm();case 10->tariffCheckDialog();case 11->fundamentalMenu();case 12->pedagogyMenu();case 13->experienceMenu();case 14->jurisdictionMenu();}}).setNegativeButton("Fechar",null).show();}
 
  private void tariffCheckDialog(){
   new AlertDialog.Builder(this).setTitle("Conferir reajustes")
@@ -429,7 +429,17 @@ public final class MainActivity extends Activity {
    final String result=message;runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();
     var dialog=new AlertDialog.Builder(this).setTitle("Pedágios da rota").setMessage(result).setPositiveButton("Fechar",null);
     if(!mapPoints.isEmpty())dialog.setNeutralButton("Ver no mapa",(d,w)->showPassageMap(mapPoints));
-    dialog.show();});
+    AlertDialog shown=dialog.create();shown.show();
+    if(!JurisdictionResearch.endpoint(this).isBlank()){
+     shown.setMessage(result+"\n\nPesquisando jurisdição online…");
+     new Thread(()->{
+      String detail;
+      try{detail=JurisdictionResearch.route(this,ida,volta,new NationalCatalogRepository(this).load(),day);}
+      catch(RuntimeException e){detail="\nPesquisa de jurisdição indisponível nesta consulta.";}
+      final String update=detail;runOnUiThread(()->{if(shown.isShowing()&&!isFinishing()&&!isDestroyed())shown.setMessage(result+update);});
+     }).start();
+    }
+   });
   }).start();
  }
  private void showPassageMap(List<br.com.pontopedagio.core.RouteTollPlanner.MapPoint> points){
@@ -927,6 +937,55 @@ public final class MainActivity extends Activity {
    price=String.join(" + ",values);
   }
   return label+" · "+distance+" · "+duration+"\nPedágio estimado: "+price;
+ }
+ private void jurisdictionMenu(){
+  new AlertDialog.Builder(this).setTitle("Pesquisa de jurisdição")
+   .setMessage("Pesquisa rodovia, UF e km em fontes governamentais. A busca online usa o servidor configurado e pode ser aplicada às rotas.")
+   .setPositiveButton("Pesquisar trecho",(d,w)->jurisdictionForm())
+   .setNeutralButton("Configurar busca",(d,w)->jurisdictionSettings())
+   .setNegativeButton("Fechar",null).show();
+ }
+ private void jurisdictionSettings(){
+  EditText endpoint=new EditText(this);endpoint.setSingleLine();endpoint.setHint("https://seu-servidor");
+  endpoint.setText(JurisdictionResearch.endpoint(this));
+  new AlertDialog.Builder(this).setTitle("Servidor de busca")
+   .setMessage("Informe a base HTTPS do SearXNG com JSON habilitado. Rodovia, UF, km e ano serão enviados ao servidor. Salvar habilita a pesquisa nas rotas. Campo vazio desabilita.")
+   .setView(endpoint).setNegativeButton("Cancelar",null).setPositiveButton("Salvar",(d,w)->{
+    try{JurisdictionResearch.configure(this,endpoint.getText().toString());Toast.makeText(this,"Configuração salva.",Toast.LENGTH_SHORT).show();}
+    catch(RuntimeException e){Toast.makeText(this,"Endereço inválido. Use HTTPS ou loopback USB.",Toast.LENGTH_LONG).show();}
+   }).show();
+ }
+ private void jurisdictionForm(){
+  LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
+  EditText road=new EditText(this),uf=new EditText(this),km=new EditText(this),date=new EditText(this);
+  road.setSingleLine();road.setHint("Rodovia · ex. BR-116");
+  uf.setSingleLine();uf.setHint("UF · ex. SP");
+  km.setSingleLine();km.setHint("Km · ex. 123,5");
+  km.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
+  date.setSingleLine();date.setText(LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo")).toString());
+  for(EditText field:List.of(road,uf,km,date))form.addView(field);
+  var dialog=new AlertDialog.Builder(this).setTitle("Pesquisar trecho").setView(form)
+   .setNegativeButton("Cancelar",null).setPositiveButton("Pesquisar",null).create();
+  dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+   br.com.pontopedagio.core.JurisdictionDiscovery.Segment segment;
+   try{
+    int meters=new java.math.BigDecimal(km.getText().toString().replace(',','.')).movePointRight(3).intValueExact();
+    segment=new br.com.pontopedagio.core.JurisdictionDiscovery.Segment(road.getText().toString(),uf.getText().toString(),meters,
+     LocalDate.parse(date.getText().toString()));
+   }catch(RuntimeException e){Toast.makeText(this,"Confira rodovia, UF, km e data AAAA-MM-DD.",Toast.LENGTH_LONG).show();return;}
+   dialog.dismiss();
+   var progress=new android.app.ProgressDialog(this);progress.setMessage("Consultando fontes oficiais…");progress.show();
+   new Thread(()->{
+    String result;
+    try{result=JurisdictionResearch.describe(JurisdictionResearch.run(this,segment,5,12));}
+    catch(RuntimeException e){result="Pesquisa indisponível. Confira a configuração do servidor.";}
+    final String message=result;runOnUiThread(()->{
+     if(isFinishing()||isDestroyed())return;
+     progress.dismiss();new AlertDialog.Builder(this).setTitle("Resultado da pesquisa")
+      .setMessage(message).setPositiveButton("Fechar",null).show();
+    });
+   }).start();
+  }));dialog.show();
  }
  private void routeSettings(){
   var prefs=getSharedPreferences("routing",MODE_PRIVATE);
