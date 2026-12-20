@@ -65,17 +65,22 @@ public final class RouteTollPlanner {
  public static String describeRoundTrip(String origin,String destination,OpenRouting.Geometry ida,OpenRouting.Geometry volta,
   NationalTollCatalog.Catalog idaCatalog,NationalTollCatalog.Catalog voltaCatalog,LocalDate day,
   OfficialArtespLocations artesp,FlowRouteOptions outbound,FlowRouteOptions inbound){
+  return describeRoundTrip(origin,destination,ida,volta,idaCatalog,voltaCatalog,day,artesp,outbound,inbound,List.of(),List.of());
+ }
+ public static String describeRoundTrip(String origin,String destination,OpenRouting.Geometry ida,OpenRouting.Geometry volta,
+  NationalTollCatalog.Catalog idaCatalog,NationalTollCatalog.Catalog voltaCatalog,LocalDate day,
+  OfficialArtespLocations artesp,FlowRouteOptions outbound,FlowRouteOptions inbound,List<String> idaPending,List<String> voltaPending){
   LocalDate idaDay=outbound.departure()==null?day:outbound.departure().toLocalDate();
   LocalDate voltaDay=inbound.departure()==null?day:inbound.departure().toLocalDate();
-  var a=assessment(ida,idaCatalog,idaDay,outbound);
-  var b=assessment(volta,voltaCatalog,voltaDay,inbound);
+  var a=assessment(ida,idaCatalog,idaDay,outbound,idaPending);
+  var b=assessment(volta,voltaCatalog,voltaDay,inbound,voltaPending);
   var money=java.text.NumberFormat.getCurrencyInstance(new Locale("pt","BR"));
   var sum=a.simulation().confirmedTotal().add(b.simulation().confirmedTotal());
   String total=a.readyForFixedTotal()&&b.readyForFixedTotal()
    ?"Total calculado ida e volta: "+money.format(sum)
    :"Subtotal confirmado ida e volta: "+money.format(sum)+" · total pendente de conferência";
-  return "IDA · "+origin+" → "+destination+"\n"+describe(ida,idaCatalog,idaDay,artesp,outbound)+
-   "\n\nVOLTA · "+destination+" → "+origin+"\n"+describe(volta,voltaCatalog,voltaDay,artesp,inbound)+"\n\n"+total;
+  return "IDA · "+origin+" → "+destination+"\n"+describe(ida,idaCatalog,idaDay,artesp,outbound,idaPending)+
+   "\n\nVOLTA · "+destination+" → "+origin+"\n"+describe(volta,voltaCatalog,voltaDay,artesp,inbound,voltaPending)+"\n\n"+total;
  }
 
  public static String describe(OpenRouting.Geometry geometry,NationalTollCatalog.Catalog catalog,LocalDate day){
@@ -86,12 +91,19 @@ public final class RouteTollPlanner {
   var sim=TollRouteSimulator.simulate(geometry,catalog,day,150,options.departure(),options.traversals());
   return TollRouteSimulator.assess(geometry,sim,catalog,day);
  }
+ private static TollRouteSimulator.Assessment assessment(OpenRouting.Geometry geometry,NationalTollCatalog.Catalog catalog,
+  LocalDate day,FlowRouteOptions options,List<String> pending){
+  var a=assessment(geometry,catalog,day,options);
+  if(pending.isEmpty())return a;
+  var blockers=new ArrayList<>(a.blockers());blockers.addAll(pending);
+  return new TollRouteSimulator.Assessment(a.simulation(),false,blockers);
+ }
  private static String describe(OpenRouting.Geometry geometry,NationalTollCatalog.Catalog catalog,LocalDate day,OfficialArtespLocations artesp){
-  return describe(geometry,catalog,day,artesp,FlowRouteOptions.empty());
+  return describe(geometry,catalog,day,artesp,FlowRouteOptions.empty(),List.of());
  }
  private static String describe(OpenRouting.Geometry geometry,NationalTollCatalog.Catalog catalog,LocalDate day,
-  OfficialArtespLocations artesp,FlowRouteOptions options){
-  var assessment=assessment(geometry,catalog,day,options);
+  OfficialArtespLocations artesp,FlowRouteOptions options,List<String> pending){
+  var assessment=assessment(geometry,catalog,day,options,pending);
   var sim=assessment.simulation();
   var money=java.text.NumberFormat.getCurrencyInstance(new Locale("pt","BR"));
   var km=new java.text.DecimalFormat("0.###",java.text.DecimalFormatSymbols.getInstance(new Locale("pt","BR")));
