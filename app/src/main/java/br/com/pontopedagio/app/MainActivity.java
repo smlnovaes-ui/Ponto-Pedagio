@@ -430,15 +430,15 @@ public final class MainActivity extends Activity {
     var dialog=new AlertDialog.Builder(this).setTitle("Pedágios da rota").setMessage(result).setPositiveButton("Fechar",null);
     if(!mapPoints.isEmpty())dialog.setNeutralButton("Ver no mapa",(d,w)->showPassageMap(mapPoints));
     AlertDialog shown=dialog.create();shown.show();
-    if(!JurisdictionResearch.endpoint(this).isBlank()){
-     shown.setMessage(result+"\n\nPesquisando jurisdição online…");
-     new Thread(()->{
-      String detail;
-      try{detail=JurisdictionResearch.route(this,ida,volta,new NationalCatalogRepository(this).load(),day);}
-      catch(RuntimeException e){detail="\nPesquisa de jurisdição indisponível nesta consulta.";}
-      final String update=detail;runOnUiThread(()->{if(shown.isShowing()&&!isFinishing()&&!isDestroyed())shown.setMessage(result+update);});
-     }).start();
-    }
+    var active=new java.util.concurrent.atomic.AtomicBoolean(true);
+    shown.setOnDismissListener(d->active.set(false));
+    shown.setMessage(result+"\n\nPesquisando tarifas por trecho em segundo plano…");
+    new Thread(()->{
+     String detail;
+     try{detail=JurisdictionResearch.tariffs(this,ida,volta,new NationalCatalogRepository(this).load(),day,active::get);}
+     catch(RuntimeException e){detail="\nPesquisa de tarifas indisponível nesta consulta.";}
+     final String update=detail;runOnUiThread(()->{if(active.get()&&shown.isShowing()&&!isFinishing()&&!isDestroyed())shown.setMessage(result+update);});
+    }).start();
    });
   }).start();
  }
