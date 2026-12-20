@@ -120,6 +120,7 @@ public final class RouteTollPlanner {
     s.lat().equals(t.latitude())&&s.lon().equals(t.longitude())).ifPresent(s->
      out.append("  Localização ANTT: ").append(OfficialReviewedTariffs.CRISTAIS_LOCATION).append("\n"));
   }
+  out.append(TollBenefitResearch.reviewedForRoute(sim,catalog));
   for(var note:sim.blockingReview().notes())out.append("\n").append(note).append("\n  Fonte: ").append(OfficialBlockingPlazas.SOURCE).append("\n");
   var unlocated=TollRouteSimulator.unlocatedOnRoads(geometry,catalog);
   var directionPending=TollRouteSimulator.pendingDirection(geometry,catalog,day);
