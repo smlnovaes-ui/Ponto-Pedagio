@@ -74,11 +74,15 @@ final class JurisdictionResearch {
   }
   throw new IOException("Limite de redirecionamentos");
  }
- /** Research the simulator's own pending records in both directions. */
- static String tariffs(Context c,br.com.pontopedagio.core.OpenRouting.Geometry ida,
-                       br.com.pontopedagio.core.OpenRouting.Geometry volta,
-                       br.com.pontopedagio.core.NationalTollCatalog.Catalog catalog,java.time.LocalDate day,
-                       java.util.function.BooleanSupplier active){
+ record Outcome(String detail,br.com.pontopedagio.core.NationalTollCatalog.Catalog outbound,
+                br.com.pontopedagio.core.NationalTollCatalog.Catalog inbound,int applied){}
+ /** Research and validate each leg independently. No unverified result changes a total. */
+ static Outcome tariffs(Context c,br.com.pontopedagio.core.OpenRouting.Geometry ida,
+                        br.com.pontopedagio.core.OpenRouting.Geometry volta,
+                        br.com.pontopedagio.core.NationalTollCatalog.Catalog catalog,java.time.LocalDate day,
+                        br.com.pontopedagio.core.FlowRouteOptions outbound,
+                        br.com.pontopedagio.core.FlowRouteOptions inbound,
+                        java.util.function.BooleanSupplier active){
   PDFBoxResourceLoader.init(c.getApplicationContext());
   String base=endpoint(c);
   var search=base.isBlank()?null:new JurisdictionDiscovery.Searx(URI.create(base));
@@ -86,17 +90,20 @@ final class JurisdictionResearch {
   br.com.pontopedagio.core.AdaptiveTollResearch.Read reader=u->{
    if(!active.getAsBoolean()||failed.contains(u))throw new IOException("Fonte indisponível");
    if(cache.containsKey(u))return cache.get(u);
-   try{String body=read(u);cache.put(u,body);return body;}
+   try{String body=read(u);if(cache.size()<40)cache.put(u,body);return body;}
    catch(IOException e){failed.add(u);throw e;}
   };
-  var conference=br.com.pontopedagio.core.RouteTariffConference.inspect(ida,volta,catalog,day);
+  var geometries=List.of(ida,volta);
+  var dates=List.of(outbound.departure()==null?day:outbound.departure().toLocalDate(),
+                    inbound.departure()==null?day:inbound.departure().toLocalDate());
   var results=new HashMap<String,br.com.pontopedagio.core.AdaptiveTollResearch.Result>();
+  var catalogs=new ArrayList<br.com.pontopedagio.core.NationalTollCatalog.Catalog>();
   var out=new StringBuilder("\n\nPesquisa de tarifas por trecho\n");
   if(search==null)out.append("Busca aberta sem servidor configurado. Conferência limitada às fontes já cadastradas.\n");
-  var geometries=volta==null?List.of(ida):List.of(ida,volta);
-  int legIndex=0;
-  for(var leg:conference.legs()){
-   out.append("\n").append(leg.label()).append("\n");
+  int applied=0;
+  for(int i=0;i<geometries.size();i++){
+   var geometry=geometries.get(i);var legDay=dates.get(i);
+   var leg=br.com.pontopedagio.core.RouteTariffConference.inspect(geometry,null,catalog,legDay).legs().get(0);
    var targets=new LinkedHashMap<String,br.com.pontopedagio.core.NationalTollCatalog.Toll>();
    var passage=new HashSet<String>();
    for(var row:leg.rows()){
@@ -104,42 +111,46 @@ final class JurisdictionResearch {
     targets.putIfAbsent(row.toll().id(),row.toll());
     if(row.status()==br.com.pontopedagio.core.RouteTariffConference.Status.PENDING_PASSAGE)passage.add(row.toll().id());
    }
-   // A road without coordinates still deserves research. It remains a passage lead.
-   for(var t:br.com.pontopedagio.core.TollRouteSimulator.unlocatedOnRoads(geometries.get(legIndex),catalog)){
+   for(var t:br.com.pontopedagio.core.TollRouteSimulator.unlocatedOnRoads(geometry,catalog)){
     if(!targets.containsKey(t.id())){targets.put(t.id(),t);passage.add(t.id());}
    }
-   legIndex++;
+   var legResults=new HashMap<String,br.com.pontopedagio.core.AdaptiveTollResearch.Result>();
    for(var t:targets.values()){
-    if(!active.getAsBoolean())return "";
-    var result=results.get(t.id());
+    if(!active.getAsBoolean())return null;
+    String key=t.id()+"|"+legDay;
+    var result=results.get(key);
     if(result==null){
      var seeds=new ArrayList<URI>();
      for(String raw:t.sourceUrl().split("\\s+\\|\\s+"))try{
       URI u=URI.create(raw.strip());if(JurisdictionDiscovery.official(u))seeds.add(u);
      }catch(RuntimeException ignored){}
-     result=br.com.pontopedagio.core.AdaptiveTollResearch.investigate(t,day,
+     result=br.com.pontopedagio.core.AdaptiveTollResearch.investigate(t,legDay,
        q->search==null?List.of():search.search(q),reader,3,6,seeds);
-     results.put(t.id(),result);
+     results.put(key,result);
     }
+    legResults.put(t.id(),result);
+   }
+   var integrated=br.com.pontopedagio.core.ResearchTariffIntegration.apply(geometry,catalog,legDay,legResults);
+   catalogs.add(integrated.catalog());applied+=integrated.applied().size();
+   out.append("\n").append(i==0?"Ida":"Volta").append(" · ").append(legDay).append("\n");
+   for(var t:targets.values()){
+    var result=legResults.get(t.id());
     out.append(t.name()).append(" · ").append(t.road()).append("/").append(t.uf())
       .append(" km ").append(t.kmMeters()/1000.0).append(" · ")
-      .append(switch(result.status()){
-       case CORROBORATED -> "valor coincidente em duas fontes";
+      .append(integrated.applied().contains(t.id())?"tarifa aplicada ao motor":switch(result.status()){
+       case CORROBORATED -> "valor coincidente, aplicação pendente";
        case CONFLICT -> "fontes divergentes";
        case CANDIDATES -> "tarifa candidata";
        case UNRESOLVED -> "sem comprovação";
       });
     if(passage.contains(t.id()))out.append(" · passagem a confirmar");
     out.append("\n");
-    var reference=t.verifiedTariff(1,day);
-    if(reference!=null)out.append("Referência do catálogo · R$ ").append(reference.toPlainString())
-      .append(" · ").append(t.sourceUrl()).append("\n");
     for(var f:result.findings())out.append("R$ ").append(f.price().toPlainString())
       .append(" · desde ").append(f.from()).append(" · ").append(f.source()).append("\n");
    }
   }
   if(search!=null&&active.getAsBoolean()){
-   var roads=new LinkedHashSet<String>(ida.roads());if(volta!=null)roads.addAll(volta.roads());
+   var roads=new LinkedHashSet<String>(ida.roads());roads.addAll(volta.roads());
    var discovered=br.com.pontopedagio.core.AdaptiveTollResearch.discoverLocations(roads,day,
     q->{if(!active.getAsBoolean())return List.of();return search.search(q);},reader);
    var known=new HashSet<String>();
@@ -152,7 +163,8 @@ final class JurisdictionResearch {
       .append(" · passagem a confirmar\n").append(p.source()).append("\n");
    }
   }
-  return out.append("\nOs valores pesquisados exigem confirmação de passagem, sentido e regra antes de integrar o total.").toString();
+  out.append("\nTarifas físicas aplicadas por sentido e data. Free Flow continua sujeito às regras de trecho do motor.");
+  return new Outcome(out.toString(),catalogs.get(0),catalogs.get(1),applied);
  }
  /** Check a bounded set of nearby catalog candidates in both directions. */
  static String route(Context c,br.com.pontopedagio.core.OpenRouting.Geometry ida,
