@@ -59,17 +59,23 @@ public final class RouteTollPlanner {
  }
  public static String describeRoundTrip(String origin,String destination,OpenRouting.Geometry ida,OpenRouting.Geometry volta,
   NationalTollCatalog.Catalog catalog,LocalDate day,OfficialArtespLocations artesp,FlowRouteOptions outbound,FlowRouteOptions inbound){
+  return describeRoundTrip(origin,destination,ida,volta,catalog,catalog,day,artesp,outbound,inbound);
+ }
+ /** Each leg can use its own validated research overlay. */
+ public static String describeRoundTrip(String origin,String destination,OpenRouting.Geometry ida,OpenRouting.Geometry volta,
+  NationalTollCatalog.Catalog idaCatalog,NationalTollCatalog.Catalog voltaCatalog,LocalDate day,
+  OfficialArtespLocations artesp,FlowRouteOptions outbound,FlowRouteOptions inbound){
   LocalDate idaDay=outbound.departure()==null?day:outbound.departure().toLocalDate();
   LocalDate voltaDay=inbound.departure()==null?day:inbound.departure().toLocalDate();
-  var a=assessment(ida,catalog,idaDay,outbound);
-  var b=assessment(volta,catalog,voltaDay,inbound);
+  var a=assessment(ida,idaCatalog,idaDay,outbound);
+  var b=assessment(volta,voltaCatalog,voltaDay,inbound);
   var money=java.text.NumberFormat.getCurrencyInstance(new Locale("pt","BR"));
   var sum=a.simulation().confirmedTotal().add(b.simulation().confirmedTotal());
   String total=a.readyForFixedTotal()&&b.readyForFixedTotal()
    ?"Total calculado ida e volta: "+money.format(sum)
    :"Subtotal confirmado ida e volta: "+money.format(sum)+" · total pendente de conferência";
-  return "IDA · "+origin+" → "+destination+"\n"+describe(ida,catalog,idaDay,artesp,outbound)+
-   "\n\nVOLTA · "+destination+" → "+origin+"\n"+describe(volta,catalog,voltaDay,artesp,inbound)+"\n\n"+total;
+  return "IDA · "+origin+" → "+destination+"\n"+describe(ida,idaCatalog,idaDay,artesp,outbound)+
+   "\n\nVOLTA · "+destination+" → "+origin+"\n"+describe(volta,voltaCatalog,voltaDay,artesp,inbound)+"\n\n"+total;
  }
 
  public static String describe(OpenRouting.Geometry geometry,NationalTollCatalog.Catalog catalog,LocalDate day){
