@@ -107,6 +107,7 @@ public final class RouteTollPlanner {
    out.append(" · ").append(t.direction()).append("\n");
    if(!t.sourceUrl().isBlank())out.append("  Fonte: ").append(t.sourceUrl()).append("\n");
    if(!t.latitude().isBlank()&&!t.longitude().isBlank())out.append("  Mapa: ").append(mapLink(t.latitude(),t.longitude())).append("\n");
+   if(OfficialRioSpLocations.hasLocation(t))out.append("  Localização ANTT: ").append(OfficialRioSpLocations.SOURCE).append("\n");
    VerifiedTollLocations.find(t).ifPresent(e->out.append("  Localização aproximada: OpenStreetMap © colaboradores · ").append(e.mapUrl()).append("\n"));
    if(t.id().equals("state-vialagos-rj124-22"))out.append("  Localização oficial: ").append(OfficialStateTollLocations.VIA_LAGOS_LOCATION)
     .append(" · coordenadas aproximadas: ").append(OfficialStateTollLocations.VIA_LAGOS_MAP).append("\n");
@@ -119,6 +120,7 @@ public final class RouteTollPlanner {
     s.lat().equals(t.latitude())&&s.lon().equals(t.longitude())).ifPresent(s->
      out.append("  Localização ANTT: ").append(OfficialReviewedTariffs.CRISTAIS_LOCATION).append("\n"));
   }
+  for(var note:sim.blockingReview().notes())out.append("\n").append(note).append("\n  Fonte: ").append(OfficialBlockingPlazas.SOURCE).append("\n");
   var unlocated=TollRouteSimulator.unlocatedOnRoads(geometry,catalog);
   var directionPending=TollRouteSimulator.pendingDirection(geometry,catalog,day);
   if(!directionPending.isEmpty()){
