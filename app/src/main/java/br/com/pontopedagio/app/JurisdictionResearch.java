@@ -166,6 +166,85 @@ final class JurisdictionResearch {
   out.append("\nTarifas físicas aplicadas por sentido e data. Free Flow continua sujeito às regras de trecho do motor.");
   return new Outcome(out.toString(),catalogs.get(0),catalogs.get(1),applied);
  }
+ private static String benefitKey(String id){
+  return br.com.pontopedagio.core.TariffSourceMonitor.digest(id.getBytes(StandardCharsets.UTF_8));
+ }
+ private static List<br.com.pontopedagio.core.TollBenefitResearch.Benefit> cachedBenefits(Context c,String id){
+  var out=new ArrayList<br.com.pontopedagio.core.TollBenefitResearch.Benefit>();
+  try{
+   var raw=new org.json.JSONArray(c.getSharedPreferences("public-toll-benefits-v1",Context.MODE_PRIVATE)
+    .getString(benefitKey(id),"[]"));
+   for(int i=0;i<Math.min(raw.length(),20);i++)try{
+    var j=raw.getJSONObject(i);var u=URI.create(j.getString("source"));
+    if(!JurisdictionDiscovery.publicHttps(u))continue;
+    out.add(new br.com.pontopedagio.core.TollBenefitResearch.Benefit(
+     br.com.pontopedagio.core.TollBenefitResearch.Kind.valueOf(j.getString("kind")),
+     j.getString("scope"),j.getString("conditions"),j.isNull("percent")?null:j.getInt("percent"),u,
+     java.time.LocalDate.parse(j.getString("observed")),false));
+   }catch(Exception ignored){}
+  }catch(Exception ignored){}
+  return List.copyOf(out);
+ }
+ private static void cacheBenefits(Context c,String id,List<br.com.pontopedagio.core.TollBenefitResearch.Benefit> benefits){
+  var raw=new org.json.JSONArray();
+  for(var b:benefits)if(!b.reviewed()&&raw.length()<20)try{
+   var j=new org.json.JSONObject();j.put("kind",b.kind().name());j.put("scope",b.scope());
+   j.put("conditions",b.conditions());j.put("percent",b.percent());j.put("source",b.source().toString());
+   j.put("observed",b.observed().toString());raw.put(j);
+  }catch(org.json.JSONException ignored){}
+  if(raw.length()>0)c.getSharedPreferences("public-toll-benefits-v1",Context.MODE_PRIVATE)
+   .edit().putString(benefitKey(id),raw.toString()).apply();
+ }
+ /** Discover benefits for the actual passages, including separately identified access cabins.
+  * Only public road and plaza names are sent to a configured search service.
+  */
+ static String benefits(Context c,br.com.pontopedagio.core.OpenRouting.Geometry ida,
+                        br.com.pontopedagio.core.OpenRouting.Geometry volta,
+                        br.com.pontopedagio.core.NationalTollCatalog.Catalog outbound,
+                        br.com.pontopedagio.core.NationalTollCatalog.Catalog inbound,
+                        java.time.LocalDate day,java.util.function.BooleanSupplier active){
+  PDFBoxResourceLoader.init(c.getApplicationContext());
+  String base=endpoint(c);
+  var search=base.isBlank()?null:new JurisdictionDiscovery.Searx(URI.create(base));
+  var pages=new HashMap<URI,String>();
+  var queries=new HashMap<String,List<JurisdictionDiscovery.Hit>>();
+  br.com.pontopedagio.core.AdaptiveTollResearch.Read reader=u->{
+   if(!active.getAsBoolean())throw new IOException("Consulta encerrada");
+   if(pages.containsKey(u))return pages.get(u);
+   String body=read(u);if(pages.size()<160)pages.put(u,body);return body;
+  };
+  br.com.pontopedagio.core.AdaptiveTollResearch.Search finder=search==null?null:q->{
+   if(!active.getAsBoolean())return List.of();
+   if(queries.containsKey(q))return queries.get(q);
+   var hits=search.search(q);queries.put(q,hits);return hits;
+  };
+  var targets=new LinkedHashMap<String,br.com.pontopedagio.core.NationalTollCatalog.Toll>();
+  var gs=List.of(ida,volta);var catalogs=List.of(outbound,inbound);
+  for(int i=0;i<gs.size();i++){
+   var catalog=catalogs.get(i);
+   var sim=br.com.pontopedagio.core.TollRouteSimulator.simulate(gs.get(i),catalog,day);
+   for(var t:br.com.pontopedagio.core.TollBenefitResearch.targets(sim,catalog))targets.putIfAbsent(t.id(),t);
+  }
+  var out=new StringBuilder("\n\nPesquisa de benefícios tarifários\n");
+  if(search==null)out.append("Busca aberta sem servidor configurado. Consultadas referências disponíveis.\n");
+  int count=0;
+  for(var t:targets.values()){
+   if(!active.getAsBoolean())return "";
+   var result=br.com.pontopedagio.core.TollBenefitResearch.discover(t,day,finder,reader);
+   cacheBenefits(c,t.id(),result.benefits());
+   var shown=new ArrayList<>(result.benefits());
+   if(shown.stream().noneMatch(b->!b.reviewed())){
+    var previous=cachedBenefits(c,t.id());
+    if(!previous.isEmpty())shown.addAll(previous);
+   }
+   out.append("\n").append(t.name()).append(" · ").append(t.road()).append("/").append(t.uf()).append("\n");
+   if(shown.isEmpty())out.append("Benefícios sem comprovação nesta pesquisa.\n");
+   for(var b:shown)out.append(br.com.pontopedagio.core.TollBenefitResearch.describe(b)).append("\n");
+   count++;
+  }
+  if(count==0)out.append("Nenhuma passagem identificada para pesquisar.\n");
+  return out.append("O total usa a tarifa integral. Benefícios pessoais dependem de aprovação da concessionária.\n").toString();
+ }
  /** Check a bounded set of nearby catalog candidates in both directions. */
  static String route(Context c,br.com.pontopedagio.core.OpenRouting.Geometry ida,
                      br.com.pontopedagio.core.OpenRouting.Geometry volta,
