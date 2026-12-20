@@ -447,6 +447,9 @@ public final class MainActivity extends Activity {
        if(local)calculated="Dados de rota © OpenStreetMap contributors (ODbL)\nhttps://www.openstreetmap.org/copyright\n\n"+calculated;
       }
       detail=calculated+outcome.detail();
+      try{
+       detail+=JurisdictionResearch.benefits(this,ida,volta,outcome.outbound(),outcome.inbound(),day,active::get);
+      }catch(RuntimeException e){detail+="\nPesquisa de benefícios indisponível nesta consulta.";}
      }catch(RuntimeException e){detail=result+"\nPesquisa de tarifas indisponível nesta consulta.";}
      final String update=detail;runOnUiThread(()->{if(active.get()&&shown.isShowing()&&!isFinishing()&&!isDestroyed())shown.setMessage(update);});
     }).start();
