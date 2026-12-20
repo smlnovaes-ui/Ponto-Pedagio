@@ -1,7 +1,7 @@
-name: Correção Penedo Rio 0.1.07
+name: Benefícios tarifários 0.1.08
 on:
   push:
-    branches: [fix/penedo-rio-pracas-bloqueio]
+    branches: [feat/pesquisa-beneficios-tarifarios]
   workflow_dispatch:
 permissions:
   contents: read
@@ -38,11 +38,11 @@ jobs:
       - name: Verificar APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/Ponto_Rota_0.1.07_debug.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist/Ponto_Rota_0.1.07_debug.apk
-          sha256sum dist/Ponto_Rota_0.1.07_debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Ponto_Rota_0.1.08_debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist/Ponto_Rota_0.1.08_debug.apk
+          sha256sum dist/Ponto_Rota_0.1.08_debug.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Ponto_Rota_0.1.07_debug
-          path: dist/Ponto_Rota_0.1.07_debug.apk
+          name: Ponto_Rota_0.1.08_debug
+          path: dist/Ponto_Rota_0.1.08_debug.apk
           retention-days: 14
