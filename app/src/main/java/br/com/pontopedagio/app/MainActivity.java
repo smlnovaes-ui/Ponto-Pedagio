@@ -419,12 +419,14 @@ public final class MainActivity extends Activity {
    String message;
    var mapPoints=new ArrayList<br.com.pontopedagio.core.RouteTollPlanner.MapPoint>();
    try{
-    var repository=new NationalCatalogRepository(this);var catalog=repository.load();
-    message=br.com.pontopedagio.core.RouteTollPlanner.describeRoundTrip(origin,destination,ida,volta,catalog,day,repository.artespLocations(),outbound,inbound);
+    var repository=new NationalCatalogRepository(this);var baseCatalog=repository.load();
+    var catalog=JurisdictionResearch.withDiscovered(this,ida,baseCatalog,day);
+    var backCatalog=JurisdictionResearch.withDiscovered(this,volta,baseCatalog,inbound.departure()==null?day:inbound.departure().toLocalDate());
+    message=br.com.pontopedagio.core.RouteTollPlanner.describeRoundTrip(origin,destination,ida,volta,catalog,backCatalog,day,repository.artespLocations(),outbound,inbound);
     if(TariffWatchStore.hasPending(this))message="Acompanhamento nacional com fontes ou atos pendentes de revisão. Confira Menu → Conferir reajustes.\n\n"+message;
     if(local)message="Dados de rota © OpenStreetMap contributors (ODbL)\nhttps://www.openstreetmap.org/copyright\n\n"+message;
     for(var p:br.com.pontopedagio.core.RouteTollPlanner.mapPoints(ida,catalog,day))mapPoints.add(new br.com.pontopedagio.core.RouteTollPlanner.MapPoint("Ida · "+p.label(),p.latitude(),p.longitude()));
-    for(var p:br.com.pontopedagio.core.RouteTollPlanner.mapPoints(volta,catalog,day))mapPoints.add(new br.com.pontopedagio.core.RouteTollPlanner.MapPoint("Volta · "+p.label(),p.latitude(),p.longitude()));
+    for(var p:br.com.pontopedagio.core.RouteTollPlanner.mapPoints(volta,backCatalog,day))mapPoints.add(new br.com.pontopedagio.core.RouteTollPlanner.MapPoint("Volta · "+p.label(),p.latitude(),p.longitude()));
    }catch(RuntimeException e){message="Não foi possível avaliar as passagens com o catálogo disponível.";}
    final String result=message;runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();
     var dialog=new AlertDialog.Builder(this).setTitle("Pedágios da rota").setMessage(result).setPositiveButton("Fechar",null);
@@ -440,9 +442,9 @@ public final class MainActivity extends Activity {
       var outcome=JurisdictionResearch.tariffs(this,ida,volta,repository.load(),day,outbound,inbound,active::get);
       if(outcome==null)return;
       String calculated=result;
-      if(outcome.applied()>0){
+      {
        calculated=br.com.pontopedagio.core.RouteTollPlanner.describeRoundTrip(origin,destination,ida,volta,
-        outcome.outbound(),outcome.inbound(),day,repository.artespLocations(),outbound,inbound);
+        outcome.outbound(),outcome.inbound(),day,repository.artespLocations(),outbound,inbound,outcome.outboundPending(),outcome.inboundPending());
        if(TariffWatchStore.hasPending(this))calculated="Acompanhamento nacional com fontes ou atos pendentes de revisão. Confira Menu → Conferir reajustes.\n\n"+calculated;
        if(local)calculated="Dados de rota © OpenStreetMap contributors (ODbL)\nhttps://www.openstreetmap.org/copyright\n\n"+calculated;
       }
