@@ -39,7 +39,7 @@ public final class AdaptiveTollResearch {
   "julho","agosto","setembro","outubro","novembro","dezembro");
  private static final Pattern LONG_DATE=Pattern.compile(
   "(?iu)(?:a partir de|entra em vigor em|zero hora do dia)\\s+(\\d{1,2})[º°]?\\s+de\\s+([\\p{L}]+)\\s+de\\s+(20\\d{2})");
- private static Optional<LocalDate> effective(String text) {
+ static Optional<LocalDate> effective(String text) {
   var found=new HashSet<LocalDate>();var numeric=DATE.matcher(text);
   try {
    while(numeric.find())found.add(date(numeric.group(1)));
