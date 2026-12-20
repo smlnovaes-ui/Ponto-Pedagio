@@ -16,7 +16,11 @@ public final class TollRouteSimulator {
   public Passage{Objects.requireNonNull(toll);if(!Double.isFinite(distanceAlong)||!Double.isFinite(offset)||distanceAlong<0||offset<0)throw new IllegalArgumentException("passagem inválida");}
  }
  public record Simulation(List<Passage> physical,List<Passage> freeFlow,BigDecimal physicalTotal,int physicalWithoutCarTariff,
-  BigDecimal fixedFreeFlowTotal,int freeFlowWithoutFixedRule,OfficialDutraFreeFlow.Result sections){
+  BigDecimal fixedFreeFlowTotal,int freeFlowWithoutFixedRule,OfficialDutraFreeFlow.Result sections,OfficialBlockingPlazas.Review blockingReview){
+  public Simulation(List<Passage> physical,List<Passage> freeFlow,BigDecimal physicalTotal,int physicalWithoutCarTariff,
+   BigDecimal fixedFreeFlowTotal,int freeFlowWithoutFixedRule,OfficialDutraFreeFlow.Result sections){
+   this(physical,freeFlow,physicalTotal,physicalWithoutCarTariff,fixedFreeFlowTotal,freeFlowWithoutFixedRule,sections,OfficialBlockingPlazas.Review.empty());
+  }
   public Simulation(List<Passage> physical,List<Passage> freeFlow,BigDecimal physicalTotal,int physicalWithoutCarTariff,
    BigDecimal fixedFreeFlowTotal,int freeFlowWithoutFixedRule){
    this(physical,freeFlow,physicalTotal,physicalWithoutCarTariff,fixedFreeFlowTotal,freeFlowWithoutFixedRule,
@@ -26,7 +30,7 @@ public final class TollRouteSimulator {
    this(physical,freeFlow,physicalTotal,physicalWithoutCarTariff,BigDecimal.ZERO,freeFlow.size());
   }
   public Simulation{
-   physical=List.copyOf(physical);freeFlow=List.copyOf(freeFlow);Objects.requireNonNull(physicalTotal);Objects.requireNonNull(fixedFreeFlowTotal);Objects.requireNonNull(sections);
+   physical=List.copyOf(physical);freeFlow=List.copyOf(freeFlow);Objects.requireNonNull(physicalTotal);Objects.requireNonNull(fixedFreeFlowTotal);Objects.requireNonNull(sections);Objects.requireNonNull(blockingReview);
    if(physicalWithoutCarTariff<0||freeFlowWithoutFixedRule<0||freeFlowWithoutFixedRule>freeFlow.size())throw new IllegalArgumentException("tarifas ausentes inválidas");
   }
   public BigDecimal confirmedTotal(){return physicalTotal.add(fixedFreeFlowTotal);}
@@ -64,7 +68,24 @@ public final class TollRouteSimulator {
    var passage=new Passage(toll,candidate.distanceAlong(),candidate.offset());
    if(NationalCatalogQuality.freeFlow(toll)){freeFlow.add(passage);continue;}
    physical.add(passage);
-   BigDecimal tariff=toll.verifiedTariff(1,day);
+  }
+  // Access cabins may be on the connecting road, without a BR-116 step on this leg.
+  if(geometry.roads().contains("BR-465"))for(var t:catalog.tolls()){
+   if(!OfficialBlockingPlazas.blocking(t)||!TollSemantics.confirmedActive(t)||seen.contains(t.id())||
+      !hasRoadEvidence(geometry,t,"BR-465"))continue;
+   var accessPlaza=new NationalPlazaCatalog.Plaza(t.concession(),t.name(),"BR-465",t.uf(),t.kmMeters(),t.municipality(),
+    t.type(),t.direction(),NationalPlazaCatalog.Status.ACTIVE,null,null,t.latitude(),t.longitude(),t.retrievedAt());
+   var accessCatalog=new NationalPlazaCatalog.Catalog(List.of(accessPlaza),0,catalog.retrievedAt());
+   for(var c:RouteCorridor.discoverPhysical(geometry,accessCatalog,day,baseTolerance)){
+    physical.add(new Passage(t,c.distanceAlong(),c.offset()));seen.add(t.id());
+   }
+  }
+  physical.sort(Comparator.comparingDouble(Passage::distanceAlong));
+  var blockingReview=OfficialBlockingPlazas.review(geometry,physical);
+  physical.removeIf(p->blockingReview.excluded().contains(p.toll().id())||blockingReview.pending().contains(p.toll().id()));
+  for(var passage:physical){
+   var toll=passage.toll();BigDecimal tariff=toll.verifiedTariff(1,day);
+   if(OfficialRioSpLocations.hasLocation(toll)&&!OfficialRioSpLocations.tariffsAgreeAt(catalog,day))continue;
    if(tariff!=null){if(hasLocalRoadEvidence(geometry,passage))total=total.add(tariff);}
    else if(!toll.carExempt())missing++;
   }
@@ -94,7 +115,7 @@ public final class TollRouteSimulator {
     departure!=null&&OfficialRioSantosFreeFlow.hasRule(passage.toll())?null:FixedFreeFlowRules.charge(geometry,passage,day);
    if(charge==null)unresolved++;else fixedFlow=fixedFlow.add(charge);
   }
-  return new Simulation(physical,freeFlow,total,missing,fixedFlow,unresolved,sections);
+  return new Simulation(physical,freeFlow,total,missing,fixedFlow,unresolved,sections,blockingReview);
  }
  public static Assessment simulateAndAssess(OpenRouting.Geometry geometry,NationalTollCatalog.Catalog catalog,LocalDate day){
   return assess(geometry,simulate(geometry,catalog,day),catalog,day);
@@ -108,6 +129,7 @@ public final class TollRouteSimulator {
   if(simulation.physicalWithoutCarTariff()>0)
    blockers.add(simulation.physicalWithoutCarTariff()+" praça(s) física(s) sem tarifa de automóvel.");
   blockers.addAll(simulation.sections().blockers());
+  blockers.addAll(simulation.blockingReview().blockers());
   if(simulation.freeFlowWithoutFixedRule()>0)
    blockers.add("Há "+simulation.freeFlowWithoutFixedRule()+" pórtico(s) Free Flow com regra ou tarifa pendente antes do total final.");
   if(!uncertainFreeFlow(geometry,catalog,day).isEmpty())
@@ -128,6 +150,8 @@ public final class TollRouteSimulator {
    if(!hasLocalRoadEvidence(geometry,passage))
     blockers.add("Passagem não confirmada no trecho de "+toll.road()+": "+toll.name()+".");
    else crossed.add(toll.id());
+   if(OfficialRioSpLocations.hasLocation(toll)&&!OfficialRioSpLocations.tariffsAgreeAt(catalog,day))
+    blockers.add("Itatiaia: tarifas ou isenções divergentes entre os registros do mesmo local.");
   }
   for(Passage passage:simulation.freeFlow())if(Nova381Locations.find(passage.toll()).filter(Nova381Locations.Site::kmConflict).isPresent())
    blockers.add("Nova 381 João Monlevade: divergência de quilometragem entre o cadastro e a concessionária.");
@@ -144,10 +168,17 @@ public final class TollRouteSimulator {
   var toll=passage.toll();
   if(precision(toll.latitude())<4||precision(toll.longitude())<4)
    return OfficialMinasTollLocations.corroboratedStep(geometry,toll);
+  if(hasRoadEvidence(geometry,toll,toll.road()))return true;
+  if(OfficialBlockingPlazas.blocking(toll)&&hasRoadEvidence(geometry,toll,"BR-465"))return true;
+  return OfficialMinasTollLocations.corroboratedStep(geometry,toll);
+ }
+ /** Checks the actual nearby road step, independently of the catalog road label. */
+ public static boolean hasRoadEvidence(OpenRouting.Geometry geometry,NationalTollCatalog.Toll toll,String road){
+  if(precision(toll.latitude())<4||precision(toll.longitude())<4)return false;
   try{
    var point=new GeoRouteMatcher.Coordinate(Double.parseDouble(toll.latitude().replace(',','.')),Double.parseDouble(toll.longitude().replace(',','.')));
    for(var step:geometry.steps()){
-    if(!step.roads().contains(toll.road()))continue;
+    if(!step.roads().contains(road))continue;
     var points=step.geometry();
     for(int i=1;i<points.size();i++){
      var a=points.get(i-1);var b=points.get(i);
@@ -159,7 +190,7 @@ public final class TollRouteSimulator {
     }
    }
   }catch(IllegalArgumentException ignored){ /* No valid coordinate means no confirmation. */ }
-  return OfficialMinasTollLocations.corroboratedStep(geometry,toll);
+  return false;
  }
  private static int precision(String raw){
   int dot=Math.max(raw.lastIndexOf('.'),raw.lastIndexOf(','));return dot<0?0:raw.length()-dot-1;
@@ -184,6 +215,7 @@ public final class TollRouteSimulator {
   var roads=new HashSet<>(geometry.roads());
   return catalog.tolls().stream()
    .filter(t->roads.contains(t.road())&&TollSemantics.active(t)&&!NationalCatalogQuality.nonCharge(t))
+   .filter(t->OfficialRioSpLocations.possiblyNear(geometry,t))
    .filter(t->{
     var p=new NationalPlazaCatalog.Plaza(t.concession(),t.name(),t.road(),t.uf(),t.kmMeters(),t.municipality(),
      t.type(),t.direction(),NationalPlazaCatalog.Status.ACTIVE,t.validTo(),null,t.latitude(),t.longitude(),t.retrievedAt());
